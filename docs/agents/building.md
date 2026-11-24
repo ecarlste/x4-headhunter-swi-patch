@@ -8,7 +8,7 @@ The repo holds selectors and content written here, never Head Hunter's files, wh
 
 ## The install and the profiles are read-only
 
-The game install, the unpacked references and the X4 profile folders belong to the user. Read them; leave every byte as it is. A script that writes there (such as `tools/play/play.sh`) is tested against temp folders passed in through its env overrides, as `tools/play/play.test.mjs` does. Installing, launching and playing are the user's steps.
+The game install, the unpacked references and the X4 profile folders belong to the user. Read them; leave every byte as it is. A script that writes there (such as `tools/play/play.sh` or `tools/install/install.sh`) is tested against temp folders passed in through its env overrides, as `tools/play/play.test.mjs` does. The one exception: when the user asks, run `npm run install-patch` to install the patch and the check helper, then check the installed folders against the repo. Launching and playing are the user's steps.
 
 ## In-game rows stay unrun
 

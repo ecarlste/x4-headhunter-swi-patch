@@ -20,7 +20,13 @@ The profile must exist and have a `config.xml`: start the game once with `-perso
 
 ## Installing the patch
 
-Copy this repo's `patch/hh_swi_patch/` folder to the install as `extensions\hh_swi_patch\` (replace the whole folder each time the patch changes). It ships with `enabled="0"`, so only `90000401` loads it. Run the offline check first (`npm run check`, see [verification.md](verification.md#offline-check)).
+From WSL, in this repo, each time the patch or the check helper changes:
+
+```
+npm run install-patch
+```
+
+It runs the offline check (`npm run check`, see [verification.md](verification.md#offline-check)) and stops if that fails. Then `tools/install/install.sh` replaces the install's `extensions\hh_swi_patch\` and `extensions\hh_swi_checks\` with this repo's `patch/hh_swi_patch/` and `checks/hh_swi_checks/`, whole. It holds the game lock while it copies, so it waits for a running game to end. `X4_PATH` overrides the install folder, as for `tools/play/play.sh`. Both ship with `enabled="0"`, so only `90000401` loads them. The helper loads only with `--checks`.
 
 ## Starting a play session
 
