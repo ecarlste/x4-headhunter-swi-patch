@@ -217,15 +217,12 @@
       </actions>
     </cue>
 
-    <!-- Every ware that is an equipment mod, found once, for Hunter_Spawned's mods line -->
+    <!-- Every ware that is an equipment mod, found once, for Hunter_Spawned's mods line. MD has no
+         list of all wares (ware.list is null); the equipmentmod ware flag finds them, Head Hunter's
+         radar mod included -->
     <cue name="Equipment_Mods" namespace="this">
       <actions>
-        <set_value name="$wares" exact="[]"/>
-        <do_for_each name="$w" in="@ware.list">
-          <do_if value="$w.isequipmentmod">
-            <append_to_list name="$wares" exact="$w"/>
-          </do_if>
-        </do_for_each>
+        <get_ware_definition result="$wares" flags="equipmentmod"/>
       </actions>
     </cue>
 
