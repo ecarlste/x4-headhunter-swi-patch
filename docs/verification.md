@@ -107,7 +107,7 @@ One column per run in the check tables, keyed by the run's letter.
 
 | Run | Date | X4 | SWI | Head Hunter | SirNukes | Patch commit | Helper / timings | Start | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| A | 2026-11-24 | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | 99e3f31 | helper off (Session 1); per-ticket sessions, fast timings from H1 on | x4ep1_sw_hapes_noble | quick per-ticket runs (sessions 1-11); a later session in a new game notes its start here |
+| A | 2026-11-24 | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | 99e3f31 | helper off (Session 1); per-ticket sessions, fast timings from H1 on | x4ep1_sw_hapes_noble | quick per-ticket runs (sessions 1-11); a later session in a new game notes its start here. Session 5 restarted in a new x4ep1_gamestart_anoat game (H4 rerun, rows 1, 2, 4), then x4ep1_sw_ascendancy (row 3 on) |
 | B | | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | | helper on, fast timings off | | full pass for #30 sign-off |
 
 ## Failure rule
@@ -247,7 +247,7 @@ From #23: the features the patch doesn't touch, one action and one expected resu
 |---|---|---|---|---|---|---|
 | 1, 4 | S | With the multiplier at 1.0x, hit a hostile S ship (e.g. a `blacksun` Black Sun fighter) with the player's ship and kill it within 10 minutes of the first hit | An "Earned General Bounty" logbook entry naming the attacker, the victim, the sector and the payer; its money figure is added to the player's account (transaction log), with a bonus of 0 at 1.0x | none | pass | |
 | 2 | S | In a sector owned by an SWI faction (e.g. a `galempire` Galactic Empire sector), kill a ship that is hostile to that owner (e.g. Black Sun), with the player below +1 relation to the owner | A small rep gain with the sector owner (its relation in the Factions menu goes up slightly); the logbook entry's payer is that SWI faction, not "The Intergalactic Bounty Fund" | none | pass | |
-| 3 | S | Set "General Bounty Multiplier" to 2.0x, kill a hostile S ship as in row 1; then set it to 0 and kill another | At 2.0x the logbook's bonus equals its base pay (twice the pay in all); at 0 there is no "Earned General Bounty" entry and no money | none | | |
+| 3 | S | Set "General Bounty Multiplier" to 2.0x, kill a hostile S ship as in row 1; then set it to 0 and kill another | At 2.0x the logbook's bonus equals its base pay (twice the pay in all); at 0 there is no "Earned General Bounty" entry and no money | none || pass (2.0x: EDR-286 MDR Kimogila in Triton, base 17,095 + bonus 17,095 = 34,190 Cr; 0: no entry) | |
 | 5 | S | Turn "Gain reputation from kills" to Disabled, then repeat row 2 | No rep change with the sector owner from the kill; the general bounty is still paid | none | | |
 
 **Wanted bounties, board and language** (save "wanted bounties A" first)
