@@ -63,6 +63,8 @@
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Fast timings on/off', $tip = 'Switches the shortened hunter timings (1 min timer at 100 percent, 3 min search, 10 min lifetime) on or off and logs the new state', $onClick = Button_Toggle_Fast]"/>
         <!-- Force-bail (#28) -->
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Force-bail the targeted ship', $tip = 'Makes the crew of the ship you have targeted bail out now (checks 8a, 8b)', $onClick = Button_Force_Bail_Target]"/>
+        <!-- Spawn a hostile ship (H6) -->
+        <signal_cue_instantly cue="Add_Spawn_Rows"/>
       </actions>
     </cue>
 
@@ -394,6 +396,136 @@
           <cancel_all_orders object="$ship"/>
           <cease_fire object="$ship"/>
           <eject_npcs object="$ship" force="true"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== Spawn a hostile ship (H6) ===== -->
+
+    <!-- The factions the spawn dropdown offers (each has military S ships in SWI's ship library),
+         and the one chosen -->
+    <cue name="Spawn" namespace="this">
+      <actions>
+        <set_value name="$factions" exact="[faction.blacksun, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.rebelalliance, faction.newrepublic, faction.galempire, faction.ascendancy, faction.huttcartel]"/>
+        <set_value name="$faction" exact="$factions.{1}"/>
+      </actions>
+    </cue>
+
+    <!-- Two rows: the faction dropdown with the S button, then the M button -->
+    <cue name="Add_Spawn_Rows" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$options" exact="[]"/>
+        <do_for_each name="$faction" in="Spawn.$factions">
+          <append_to_list name="$options" exact="table[$text = $faction.knownname]"/>
+        </do_for_each>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
+          $col = 1,
+          $options = $options,
+          $startOption = Spawn.$factions.indexof.{Spawn.$faction},
+          $mouseOverText = 'The faction the spawn buttons spawn a ship of',
+          $onDropDownConfirmed = Choose_Spawn_Faction,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Spawn S', $halign = 'center'],
+          $mouseOverText = 'Spawns a military S ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+          $onClick = Button_Spawn_S,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[
+          $col = 1,
+          $text = 'Spawn a hostile M ship of that faction',
+          $mouseOverText = 'Spawns a military M ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Spawn M', $halign = 'center'],
+          $mouseOverText = 'Spawns a military M ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+          $onClick = Button_Spawn_M,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- The spawn dropdown's choice: event.param.$option_index into Spawn.$factions -->
+    <cue name="Choose_Spawn_Faction" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="Spawn.$factions.{event.param.$option_index}?">
+          <set_value name="Spawn.$faction" exact="Spawn.$factions.{event.param.$option_index}"/>
+        </do_if>
+        <signal_cue_instantly cue="Log" param="'spawn: chosen faction %s'.[Spawn.$faction.id]"/>
+      </actions>
+    </cue>
+
+    <cue name="Button_Spawn_S" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Spawn_Hostile" param="class.ship_s"/>
+      </actions>
+    </cue>
+
+    <cue name="Button_Spawn_M" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Spawn_Hostile" param="class.ship_m"/>
+      </actions>
+    </cue>
+
+    <!-- Spawns one military ship (event.param = its class) of Spawn.$faction 4 km ahead of the
+         player's ship, made hostile to the player (an object relation boost that doesn't decay,
+         so Head Hunter's general bounty tagger counts it) and ordered to attack the player. Logs
+         the ship, the sector owner and the ship's relation to that owner, which decides the
+         general bounty's payer (rows 2 and 5). -->
+    <cue name="Spawn_Hostile" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$faction" exact="Spawn.$faction"/>
+        <set_value name="$size" exact="event.param"/>
+        <do_if value="not @player.ship.exists">
+          <signal_cue_instantly cue="Log" param="'spawn: you are not in a ship, nothing spawned'"/>
+        </do_if>
+        <do_else>
+          <get_ship_definition reference="$def" faction="$faction" size="$size" tags="tag.military"/>
+          <do_if value="not $def">
+            <signal_cue_instantly cue="Log" param="'spawn: %s has no military %s ship in the ship library, nothing spawned'.[$faction.id, $size]"/>
+          </do_if>
+          <do_else>
+            <create_ship name="$ship" ref="$def" sector="player.sector">
+              <owner exact="$faction" overridenpc="true"/>
+              <pilot>
+                <select faction="$faction" tags="tag.aipilot"/>
+              </pilot>
+              <loadout>
+                <level exact="0.5"/>
+              </loadout>
+              <orientation refobject="player.ship" orientation="look_at"/>
+              <safepos z="4km" object="player.ship" space="player.sector" allowyaxis="false"/>
+            </create_ship>
+            <do_if value="not @$ship.exists">
+              <signal_cue_instantly cue="Log" param="'spawn: creating a %s %s ship failed'.[$faction.id, $size]"/>
+            </do_if>
+            <do_else>
+              <set_relation_boost object="$ship" faction="faction.player" value="-1.0" decay="0" silent="true"/>
+              <create_order object="$ship" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="player.ship"/>
+                <param name="pursuetargets" value="true"/>
+              </create_order>
+              <set_value name="$owner" exact="$ship.sector.trueowner"/>
+              <signal_cue_instantly cue="Log" param="'spawn: %s %s (%s, %s) in %s, hostile to you %s; sector owner %s, its relation to the owner %s'.[$ship.idcode, $ship.knownname, $faction.id, $ship.class, $ship.sector.knownname, $ship.ishostileto.{faction.player}, @$owner.id, if $owner and $owner != faction.ownerless then $ship.relationto.{$owner} else 'n/a (no owner: the Intergalactic Bounty Fund pays)']"/>
+            </do_else>
+          </do_else>
         </do_else>
       </actions>
     </cue>
