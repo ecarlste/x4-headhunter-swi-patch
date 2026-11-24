@@ -485,7 +485,10 @@
          player's ship, made hostile to the player (an object relation boost that doesn't decay,
          so Head Hunter's general bounty tagger counts it) and ordered to attack the player. Logs
          the ship, the sector owner and the ship's relation to that owner, which decides the
-         general bounty's payer (rows 2 and 5). -->
+         general bounty's payer (rows 2 and 5). Head Hunter's wanted rule only counts victims in
+         global.$HHAllShips, which it fills at universe creation and from X4's job ships; an MD-made
+         ship is never in it, so the spawn adds its ship the way a job ship joins, leaving out the
+         factions the patch's victim lists leave out (killing a baddie never makes you wanted). -->
     <cue name="Spawn_Hostile" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -522,8 +525,13 @@
                 <param name="primarytarget" value="player.ship"/>
                 <param name="pursuetargets" value="true"/>
               </create_order>
+              <set_value name="$tracked" exact="false"/>
+              <do_if value="global.$HHAllShips? and not [faction.sith, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.blacksun].indexof.{$faction}">
+                <add_to_group groupname="global.$HHAllShips" object="$ship"/>
+                <set_value name="$tracked" exact="true"/>
+              </do_if>
               <set_value name="$owner" exact="$ship.sector.trueowner"/>
-              <signal_cue_instantly cue="Log" param="'spawn: %s %s (%s, %s) in %s, hostile to you %s; sector owner %s, its relation to the owner %s'.[$ship.idcode, $ship.knownname, $faction.id, $ship.class, $ship.sector.knownname, $ship.ishostileto.{faction.player}, @$owner.id, if $owner and $owner != faction.ownerless then $ship.relationto.{$owner} else 'n/a (no owner: the Intergalactic Bounty Fund pays)']"/>
+              <signal_cue_instantly cue="Log" param="'spawn: %s %s (%s, %s) in %s, hostile to you %s, killing it makes the killer wanted %s; sector owner %s, its relation to the owner %s'.[$ship.idcode, $ship.knownname, $faction.id, $ship.class, $ship.sector.knownname, $ship.ishostileto.{faction.player}, $tracked, @$owner.id, if $owner and $owner != faction.ownerless then $ship.relationto.{$owner} else 'n/a (no owner: the Intergalactic Bounty Fund pays)']"/>
             </do_else>
           </do_else>
         </do_else>
