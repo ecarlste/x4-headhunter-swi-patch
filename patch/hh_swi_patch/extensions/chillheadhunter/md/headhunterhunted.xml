@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <diff>
-  <!-- C1 canary (docs/verification.md): proves the patch reaches Head Hunter's loose files. Init
-       runs once, when a new game's universe is generated. Remove this op once C1 has passed. -->
-  <add sel="//cue[@name='Init']/actions">
-    <debug_text text="'[hh-swi-patch] canary: the patch reached chillheadhunter/md/headhunterhunted.xml'"/>
-  </add>
-
   <!-- Hunter roster (#24): the 13 SWI factions with military S, M and L ships and an HQ (#8) -->
   <replace sel="//cue[@name='SpawnHunters']/actions/set_value[@name='$HunterFactions']/@exact">[faction.galempire, faction.ascendancy, faction.newrepublic, faction.rebelalliance, faction.corporate, faction.commerceguild, faction.huttcartel, faction.mandodw, faction.anoat, faction.hapes, faction.kamino, faction.valarian, faction.blacksun]</replace>
   <!-- ...no Boron story gate and no DLC appends: SWI leaves boron, loanshark, split, terran and

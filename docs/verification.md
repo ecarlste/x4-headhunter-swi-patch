@@ -107,7 +107,7 @@ One column per run in the check tables, keyed by the run's letter.
 
 | Run | Date | X4 | SWI | Head Hunter | SirNukes | Patch commit | Helper / timings | Start | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| A | | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | | | | |
+| A | 2026-11-24 | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | 99e3f31 | helper off (Session 1); per-ticket sessions, fast timings from H1 on | x4ep1_sw_hapes_noble | quick per-ticket runs (sessions 1-11); a later session in a new game notes its start here |
 | B | | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | | helper on, fast timings off | | full pass for #30 sign-off |
 
 ## Failure rule
@@ -133,8 +133,8 @@ The list is [`tools/log-reader/known-harmless.json`](../tools/log-reader/known-h
 
 | # | Tier | Action | Expected result | Log line | A | B |
 |---|---|---|---|---|---|---|
-| C1 | F | **Canary.** Install the patch with the canary op in place, launch with `tools/play/play.sh` and start a **new** SWI game (the canary is in Head Hunter's `Init` cue, which runs only when a new game's universe is generated; loading a save won't show it). | The canary line is in the log: the patch reaches Head Hunter's loose files at `extensions/chillheadhunter/...`. Then remove the canary (below). | `[hh-swi-patch] canary: the patch reached chillheadhunter/md/headhunterhunted.xml` | | |
-| C2 | F | **Load.** Same launch and new game as C1. | Head Hunter's papa cue starts, and there are no parse or patch errors from `chillheadhunter` or the patch (and, once it exists, the helper). | `HeadHunter PapaCue Activated`; and no `Error` lines naming `chillheadhunter`, `HeadHunter`, `hh_swi_patch` or `hh_swi_checks` other than the known-harmless list | | |
+| C1 | F | **Canary.** Install the patch with the canary op in place, launch with `tools/play/play.sh` and start a **new** SWI game (the canary is in Head Hunter's `Init` cue, which runs only when a new game's universe is generated; loading a save won't show it). | The canary line is in the log: the patch reaches Head Hunter's loose files at `extensions/chillheadhunter/...`. Then remove the canary (below). | `[hh-swi-patch] canary: the patch reached chillheadhunter/md/headhunterhunted.xml` | pass | |
+| C2 | F | **Load.** Same launch and new game as C1. | Head Hunter's papa cue starts, and there are no parse or patch errors from `chillheadhunter` or the patch (and, once it exists, the helper). | `HeadHunter PapaCue Activated`; and no `Error` lines naming `chillheadhunter`, `HeadHunter`, `hh_swi_patch` or `hh_swi_checks` other than the known-harmless list | pass | |
 
 To read C1 and C2 from WSL:
 
