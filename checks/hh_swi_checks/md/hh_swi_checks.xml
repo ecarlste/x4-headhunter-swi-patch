@@ -221,7 +221,7 @@
         <do_if value="not @$ship.isclass.ship">
           <signal_cue_instantly cue="Log" param="'set value: no ship targeted'"/>
         </do_if>
-        <do_elseif value="not @global.$HeadHunterWantedTracker.{$ship}?">
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HeadHunterWantedTracker.{$ship}?">
           <signal_cue_instantly cue="Log" param="'set value: %s %s is not wanted; make it wanted first'.[$ship.idcode, $ship.knownname]"/>
         </do_elseif>
         <do_else>
