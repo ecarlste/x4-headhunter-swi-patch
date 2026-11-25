@@ -36,7 +36,7 @@
 
   <!-- Timing overrides (#24), switched at run time by md.HH_SWI_Checks.Fast.$on (the helper's
        "Fast timings on/off" button; on by default). Fast: HunterTimer every 1 min at 100%, hunter
-       lifetime 10 min (search give-up 3 min is in aiscripts/headhunter.assassinate.xml).
+       lifetime 10 min, search give-up 3 min (below).
        Off: Head Hunter's every 10 min at 25%, 45 min (and 20 min).
        checkinterval must be a constant (md.xsd), so it can't switch: it becomes 1 min, and with
        fast timings off a gate lets HunterTimer through only in the minute after each tick of the
@@ -47,6 +47,13 @@
   </add>
   <add sel="//cue[@name='HunterTimer']/actions" pos="prepend">
     <set_value name="md.HH_SWI_Checks.Fast.$slot_used" exact="@md.HH_SWI_Checks.Fast.$slot"/>
+  </add>
+  <!-- The hunters' search give-up (timetocamp), passed with the hunt's order so it's read here,
+       where md.HH_SWI_Checks.Fast.$on resolves, when the order starts (a switch applies from the
+       next hunt). A replaced default in aiscripts/headhunter.assassinate.xml didn't take: the
+       saved order kept Head Hunter's 20 min with fast timings on. -->
+  <add sel="//create_order[@id=&quot;'HeadHunter'&quot;]/param[@name='destination']" pos="after">
+    <param name="timetocamp" value="if @md.HH_SWI_Checks.Fast.$on then 3min else 20min"/>
   </add>
   <replace sel="//cue[@name='HunterTimer']/actions/signal_cue_instantly[@cue='SpawnHunters']/@chance">if @md.HH_SWI_Checks.Fast.$on then 100 else 25</replace>
   <replace sel="//cue[@name='HunterTimer']/actions/do_if/do_for_each/do_if[@value='player.age-$timecheckedship.spawntime ge 45min']/@value">player.age-$timecheckedship.spawntime ge (if @md.HH_SWI_Checks.Fast.$on then 10min else 45min)</replace>
