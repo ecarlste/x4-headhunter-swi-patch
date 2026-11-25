@@ -11,3 +11,8 @@
 [=ERROR=] 300.00 Error in MD cue md.HeadHunterMD.LCapturedHandler: Evaluated value 'null' is not a string
 * Expression: null
 [General] 300.00 ======================================
+[General] 400.00 ======================================
+[=ERROR=] 400.00 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open.
+* Action: <add_holomap_text>, line 420
+[General] 400.00 ======================================
+[Scripts] 400.00 *** Context:md.HH_SWI_Checks.Log<inst:61b3f4e>: [hh-swi-check] capture: GBT-283 Lambda Shuttle bailed, board 75,642 Cr, reward 75,642 Cr, last player hit at null (now 400.0), paid 0
