@@ -57,6 +57,8 @@
       <actions>
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Make the targeted ship wanted', $tip = 'Puts the ship you have targeted on the Head Hunter wanted board', $onClick = Button_Make_Target_Wanted]"/>
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Print the wanted table', $tip = 'Writes every wanted ship to debuglog.txt as [hh-swi-check] lines', $onClick = Button_Print_Wanted_Table]"/>
+        <!-- Board value, for the hunters' difficulty (#25) -->
+        <signal_cue_instantly cue="Add_Value_Row"/>
         <!-- Hunter groups (#24) -->
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Send hunters now', $tip = 'Sends a hunter group at the player-owned wanted ship with the highest board value (only while no hunter group is out)', $onClick = Button_Send_Hunters_Now]"/>
         <signal_cue_instantly cue="Add_HQ_Row"/>
@@ -152,6 +154,88 @@
           <signal_cue_instantly cue="Log" param="'roster: %s active %s, HQ %s in %s (sector owner %s)'.[$faction.id, $faction.isactive, @$faction.headquarters.knownname, @$faction.headquarters.sector.knownname, @$faction.headquarters.sector.owner.id]"/>
         </do_for_each>
         <signal_cue_instantly cue="Log" param="'fast timings %s'.[if @Fast.$on then 'on' else 'off']"/>
+      </actions>
+    </cue>
+
+    <!-- ===== Board value (#25) ===== -->
+
+    <!-- The board values the value dropdown offers, one per hunter difficulty (Head Hunter's
+         SpawnHunters: 1 up to 1,000,000 Cr, 2 above it, 3 above 5,000,000 Cr), and the one chosen -->
+    <cue name="Value" namespace="this">
+      <actions>
+        <set_value name="$values" exact="[100000Cr, 1500000Cr, 6000000Cr]"/>
+        <set_value name="$value" exact="$values.{1}"/>
+      </actions>
+    </cue>
+
+    <!-- The value row: a dropdown of Value.$values, and a button that sets the targeted wanted
+         ship's board value to the chosen one -->
+    <cue name="Add_Value_Row" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$options" exact="[]"/>
+        <do_for_each name="$v" in="Value.$values">
+          <append_to_list name="$options" exact="table[$text = $v.formatted.default + ' Cr']"/>
+        </do_for_each>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
+          $col = 1,
+          $options = $options,
+          $startOption = Value.$values.indexof.{Value.$value},
+          $mouseOverText = 'The board value the button sets (hunter difficulty 1 up to 1,000,000 Cr, 2 above, 3 above 5,000,000 Cr)',
+          $onDropDownConfirmed = Choose_Value,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Set value', $halign = 'center'],
+          $mouseOverText = 'Sets the board value of the wanted ship you have targeted to the chosen value',
+          $onClick = Button_Set_Target_Value,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- The value dropdown's choice: event.param.$option_index into Value.$values -->
+    <cue name="Choose_Value" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="Value.$values.{event.param.$option_index}?">
+          <set_value name="Value.$value" exact="Value.$values.{event.param.$option_index}"/>
+        </do_if>
+        <signal_cue_instantly cue="Log" param="'set value: chosen %s Cr'.[Value.$value.formatted.default]"/>
+      </actions>
+    </cue>
+
+    <!-- Sets player.target's board value (its wanted table entry's $value) to Value.$value. Only
+         for a ship already wanted: making one wanted stays "Make the targeted ship wanted" -->
+    <cue name="Button_Set_Target_Value" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$ship" exact="player.target"/>
+        <set_value name="$value" exact="Value.$value"/>
+        <do_if value="not @$ship.isclass.ship">
+          <signal_cue_instantly cue="Log" param="'set value: no ship targeted'"/>
+        </do_if>
+        <do_elseif value="not @global.$HeadHunterWantedTracker.{$ship}?">
+          <signal_cue_instantly cue="Log" param="'set value: %s %s is not wanted; make it wanted first'.[$ship.idcode, $ship.knownname]"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$old" exact="global.$HeadHunterWantedTracker.{$ship}.$value"/>
+          <set_value name="global.$HeadHunterWantedTracker.{$ship}.$value" exact="$value"/>
+          <set_value name="$difficulty" exact="1"/>
+          <do_if value="$value gt 5000000Cr">
+            <set_value name="$difficulty" exact="3"/>
+          </do_if>
+          <do_elseif value="$value gt 1000000Cr">
+            <set_value name="$difficulty" exact="2"/>
+          </do_elseif>
+          <signal_cue_instantly cue="Log" param="'set value: %s %s (%s) value %s Cr, was %s Cr; hunters at it get difficulty %s'.[$ship.idcode, $ship.knownname, $ship.owner.id, $value.formatted.default, @$old.formatted.default, $difficulty]"/>
+        </do_else>
       </actions>
     </cue>
 
