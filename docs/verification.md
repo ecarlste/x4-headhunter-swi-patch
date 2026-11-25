@@ -107,7 +107,7 @@ One column per run in the check tables, keyed by the run's letter.
 
 | Run | Date | X4 | SWI | Head Hunter | SirNukes | Patch commit | Helper / timings | Start | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| A | 2026-11-24 | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | 99e3f31 | helper off (Session 1); per-ticket sessions, fast timings from H1 on | x4ep1_sw_hapes_noble | quick per-ticket runs (sessions 1-11); a later session in a new game notes its start here. Session 5 restarted in a new x4ep1_gamestart_anoat game (H4 rerun, rows 1, 2, 4), then x4ep1_sw_ascendancy (row 3 on) |
+| A | 2026-11-24 | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | 99e3f31 | helper off (Session 1); per-ticket sessions, fast timings from H1 on | x4ep1_sw_hapes_noble | quick per-ticket runs (sessions 1-11); a later session in a new game notes its start here. Session 5 restarted in a new x4ep1_gamestart_anoat game (H4 rerun, rows 1, 2, 4), then x4ep1_sw_ascendancy (row 3 on). Session 7 in a new x4ep1_sw_rep_trader game. At difficulty 1, M and L hunters spawn without their shield mod: SWI's M/L shields have no recharge delay for Head Hunter's delay mod to cut (#36, deferred; its error is known-harmless until fixed). The TIE/rp (`tie_reaper_macro`) spawns as `ship_s` for an M slot |
 | B | | 8.00 (590967) | 0.91 HF1 | 2.0.8 | 1.95 | | helper on, fast timings off | | full pass for #30 sign-off |
 
 ## Failure rule

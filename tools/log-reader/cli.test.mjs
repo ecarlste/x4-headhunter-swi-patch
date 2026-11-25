@@ -60,7 +60,7 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
-test("the known-harmless text=\"null\" lines (map open or closed) don't fail the run, and are listed with why they're harmless", () => {
+test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield mod on SWI M/L hunters) don't fail the run, and are listed with why they're harmless", () => {
     const r = run([fixture('harmless.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
     assert.doesNotMatch(r.out, /^FAIL/m);
@@ -69,6 +69,8 @@ test("the known-harmless text=\"null\" lines (map open or closed) don't fail the
     assert.match(r.out, /^harmless 15: .*md\.HeadHunterMD\.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open\.$/m);
     assert.match(r.out, /clears the ship's map label with a null text/);
     assert.match(r.out, /logged this way while the map is closed/);
+    assert.match(r.out, /^harmless 20: .*md\.HeadHunterHunted\.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group$/m);
+    assert.match(r.out, /SWI's M\/L shields have none \(delay 0\).*#36/);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);

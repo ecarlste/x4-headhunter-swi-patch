@@ -16,3 +16,8 @@
 * Action: <add_holomap_text>, line 420
 [General] 400.00 ======================================
 [Scripts] 400.00 *** Context:md.HH_SWI_Checks.Log<inst:61b3f4e>: [hh-swi-check] capture: GBT-283 Lambda Shuttle bailed, board 75,642 Cr, reward 75,642 Cr, last player hit at null (now 400.0), paid 0
+[General] 500.00 ======================================
+[=ERROR=] 500.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group
+* Expression: ware.mod_shield_rechargedelay_01_mk1
+* Action: <add_equipment_mods>, line 199
+[General] 500.00 ======================================
