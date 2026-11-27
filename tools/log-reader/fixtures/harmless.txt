@@ -21,3 +21,8 @@
 * Expression: ware.mod_shield_rechargedelay_01_mk1
 * Action: <add_equipment_mods>, line 199
 [General] 500.00 ======================================
+[General] 600.00 ======================================
+[=ERROR=] 600.00 Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance
+* Expression: $debugchance
+* Action: <debug_text>, line 140
+[General] 600.00 ======================================
