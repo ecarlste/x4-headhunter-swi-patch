@@ -34,6 +34,16 @@
     </cue>
   </add>
 
+  <!-- Pin hunters (#26): with the helper's pin set (md.HH_SWI_Checks.Roster.$pin, the
+       "Pin hunters to that faction on/off" button), the pick list narrows to that one faction,
+       when the patch's pick filter has kept it; otherwise the pick is as usual. Sits after the
+       patch's filter, just before the pick. For testing only: the full pass leaves it off. -->
+  <add sel="//cue[@name='SpawnHunters']/actions/set_value[@name='$SendingFaction']" pos="before">
+    <do_if value="@md.HH_SWI_Checks.Roster.$pin and $HunterFactions.indexof.{md.HH_SWI_Checks.Roster.$pin}">
+      <set_value name="$HunterFactions" exact="[md.HH_SWI_Checks.Roster.$pin]"/>
+    </do_if>
+  </add>
+
   <!-- Timing overrides (#24), switched at run time by md.HH_SWI_Checks.Fast.$on (the helper's
        "Fast timings on/off" button; on by default). Fast: HunterTimer every 1 min at 100%, hunter
        lifetime 10 min, search give-up 3 min (below).

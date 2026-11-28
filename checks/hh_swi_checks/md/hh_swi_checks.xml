@@ -62,6 +62,7 @@
         <!-- Hunter groups (#24) -->
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Send hunters now', $tip = 'Sends a hunter group at the player-owned wanted ship with the highest board value (only while no hunter group is out)', $onClick = Button_Send_Hunters_Now]"/>
         <signal_cue_instantly cue="Add_HQ_Row"/>
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Pin hunters to that faction on/off', $tip = 'Pins every hunter pick to the faction chosen in the dropdown above (while it is eligible), or clears the pin; for testing near one HQ, never for the full pass', $onClick = Button_Toggle_Pin]"/>
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Fast timings on/off', $tip = 'Switches the shortened hunter timings (1 min timer at 100 percent, 3 min search, 10 min lifetime) on or off and logs the new state', $onClick = Button_Toggle_Fast]"/>
         <!-- Force-bail (#28) -->
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Force-bail the targeted ship', $tip = 'Makes the crew of the ship you have targeted bail out now (checks 8a, 8b)', $onClick = Button_Force_Bail_Target]"/>
@@ -154,6 +155,7 @@
           <signal_cue_instantly cue="Log" param="'roster: %s active %s, HQ %s in %s (sector owner %s)'.[$faction.id, $faction.isactive, @$faction.headquarters.knownname, @$faction.headquarters.sector.knownname, @$faction.headquarters.sector.owner.id]"/>
         </do_for_each>
         <signal_cue_instantly cue="Log" param="'fast timings %s'.[if @Fast.$on then 'on' else 'off']"/>
+        <signal_cue_instantly cue="Log" param="'pin hunters: %s'.[if @Roster.$pin then @Roster.$pin.id else 'off']"/>
       </actions>
     </cue>
 
@@ -243,11 +245,14 @@
 
     <!-- The patch's hunter roster (patch/hh_swi_patch/.../md/headhunterhunted.xml), kept here
          for the HQ dropdown, the pick log and the print. $hqfaction is the faction the HQ
-         dropdown has chosen. -->
+         dropdown has chosen; $pin, when set, is the faction every hunter pick is pinned to (the
+         helper's op before SpawnHunters' pick, in extensions/chillheadhunter/.../headhunterhunted.xml).
+         A save made before the pin existed has no $pin, so it is read with @. -->
     <cue name="Roster" namespace="this">
       <actions>
         <set_value name="$factions" exact="[faction.galempire, faction.ascendancy, faction.newrepublic, faction.rebelalliance, faction.corporate, faction.commerceguild, faction.huttcartel, faction.mandodw, faction.anoat, faction.hapes, faction.kamino, faction.valarian, faction.blacksun]"/>
         <set_value name="$hqfaction" exact="$factions.{1}"/>
+        <set_value name="$pin" exact="null"/>
       </actions>
     </cue>
 
@@ -268,12 +273,16 @@
             <set_value name="$skipped" exact="$skipped + ' %s (%s)'.[$f.id, if not $f.isactive then 'inactive' else 'no HQ']"/>
           </do_if>
         </do_for_each>
+        <set_value name="$pin" exact="@Roster.$pin"/>
         <do_if value="$eligible.count == 0">
           <set_value name="$pick" exact="'none: no roster faction is active with an HQ, no hunter group this time; skipped' + $skipped"/>
         </do_if>
         <do_else>
           <set_value name="$pick" exact="'%s (%s), HQ %s in %s (sector owner %s); %s of %s roster factions eligible; skipped%s'.[$faction.id, $faction.knownname, @$faction.headquarters.knownname, @$faction.headquarters.sector.knownname, @$faction.headquarters.sector.owner.id, $eligible.count, Roster.$factions.count, if $skipped == '' then ' none' else $skipped]"/>
         </do_else>
+        <do_if value="$pin">
+          <set_value name="$pick" exact="$pick + (if $eligible.indexof.{$pin} then '; pinned to %s'.[$pin.id] else '; pin %s not eligible, picked from the eligible'.[$pin.id])"/>
+        </do_if>
         <set_value name="$hunt" exact="'%s %s (%s) in %s, board value %s Cr, player-owned %s'.[@$target.idcode, @$target.knownname, @$target.owner.id, @$target.sector.knownname, @global.$HeadHunterWantedTracker.{$target}.$value.formatted.default, @$target.isplayerowned]"/>
         <signal_cue_instantly cue="Log" param="'hunter pick: ' + $pick"/>
         <signal_cue_instantly cue="Log" param="'hunt target: ' + $hunt"/>
@@ -378,7 +387,7 @@
           $col = 1,
           $options = $options,
           $startOption = Roster.$factions.indexof.{Roster.$hqfaction},
-          $mouseOverText = 'The roster faction whose HQ the button destroys',
+          $mouseOverText = 'The roster faction whose HQ the button destroys, and that the pin button pins hunters to',
           $onDropDownConfirmed = Choose_HQ_Faction,
         ]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
@@ -417,6 +426,24 @@
         <do_else>
           <signal_cue_instantly cue="Log" param="'destroy HQ: %s HQ %s %s in %s (sector owner %s) destroyed; send hunters within about 5 min to see it skipped'.[$faction.id, $hq.idcode, $hq.knownname, $hq.sector.knownname, @$hq.sector.owner.id]"/>
           <destroy_object object="$hq" explosion="true"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- Pin hunters to the faction chosen in the HQ dropdown, or clear the pin when that faction
+         is already pinned. Picking a faction near the target keeps the hunters' trip short. -->
+    <cue name="Button_Toggle_Pin" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="@Roster.$pin == Roster.$hqfaction">
+          <set_value name="Roster.$pin" exact="null"/>
+          <signal_cue_instantly cue="Log" param="'pin hunters: off, picks are from every eligible faction again'"/>
+        </do_if>
+        <do_else>
+          <set_value name="Roster.$pin" exact="Roster.$hqfaction"/>
+          <signal_cue_instantly cue="Log" param="'pin hunters: pinned to %s (%s), HQ %s in %s; press again with it chosen to clear'.[Roster.$pin.id, Roster.$pin.knownname, @Roster.$pin.headquarters.knownname, @Roster.$pin.headquarters.sector.knownname]"/>
         </do_else>
       </actions>
     </cue>
