@@ -1,0 +1,653 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check helper's own cues (#22). Written here; it reads Head Hunter's wanted state
+     (global.$HeadHunterWantedTracker, global.$HHAllWanted, global.$HHAllPlayerWanted) and adds to
+     it the way Head Hunter's own cues do, but copies none of its code.
+
+     Where later tickets add things. Each piece stands alone, so it can be lifted out later:
+     1. Log lines: every helper line goes through the Log cue below, which adds the [hh-swi-check]
+        prefix in one place. From a diff op in Head Hunter's files (under
+        extensions/chillheadhunter/...), add one action after the node to report on:
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'claim: value %s'.[...]"/>
+        Group those ops in the diff file under a "Log lines (#n)" comment.
+     2. Buttons: one row line in Fill_Menu, plus one Button_* cue in the "Buttons" section.
+     3. Timing overrides: attribute <replace> ops in the diff files under
+        extensions/chillheadhunter/..., grouped under a "Timing overrides (#n)" comment, apart from
+        the log lines, each value set in exactly one op. The full pass needs the log lines on and
+        the overrides off: each override's value is an expression on the one switch
+        md.HH_SWI_Checks.Fast.$on (the Fast cue below, on by default, flipped by the
+        "Fast timings on/off" button), choosing the short value when on and Head Hunter's own
+        value when off (#24). -->
+<mdscript name="HH_SWI_Checks" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+
+    <!-- ===== Log ===== -->
+
+    <!-- Writes event.param (a string) to debuglog.txt as one [hh-swi-check] line -->
+    <cue name="Log" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <debug_text text="'[hh-swi-check] ' + event.param"/>
+      </actions>
+    </cue>
+
+    <!-- ===== Menu: "HH SWI checks" in SirNukes Extension Options (Simple Menu API) ===== -->
+
+    <!-- Simple Menu API's Reloaded fires on every game start and load; register each time -->
+    <cue name="Register_Menu" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled cue="md.Simple_Menu_API.Reloaded"/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu" param="table[
+          $id = 'hh_swi_checks',
+          $title = 'HH SWI checks',
+          $columns = 2,
+          $onOpen = Fill_Menu,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- Builds the menu each time it opens: one line per button, in the order shown -->
+    <cue name="Fill_Menu" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Make the targeted ship wanted', $tip = 'Puts the ship you have targeted on the Head Hunter wanted board', $onClick = Button_Make_Target_Wanted]"/>
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Print the wanted table', $tip = 'Writes every wanted ship to debuglog.txt as [hh-swi-check] lines', $onClick = Button_Print_Wanted_Table]"/>
+        <!-- Board value, for the hunters' difficulty (#25) -->
+        <signal_cue_instantly cue="Add_Value_Row"/>
+        <!-- Hunter groups (#24) -->
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Send hunters now', $tip = 'Sends a hunter group at the player-owned wanted ship with the highest board value (only while no hunter group is out)', $onClick = Button_Send_Hunters_Now]"/>
+        <signal_cue_instantly cue="Add_HQ_Row"/>
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Pin hunters to that faction on/off', $tip = 'Pins every hunter pick to the faction chosen in the dropdown above (while it is eligible), or clears the pin; for testing near one HQ, never for the full pass', $onClick = Button_Toggle_Pin]"/>
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Fast timings on/off', $tip = 'Switches the shortened hunter timings (1 min timer at 100 percent, 3 min search, 10 min lifetime) on or off and logs the new state', $onClick = Button_Toggle_Fast]"/>
+        <!-- Force-bail (#28) -->
+        <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Force-bail the targeted ship', $tip = 'Makes the crew of the ship you have targeted bail out now (checks 8a, 8b)', $onClick = Button_Force_Bail_Target]"/>
+        <!-- Spawn a hostile ship (H6) -->
+        <signal_cue_instantly cue="Add_Spawn_Rows"/>
+      </actions>
+    </cue>
+
+    <!-- One menu row: event.param = table[$label, $tip, $onClick (the button's cue)] -->
+    <cue name="Add_Button_Row" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[
+          $col = 1,
+          $text = event.param.$label,
+          $mouseOverText = event.param.$tip,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Run', $halign = 'center'],
+          $mouseOverText = event.param.$tip,
+          $onClick = event.param.$onClick,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- ===== Buttons ===== -->
+
+    <!-- Make the targeted ship wanted: adds player.target to Head Hunter's wanted table and board
+         groups, as its own kill tracking does for a new killer -->
+    <cue name="Button_Make_Target_Wanted" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <!-- The board figure a helper-made wanted ship gets, and the faction its claim pays
+             reputation to (an SWI faction with a representative) -->
+        <set_value name="$value" exact="100000Cr"/>
+        <set_value name="$victimfaction" exact="faction.galempire"/>
+
+        <set_value name="$ship" exact="player.target"/>
+        <do_if value="not @$ship.isclass.ship">
+          <signal_cue_instantly cue="Log" param="'make wanted: no ship targeted'"/>
+        </do_if>
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <signal_cue_instantly cue="Log" param="'make wanted: Head Hunter has no wanted table yet'"/>
+        </do_elseif>
+        <do_elseif value="global.$HeadHunterWantedTracker.{$ship}?">
+          <signal_cue_instantly cue="Log" param="'make wanted: %s %s is already wanted, value %s Cr'.[$ship.idcode, $ship.knownname, global.$HeadHunterWantedTracker.{$ship}.$value.formatted.default]"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="global.$HeadHunterWantedTracker.{$ship}" exact="table[$killer = $ship, $value = $value, $lastseen = $ship.sector, $lastvictimfaction = $victimfaction, $lastseentime = player.age]"/>
+          <do_if value="not global.$HHAllWanted.indexof.{$ship}">
+            <add_to_group groupname="global.$HHAllWanted" object="$ship"/>
+          </do_if>
+          <do_if value="$ship.isplayerowned and global.$HHAllPlayerWanted? and not global.$HHAllPlayerWanted.indexof.{$ship}">
+            <add_to_group groupname="global.$HHAllPlayerWanted" object="$ship"/>
+          </do_if>
+          <signal_cue_instantly cue="Log" param="'make wanted: %s %s (%s) is now wanted, value %s Cr, player-owned %s'.[$ship.idcode, $ship.knownname, $ship.owner.id, $value.formatted.default, $ship.isplayerowned]"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- Print the wanted table: one line per entry in Head Hunter's wanted table -->
+    <cue name="Button_Print_Wanted_Table" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <signal_cue_instantly cue="Log" param="'wanted table: Head Hunter has no wanted table yet'"/>
+        </do_if>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'wanted table: %s entries; on the board %s, player-owned on the board %s'.[global.$HeadHunterWantedTracker.keys.count, global.$HHAllWanted.count, @global.$HHAllPlayerWanted.count]"/>
+          <do_for_each name="$ship" valuename="$entry" in="global.$HeadHunterWantedTracker">
+            <signal_cue_instantly cue="Log" param="'wanted: %s %s (%s) value %s Cr, last seen %s, last victim faction %s, on the board %s, exists %s'.[@$ship.idcode, @$ship.knownname, @$ship.owner.id, @$entry.$value.formatted.default, @$entry.$lastseen.knownname, @$entry.$lastvictimfaction.id, global.$HHAllWanted.indexof.{$ship} gt 0, @$ship.exists]"/>
+          </do_for_each>
+        </do_else>
+        <!-- The last hunter pick, and where each roster faction's HQ is (#24) -->
+        <do_if value="Hunter_Pick.$last?">
+          <signal_cue_instantly cue="Log" param="'last hunter pick, at player age %s (now %s): %s'.[Hunter_Pick.$lasttime, player.age, Hunter_Pick.$last]"/>
+        </do_if>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'last hunter pick: none yet'"/>
+        </do_else>
+        <do_for_each name="$faction" in="Roster.$factions">
+          <signal_cue_instantly cue="Log" param="'roster: %s active %s, HQ %s in %s (sector owner %s)'.[$faction.id, $faction.isactive, @$faction.headquarters.knownname, @$faction.headquarters.sector.knownname, @$faction.headquarters.sector.owner.id]"/>
+        </do_for_each>
+        <signal_cue_instantly cue="Log" param="'fast timings %s'.[if @Fast.$on then 'on' else 'off']"/>
+        <signal_cue_instantly cue="Log" param="'pin hunters: %s'.[if @Roster.$pin then @Roster.$pin.id else 'off']"/>
+      </actions>
+    </cue>
+
+    <!-- ===== Board value (#25) ===== -->
+
+    <!-- The board values the value dropdown offers, one per hunter difficulty (Head Hunter's
+         SpawnHunters: 1 up to 1,000,000 Cr, 2 above it, 3 above 5,000,000 Cr), and the one chosen -->
+    <cue name="Value" namespace="this">
+      <actions>
+        <set_value name="$values" exact="[100000Cr, 1500000Cr, 6000000Cr]"/>
+        <set_value name="$value" exact="$values.{1}"/>
+      </actions>
+    </cue>
+
+    <!-- The value row: a dropdown of Value.$values, and a button that sets the targeted wanted
+         ship's board value to the chosen one -->
+    <cue name="Add_Value_Row" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$options" exact="[]"/>
+        <do_for_each name="$v" in="Value.$values">
+          <append_to_list name="$options" exact="table[$text = $v.formatted.default + ' Cr']"/>
+        </do_for_each>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
+          $col = 1,
+          $options = $options,
+          $startOption = Value.$values.indexof.{Value.$value},
+          $mouseOverText = 'The board value the button sets (hunter difficulty 1 up to 1,000,000 Cr, 2 above, 3 above 5,000,000 Cr)',
+          $onDropDownConfirmed = Choose_Value,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Set value', $halign = 'center'],
+          $mouseOverText = 'Sets the board value of the wanted ship you have targeted to the chosen value',
+          $onClick = Button_Set_Target_Value,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- The value dropdown's choice: event.param.$option_index into Value.$values -->
+    <cue name="Choose_Value" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="Value.$values.{event.param.$option_index}?">
+          <set_value name="Value.$value" exact="Value.$values.{event.param.$option_index}"/>
+        </do_if>
+        <signal_cue_instantly cue="Log" param="'set value: chosen %s Cr'.[Value.$value.formatted.default]"/>
+      </actions>
+    </cue>
+
+    <!-- Sets player.target's board value (its wanted table entry's $value) to Value.$value. Only
+         for a ship already wanted: making one wanted stays "Make the targeted ship wanted" -->
+    <cue name="Button_Set_Target_Value" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$ship" exact="player.target"/>
+        <set_value name="$value" exact="Value.$value"/>
+        <do_if value="not @$ship.isclass.ship">
+          <signal_cue_instantly cue="Log" param="'set value: no ship targeted'"/>
+        </do_if>
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HeadHunterWantedTracker.{$ship}?">
+          <signal_cue_instantly cue="Log" param="'set value: %s %s is not wanted; make it wanted first'.[$ship.idcode, $ship.knownname]"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$old" exact="global.$HeadHunterWantedTracker.{$ship}.$value"/>
+          <set_value name="global.$HeadHunterWantedTracker.{$ship}.$value" exact="$value"/>
+          <set_value name="$difficulty" exact="1"/>
+          <do_if value="$value gt 5000000Cr">
+            <set_value name="$difficulty" exact="3"/>
+          </do_if>
+          <do_elseif value="$value gt 1000000Cr">
+            <set_value name="$difficulty" exact="2"/>
+          </do_elseif>
+          <signal_cue_instantly cue="Log" param="'set value: %s %s (%s) value %s Cr, was %s Cr; hunters at it get difficulty %s'.[$ship.idcode, $ship.knownname, $ship.owner.id, $value.formatted.default, @$old.formatted.default, $difficulty]"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== Hunter groups (#24) ===== -->
+
+    <!-- The patch's hunter roster (patch/hh_swi_patch/.../md/headhunterhunted.xml), kept here
+         for the HQ dropdown, the pick log and the print. $hqfaction is the faction the HQ
+         dropdown has chosen; $pin, when set, is the faction every hunter pick is pinned to (the
+         helper's op before SpawnHunters' pick, in extensions/chillheadhunter/.../headhunterhunted.xml).
+         A save made before the pin existed has no $pin, so it is read with @. -->
+    <cue name="Roster" namespace="this">
+      <actions>
+        <set_value name="$factions" exact="[faction.galempire, faction.ascendancy, faction.newrepublic, faction.rebelalliance, faction.corporate, faction.commerceguild, faction.huttcartel, faction.mandodw, faction.anoat, faction.hapes, faction.kamino, faction.valarian, faction.blacksun]"/>
+        <set_value name="$hqfaction" exact="$factions.{1}"/>
+        <set_value name="$pin" exact="null"/>
+      </actions>
+    </cue>
+
+    <!-- The hunter pick, signalled from SpawnHunters right after it picks: event.param =
+         table[$faction (picked), $eligible (the patch's pick filter result), $target]. Logs the
+         pick and the hunt target, and keeps both for "Print the wanted table". -->
+    <cue name="Hunter_Pick" instantiate="true" namespace="static">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$faction" exact="event.param.$faction"/>
+        <set_value name="$eligible" exact="if typeof event.param.$eligible == datatype.list then event.param.$eligible else []"/>
+        <set_value name="$target" exact="event.param.$target"/>
+        <set_value name="$skipped" exact="''"/>
+        <do_for_each name="$f" in="Roster.$factions">
+          <do_if value="not $eligible.indexof.{$f}">
+            <set_value name="$skipped" exact="$skipped + ' %s (%s)'.[$f.id, if not $f.isactive then 'inactive' else 'no HQ']"/>
+          </do_if>
+        </do_for_each>
+        <set_value name="$pin" exact="@Roster.$pin"/>
+        <do_if value="$eligible.count == 0">
+          <set_value name="$pick" exact="'none: no roster faction is active with an HQ, no hunter group this time; skipped' + $skipped"/>
+        </do_if>
+        <do_else>
+          <set_value name="$pick" exact="'%s (%s), HQ %s in %s (sector owner %s); %s of %s roster factions eligible; skipped%s'.[$faction.id, $faction.knownname, @$faction.headquarters.knownname, @$faction.headquarters.sector.knownname, @$faction.headquarters.sector.owner.id, $eligible.count, Roster.$factions.count, if $skipped == '' then ' none' else $skipped]"/>
+        </do_else>
+        <do_if value="$pin">
+          <set_value name="$pick" exact="$pick + (if $eligible.indexof.{$pin} then '; pinned to %s'.[$pin.id] else '; pin %s not eligible, picked from the eligible'.[$pin.id])"/>
+        </do_if>
+        <set_value name="$hunt" exact="'%s %s (%s) in %s, board value %s Cr, player-owned %s'.[@$target.idcode, @$target.knownname, @$target.owner.id, @$target.sector.knownname, @global.$HeadHunterWantedTracker.{$target}.$value.formatted.default, @$target.isplayerowned]"/>
+        <signal_cue_instantly cue="Log" param="'hunter pick: ' + $pick"/>
+        <signal_cue_instantly cue="Log" param="'hunt target: ' + $hunt"/>
+        <set_value name="$last" exact="$pick + ' / target ' + $hunt"/>
+        <set_value name="$lasttime" exact="player.age"/>
+      </actions>
+    </cue>
+
+    <!-- ===== Hunter scaling (#25) ===== -->
+
+    <!-- The fleet size, signalled from SpawnHunters once it has counted: event.param =
+         table[$S, $M, $L (hunters to spawn per size; an XL counts as 3 L), $difficulty, $target,
+         $near (the player-owned ships counted near the target, the target included)]. Logs the
+         sizes and difficulty, and each counted ship's class and purpose, so the sizes can be
+         checked against the player's fight ships (the target counts whatever its purpose). -->
+    <cue name="Fleet_Size" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$near" exact="if typeof event.param.$near == datatype.list then event.param.$near else []"/>
+        <set_value name="$ships" exact="''"/>
+        <do_for_each name="$s" in="$near">
+          <set_value name="$ships" exact="$ships + ' %s %s (%s, %s%s);'.[@$s.idcode, @$s.knownname, @$s.class, @$s.primarypurpose, if $s == event.param.$target then ', target' else '']"/>
+        </do_for_each>
+        <signal_cue_instantly cue="Log" param="'fleet size: S %s, M %s, L %s; difficulty %s at board value %s Cr; %s player-owned ships counted near the target:%s'.[event.param.$S, event.param.$M, event.param.$L, event.param.$difficulty, @global.$HeadHunterWantedTracker.{event.param.$target}.$value.formatted.default, $near.count, if $ships == '' then ' none' else $ships]"/>
+      </actions>
+    </cue>
+
+    <!-- Every ware that is an equipment mod, found once, for Hunter_Spawned's mods line. MD has no
+         list of all wares (ware.list is null); the equipmentmod ware flag finds them, Head Hunter's
+         radar mod included -->
+    <cue name="Equipment_Mods" namespace="this">
+      <actions>
+        <get_ware_definition result="$wares" flags="equipmentmod"/>
+      </actions>
+    </cue>
+
+    <!-- A hunter, signalled from HuntersCreated once its equipment mods are added: event.param =
+         table[$hunter, $difficulty]. Logs its macro, class and type (an L carrier is flagged:
+         the "carrier" check), then the equipment mods it has, by kind, and whether Head Hunter's
+         radar mod is defined (it has an equipmentmods entry) and installed. -->
+    <cue name="Hunter_Spawned" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$h" exact="event.param.$hunter"/>
+        <signal_cue_instantly cue="Log" param="'hunter: %s %s (%s), macro %s, class %s, type %s, purpose %s%s'.[@$h.idcode, @$h.knownname, @$h.owner.id, @$h.macro.id, @$h.class, @$h.type, @$h.primarypurpose, if @$h.type == shiptype.carrier then ' CARRIER' else '']"/>
+        <set_value name="$mods" exact="''"/>
+        <do_for_each name="$w" in="@Equipment_Mods.$wares">
+          <do_if value="($w.isenginemod and @$h.hasenginemod.{$w}) or ($w.isweaponmod and @$h.hasweaponmod.{$w}) or ($w.isshipmod and @$h.hasshipmod.{$w}) or ($w.isshieldmod and @$h.hasshieldmod.{$w})">
+            <set_value name="$mods" exact="$mods + ' ' + $w.id"/>
+          </do_if>
+        </do_for_each>
+        <set_value name="$radar" exact="ware.mod_ship_radarrange_01_mk1_headhunter"/>
+        <signal_cue_instantly cue="Log" param="'hunter mods: %s at difficulty %s:%s; radar mod defined %s, installed %s'.[@$h.idcode, event.param.$difficulty, if $mods == '' then ' none' else $mods, @$radar.isequipmentmod, @$h.hasshipmod.{$radar}]"/>
+      </actions>
+    </cue>
+
+    <!-- Send hunters now: at the player-owned wanted ship with the highest board value, through
+         the HHSWI_Send_Hunters_Now cue the helper adds beside HunterTimer -->
+    <cue name="Button_Send_Hunters_Now" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$best" exact="null"/>
+        <do_if value="global.$HHAllPlayerWanted? and global.$HeadHunterWantedTracker?">
+          <do_for_each name="$ship" in="global.$HHAllPlayerWanted">
+            <do_if value="$ship.exists and global.$HeadHunterWantedTracker.{$ship}? and (not $best or global.$HeadHunterWantedTracker.{$ship}.$value gt global.$HeadHunterWantedTracker.{$best}.$value)">
+              <set_value name="$best" exact="$ship"/>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="not $best">
+          <signal_cue_instantly cue="Log" param="'send hunters: no player-owned wanted ship'"/>
+        </do_if>
+        <do_elseif value="@global.$HHHunters.count gt 0">
+          <signal_cue_instantly cue="Log" param="'send hunters: a hunter group is already out (%s ships), none sent'.[global.$HHHunters.count]"/>
+        </do_elseif>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'send hunters: at %s %s, board value %s Cr (Head Hunters option on: %s)'.[$best.idcode, $best.knownname, global.$HeadHunterWantedTracker.{$best}.$value.formatted.default, @global.$HeadHunterHuntersEnabled]"/>
+          <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$best"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- The HQ row: a dropdown of the roster factions, and a button that destroys the chosen
+         faction's HQ -->
+    <cue name="Add_HQ_Row" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$options" exact="[]"/>
+        <do_for_each name="$faction" in="Roster.$factions">
+          <append_to_list name="$options" exact="table[$text = $faction.knownname]"/>
+        </do_for_each>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
+          $col = 1,
+          $options = $options,
+          $startOption = Roster.$factions.indexof.{Roster.$hqfaction},
+          $mouseOverText = 'The roster faction whose HQ the button destroys, and that the pin button pins hunters to',
+          $onDropDownConfirmed = Choose_HQ_Faction,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Destroy HQ', $halign = 'center'],
+          $mouseOverText = 'Destroys the chosen roster faction HQ station (X4 picks a new HQ within about 5 min)',
+          $onClick = Button_Destroy_HQ,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- The HQ dropdown's choice: event.param.$option_index into Roster.$factions -->
+    <cue name="Choose_HQ_Faction" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="Roster.$factions.{event.param.$option_index}?">
+          <set_value name="Roster.$hqfaction" exact="Roster.$factions.{event.param.$option_index}"/>
+        </do_if>
+        <signal_cue_instantly cue="Log" param="'destroy HQ: chosen faction %s'.[Roster.$hqfaction.id]"/>
+      </actions>
+    </cue>
+
+    <!-- Destroy a roster faction's HQ: the faction chosen in the HQ dropdown -->
+    <cue name="Button_Destroy_HQ" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$faction" exact="Roster.$hqfaction"/>
+        <set_value name="$hq" exact="$faction.headquarters"/>
+        <do_if value="not @$hq.exists">
+          <signal_cue_instantly cue="Log" param="'destroy HQ: %s has no HQ right now'.[$faction.id]"/>
+        </do_if>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'destroy HQ: %s HQ %s %s in %s (sector owner %s) destroyed; send hunters within about 5 min to see it skipped'.[$faction.id, $hq.idcode, $hq.knownname, $hq.sector.knownname, @$hq.sector.owner.id]"/>
+          <destroy_object object="$hq" explosion="true"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- Pin hunters to the faction chosen in the HQ dropdown, or clear the pin when that faction
+         is already pinned. Picking a faction near the target keeps the hunters' trip short. -->
+    <cue name="Button_Toggle_Pin" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="@Roster.$pin == Roster.$hqfaction">
+          <set_value name="Roster.$pin" exact="null"/>
+          <signal_cue_instantly cue="Log" param="'pin hunters: off, picks are from every eligible faction again'"/>
+        </do_if>
+        <do_else>
+          <set_value name="Roster.$pin" exact="Roster.$hqfaction"/>
+          <signal_cue_instantly cue="Log" param="'pin hunters: pinned to %s (%s), HQ %s in %s; press again with it chosen to clear'.[Roster.$pin.id, Roster.$pin.knownname, @Roster.$pin.headquarters.knownname, @Roster.$pin.headquarters.sector.knownname]"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== Timing overrides (#24) ===== -->
+
+    <!-- The one switch for the helper's timing overrides: the ops under extensions/chillheadhunter/
+         read md.HH_SWI_Checks.Fast.$on. On by default; the full pass switches it off with the
+         "Fast timings on/off" button. $slot and $slot_used are Slow_Clock's ticks, for the
+         HunterTimer gate that keeps Head Hunter's 10-minute cadence while it is off. -->
+    <cue name="Fast" namespace="this">
+      <actions>
+        <set_value name="$on" exact="true"/>
+        <set_value name="$slot" exact="-1s"/>
+        <set_value name="$slot_used" exact="-1s"/>
+      </actions>
+    </cue>
+
+    <!-- Head Hunter's own HunterTimer interval (600s), ticking for when fast timings are off -->
+    <cue name="Slow_Clock" instantiate="true" namespace="this" checktime="player.age + 30s" checkinterval="600s">
+      <actions>
+        <set_value name="Fast.$slot" exact="player.age"/>
+      </actions>
+    </cue>
+
+    <cue name="Button_Toggle_Fast" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="Fast.$on" exact="not @Fast.$on"/>
+        <do_if value="Fast.$on">
+          <signal_cue_instantly cue="Log" param="'fast timings on: HunterTimer every 1 min at 100 percent, search give-up 3 min (from the next hunt), lifetime 10 min'"/>
+        </do_if>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'fast timings off: HunterTimer every 10 min at 25 percent, search give-up 20 min (from the next hunt), lifetime 45 min'"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- Force-bail the targeted ship (#28): the crew of player.target bail out now, so Head
+         Hunter's S/M capture handler runs (checks 8a, 8b). The bail itself names no attacker, so
+         whether it pays is decided by the patch's 60 s player-hit stamp alone. -->
+    <cue name="Button_Force_Bail_Target" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$ship" exact="player.target"/>
+        <do_if value="not @$ship.isclass.ship">
+          <signal_cue_instantly cue="Log" param="'force-bail: no ship targeted'"/>
+        </do_if>
+        <do_elseif value="$ship.isplayerowned">
+          <signal_cue_instantly cue="Log" param="'force-bail: %s %s is player-owned, not bailed'.[$ship.idcode, $ship.knownname]"/>
+        </do_elseif>
+        <do_elseif value="$ship.isclass.ship_xs">
+          <signal_cue_instantly cue="Log" param="'force-bail: %s %s is an XS ship, which cannot bail'.[$ship.idcode, $ship.knownname]"/>
+        </do_elseif>
+        <do_else>
+          <signal_cue_instantly cue="Log" param="'force-bail: %s %s (%s), wanted %s, value %s Cr, last player hit at %s (now %s)'.[$ship.idcode, $ship.knownname, $ship.owner.id, @global.$HHAllWanted.indexof.{$ship} gt 0, @global.$HeadHunterWantedTracker.{$ship}.$value.formatted.default, @global.$HeadHunterWantedTracker.{$ship}.$hhswiplayerhit, player.age]"/>
+          <cancel_all_orders object="$ship"/>
+          <cease_fire object="$ship"/>
+          <eject_npcs object="$ship" force="true"/>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== Spawn a hostile ship (H6) ===== -->
+
+    <!-- The factions the spawn dropdown offers (each has military S ships in SWI's ship library),
+         and the one chosen -->
+    <cue name="Spawn" namespace="this">
+      <actions>
+        <set_value name="$factions" exact="[faction.blacksun, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.rebelalliance, faction.newrepublic, faction.galempire, faction.ascendancy, faction.huttcartel]"/>
+        <set_value name="$faction" exact="$factions.{1}"/>
+      </actions>
+    </cue>
+
+    <!-- Two rows: the faction dropdown with the S button, then the M button -->
+    <cue name="Add_Spawn_Rows" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$options" exact="[]"/>
+        <do_for_each name="$faction" in="Spawn.$factions">
+          <append_to_list name="$options" exact="table[$text = $faction.knownname]"/>
+        </do_for_each>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
+          $col = 1,
+          $options = $options,
+          $startOption = Spawn.$factions.indexof.{Spawn.$faction},
+          $mouseOverText = 'The faction the spawn buttons spawn a ship of',
+          $onDropDownConfirmed = Choose_Spawn_Faction,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Spawn S', $halign = 'center'],
+          $mouseOverText = 'Spawns a military S ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+          $onClick = Button_Spawn_S,
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[
+          $col = 1,
+          $text = 'Spawn a hostile M ship of that faction',
+          $mouseOverText = 'Spawns a military M ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $text = table[$text = 'Spawn M', $halign = 'center'],
+          $mouseOverText = 'Spawns a military M ship of the chosen faction 4 km ahead of you, hostile to you and attacking you',
+          $onClick = Button_Spawn_M,
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- The spawn dropdown's choice: event.param.$option_index into Spawn.$factions -->
+    <cue name="Choose_Spawn_Faction" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <do_if value="Spawn.$factions.{event.param.$option_index}?">
+          <set_value name="Spawn.$faction" exact="Spawn.$factions.{event.param.$option_index}"/>
+        </do_if>
+        <signal_cue_instantly cue="Log" param="'spawn: chosen faction %s'.[Spawn.$faction.id]"/>
+      </actions>
+    </cue>
+
+    <cue name="Button_Spawn_S" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Spawn_Hostile" param="class.ship_s"/>
+      </actions>
+    </cue>
+
+    <cue name="Button_Spawn_M" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="Spawn_Hostile" param="class.ship_m"/>
+      </actions>
+    </cue>
+
+    <!-- Spawns one military ship (event.param = its class) of Spawn.$faction 4 km ahead of the
+         player's ship, made hostile to the player (an object relation boost that doesn't decay,
+         so Head Hunter's general bounty tagger counts it) and ordered to attack the player. Logs
+         the ship, the sector owner and the ship's relation to that owner, which decides the
+         general bounty's payer (rows 2 and 5). Head Hunter's wanted rule only counts victims in
+         global.$HHAllShips, which it fills at universe creation and from X4's job ships; an MD-made
+         ship is never in it, so the spawn adds its ship the way a job ship joins, leaving out the
+         factions the patch's victim lists leave out (killing a baddie never makes you wanted). -->
+    <cue name="Spawn_Hostile" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$faction" exact="Spawn.$faction"/>
+        <set_value name="$size" exact="event.param"/>
+        <do_if value="not @player.ship.exists">
+          <signal_cue_instantly cue="Log" param="'spawn: you are not in a ship, nothing spawned'"/>
+        </do_if>
+        <do_else>
+          <get_ship_definition reference="$def" faction="$faction" size="$size" tags="tag.military"/>
+          <do_if value="not $def">
+            <signal_cue_instantly cue="Log" param="'spawn: %s has no military %s ship in the ship library, nothing spawned'.[$faction.id, $size]"/>
+          </do_if>
+          <do_else>
+            <create_ship name="$ship" ref="$def" sector="player.sector">
+              <owner exact="$faction" overridenpc="true"/>
+              <pilot>
+                <select faction="$faction" tags="tag.aipilot"/>
+              </pilot>
+              <loadout>
+                <level exact="0.5"/>
+              </loadout>
+              <orientation refobject="player.ship" orientation="look_at"/>
+              <safepos z="4km" object="player.ship" space="player.sector" allowyaxis="false"/>
+            </create_ship>
+            <do_if value="not @$ship.exists">
+              <signal_cue_instantly cue="Log" param="'spawn: creating a %s %s ship failed'.[$faction.id, $size]"/>
+            </do_if>
+            <do_else>
+              <set_relation_boost object="$ship" faction="faction.player" value="-1.0" decay="0" silent="true"/>
+              <create_order object="$ship" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="player.ship"/>
+                <param name="pursuetargets" value="true"/>
+              </create_order>
+              <set_value name="$tracked" exact="false"/>
+              <do_if value="global.$HHAllShips? and not [faction.sith, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.blacksun].indexof.{$faction}">
+                <add_to_group groupname="global.$HHAllShips" object="$ship"/>
+                <set_value name="$tracked" exact="true"/>
+              </do_if>
+              <set_value name="$owner" exact="$ship.sector.trueowner"/>
+              <signal_cue_instantly cue="Log" param="'spawn: %s %s (%s, %s) in %s, hostile to you %s, killing it makes the killer wanted %s; sector owner %s, its relation to the owner %s'.[$ship.idcode, $ship.knownname, $faction.id, $ship.class, $ship.sector.knownname, $ship.ishostileto.{faction.player}, $tracked, @$owner.id, if $owner and $owner != faction.ownerless then $ship.relationto.{$owner} else 'n/a (no owner: the Intergalactic Bounty Fund pays)']"/>
+            </do_else>
+          </do_else>
+        </do_else>
+      </actions>
+    </cue>
+
+  </cues>
+</mdscript>

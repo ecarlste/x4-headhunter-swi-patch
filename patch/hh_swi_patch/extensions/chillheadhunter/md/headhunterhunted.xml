@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <!-- Hunter roster (#24): the 13 SWI factions with military S, M and L ships and an HQ (#8) -->
+  <replace sel="//cue[@name='SpawnHunters']/actions/set_value[@name='$HunterFactions']/@exact">[faction.galempire, faction.ascendancy, faction.newrepublic, faction.rebelalliance, faction.corporate, faction.commerceguild, faction.huttcartel, faction.mandodw, faction.anoat, faction.hapes, faction.kamino, faction.valarian, faction.blacksun]</replace>
+  <!-- ...no Boron story gate and no DLC appends: SWI leaves boron, loanshark, split, terran and
+       pioneers inactive with no ships. The OTAS do_if stays (md.Setup_otas_Mod? is false under SWI) -->
+  <remove sel="//cue[@name='SpawnHunters']/actions/do_if[@value='md.Setup_DLC_Boron? and md.Setup_DLC_Boron.Boron_Gates_Open_KingdomEnd.state == cuestate.complete']"/>
+  <remove sel="//cue[@name='SpawnHunters']/actions/do_if[@value='md.Setup_DLC_Pirate?']"/>
+  <remove sel="//cue[@name='SpawnHunters']/actions/do_if[@value='md.Setup_DLC_Split?']"/>
+  <remove sel="//cue[@name='SpawnHunters']/actions/do_if[@value='md.Setup_DLC_Terran?']"/>
+  <!-- ...and the pick skips a faction that is defeated (inactive) or has no HQ right now (#8, #9).
+       A wrecked HQ, or one in a sector its faction lost, still counts. With none left, this
+       SpawnHunters instance is cancelled (after its actions, so its CreateHunters cues never
+       start): no group this time, and HunterTimer tries again as usual. $HunterFactions is kept
+       whole then, so the pick below still has a list to pick from. -->
+  <add sel="//cue[@name='SpawnHunters']/actions/set_value[@name='$SendingFaction']" pos="before">
+    <set_value name="$hhswi_eligible" exact="[]"/>
+    <do_for_each name="$hhswi_faction" in="$HunterFactions">
+      <do_if value="$hhswi_faction.isactive and @$hhswi_faction.headquarters.exists">
+        <append_to_list name="$hhswi_eligible" exact="$hhswi_faction"/>
+      </do_if>
+    </do_for_each>
+    <do_if value="$hhswi_eligible.count gt 0">
+      <set_value name="$HunterFactions" exact="$hhswi_eligible"/>
+    </do_if>
+    <do_else>
+      <cancel_cue cue="this"/>
+    </do_else>
+  </add>
+
+  <!-- Fleet count (#25, bug fix 4, #11): the hunt target always counts in its own size class,
+       whatever its purpose; the player's other ships near it still count only when they are
+       fight ships. A lone wanted trader then draws hunters of its own size, instead of a hunter group
+       of none whose missing leader made HuntersCreated's create_order fail every tick. -->
+  <replace sel="//cue[@name='SpawnHunters']/actions/do_all[@counter='$i']/do_if[@value='$supportingtargets.{$i}.isclass.ship_s and $supportingtargets.{$i}.primarypurpose == purpose.fight']/@value">$supportingtargets.{$i}.isclass.ship_s and ($supportingtargets.{$i}.primarypurpose == purpose.fight or $supportingtargets.{$i} == $playertarget)</replace>
+  <replace sel="//cue[@name='SpawnHunters']/actions/do_all[@counter='$i']/do_elseif[@value='$supportingtargets.{$i}.isclass.ship_m and $supportingtargets.{$i}.primarypurpose == purpose.fight']/@value">$supportingtargets.{$i}.isclass.ship_m and ($supportingtargets.{$i}.primarypurpose == purpose.fight or $supportingtargets.{$i} == $playertarget)</replace>
+  <replace sel="//cue[@name='SpawnHunters']/actions/do_all[@counter='$i']/do_elseif[@value='$supportingtargets.{$i}.isclass.ship_l and $supportingtargets.{$i}.primarypurpose == purpose.fight']/@value">$supportingtargets.{$i}.isclass.ship_l and ($supportingtargets.{$i}.primarypurpose == purpose.fight or $supportingtargets.{$i} == $playertarget)</replace>
+  <replace sel="//cue[@name='SpawnHunters']/actions/do_all[@counter='$i']/do_elseif[@value='$supportingtargets.{$i}.isclass.ship_xl and $supportingtargets.{$i}.primarypurpose == purpose.fight']/@value">$supportingtargets.{$i}.isclass.ship_xl and ($supportingtargets.{$i}.primarypurpose == purpose.fight or $supportingtargets.{$i} == $playertarget)</replace>
+  <!-- ...and counts once. The search is owner="faction.player" from $playertarget, and Head Hunter
+       appends $playertarget afterwards; a gravidar search can find its own scanning object
+       (vanilla md/cinematiccamera.xml passes excluded="$Object" for that), so the target is left
+       out of the search and counted only through the append. -->
+  <add sel="//cue[@name='SpawnHunters']/actions/find_gravidar_contact[@name='$supportingtargets']" type="@excluded">$playertarget</add>
+  <!-- /Fleet count (#25) -->
+
+  <!-- Hunt lifecycle (#26), spec #18 bug fix 6: the hunt target stays fixed. HunterTimer used to
+       re-pick $playertarget (the most wanted player-owned ship) on every tick, so a second ship
+       passing the first mid-hunt moved the payoff and TargetClaimed onto a ship the hunters
+       weren't chasing. The pick now runs only when no hunt is running (no hunter in
+       global.$HHHunters), and just before SpawnHunters is signalled, after the orphan check, so
+       a group dropped by that check this tick still gets a fresh target. While hunters are out
+       (also while they retreat after a payoff, which removes $playertarget), it is left alone. -->
+  <remove sel="//cue[@name='HunterTimer']/actions/set_value[@name='$playertarget']"/>
+  <add sel="//cue[@name='HunterTimer']/actions/signal_cue_instantly[@cue='SpawnHunters']" pos="before">
+    <do_if value="global.$HHHunters.count == 0">
+      <set_value name="$playertarget" exact="global.$HHAllPlayerWanted.{1}"/>
+    </do_if>
+  </add>
+  <!-- /Hunt lifecycle (#26) -->
+</diff>

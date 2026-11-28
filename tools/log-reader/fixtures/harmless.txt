@@ -1,0 +1,44 @@
+[General] 0.00 Logfile started, time Mon Nov 23 10:00:00 2026
+[Scripts] 0.12 *** Context:md.HeadHunterMD.PapaCue: HeadHunter PapaCue Activated
+[Scripts] 120.00 *** Context:md.HH_SWI_Checks.ForceBail: [hh-swi-check] force-bail: [0x3e4f] Smuggler (huttpirates), wanted true, value 100,000 Cr, last player hit at 110.0 (now 120.0)
+[General] 120.40 ======================================
+[=ERROR=] 120.40 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:1c038d>: Evaluated value 'null' is not a string
+* Expression: null
+* Action: <add_holomap_text>, line 420
+[General] 120.40 ======================================
+[Scripts] 120.40 *** Context:md.HH_SWI_Checks.Capture: [hh-swi-check] capture: [0x3e4f] Smuggler bailed, board 100,000 Cr, reward 100,000 Cr, last player hit at 110.0 (now 120.0), paid true
+[General] 300.00 ======================================
+[=ERROR=] 300.00 Error in MD cue md.HeadHunterMD.LCapturedHandler: Evaluated value 'null' is not a string
+* Expression: null
+[General] 300.00 ======================================
+[General] 400.00 ======================================
+[=ERROR=] 400.00 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open.
+* Action: <add_holomap_text>, line 420
+[General] 400.00 ======================================
+[Scripts] 400.00 *** Context:md.HH_SWI_Checks.Log<inst:61b3f4e>: [hh-swi-check] capture: GBT-283 Lambda Shuttle bailed, board 75,642 Cr, reward 75,642 Cr, last player hit at null (now 400.0), paid 0
+[General] 500.00 ======================================
+[=ERROR=] 500.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group
+* Expression: ware.mod_shield_rechargedelay_01_mk1
+* Action: <add_equipment_mods>, line 199
+[General] 500.00 ======================================
+[General] 600.00 ======================================
+[=ERROR=] 600.00 Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance
+* Expression: $debugchance
+* Action: <debug_text>, line 140
+[General] 600.00 ======================================
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime
+* $enemy.pilot == null
+* Expression: player.age - $enemy.pilot.$attackedtime ge 600s
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Failed to remove null.$beenattacked
+* Action: <remove_value>, line 115
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Failed to remove null.$attackedtime
+* Action: <remove_value>, line 116
+[General] 700.00 ======================================
+[General] 800.00 ======================================
+[=ERROR=] 800.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon
+* Expression: ware.mod_weapon_damage_01_mk1
+* Action: <add_equipment_mods>, line 199
+[General] 800.00 ======================================
