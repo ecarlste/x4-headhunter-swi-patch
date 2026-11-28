@@ -18,6 +18,12 @@
         "why": "Head Hunter's difficulty-1 shield mod cuts recharge delay, and SWI's M/L shields have none (delay 0), so X4 skips that one mod; the radar, engine and weapon mods still go on and the hunter still gets its HeadHunter order. Seen on a CR-90A and a Defender Corvette, 2026-11-25 (#25, run A). Not fixed yet: #36 (take this entry out when it is)."
     },
     {
+        "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any weapon$",
+        "line": "Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon (its * Expression: ware.mod_weapon_damage_01_mk1)",
+        "where": "the same difficulty-1 add_equipment_mods in HuntersCreated (md/headhunterhunted.xml:199), on a hunter whose SWI loadout has no weapon the damage mod fits",
+        "why": "Like the shield mod: X4 skips only the weapon-damage mod, the radar and engine mods still go on (the helper's hunter mods line lists them) and the hunter still gets its HeadHunter order. SWI's loadouts vary per spawn: of two NRL Nebulon-C (nebulonc_macro) hunters, RZL-974 took the mod and MQL-521 logged this. Seen 2026-11-27 (#26, run A). Not fixed yet: #36 (take this entry out when it is)."
+    },
+    {
         "match": "Error in AI script headhunter on entity 0x[0-9a-f]+: Property lookup failed: \\$debugchance$",
         "line": "Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance (its * Action: <debug_text>, line 140)",
         "where": "a debug_text with chance=\"$debugchance\" in the vanilla attacked handler (aiscripts/interrupt.attacked.xml), run by Head Hunter's HeadHunter order (aiscripts/headhunter.assassinate.xml), which declares no debugchance param",

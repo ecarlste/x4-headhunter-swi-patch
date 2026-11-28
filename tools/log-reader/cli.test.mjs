@@ -60,7 +60,7 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
-test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield mod on SWI M/L hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship) don't fail the run, and are listed with why they're harmless", () => {
+test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship) don't fail the run, and are listed with why they're harmless", () => {
     const r = run([fixture('harmless.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
     assert.doesNotMatch(r.out, /^FAIL/m);
@@ -77,6 +77,8 @@ test("the known-harmless lines (the text=\"null\" map-label clears, the difficul
     assert.match(r.out, /^harmless 34: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$beenattacked$/m);
     assert.match(r.out, /^harmless 37: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$attackedtime$/m);
     assert.match(r.out, /a bailed ship is ownerless/);
+    assert.match(r.out, /^harmless 41: .*md\.HeadHunterHunted\.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
+    assert.match(r.out, /skips only the weapon-damage mod.*#36/);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);
