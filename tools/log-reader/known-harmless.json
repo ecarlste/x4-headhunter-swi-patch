@@ -22,5 +22,11 @@
         "line": "Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance (its * Action: <debug_text>, line 140)",
         "where": "a debug_text with chance=\"$debugchance\" in the vanilla attacked handler (aiscripts/interrupt.attacked.xml), run by Head Hunter's HeadHunter order (aiscripts/headhunter.assassinate.xml), which declares no debugchance param",
         "why": "Only an off-by-default debug line is lost; the handler carries on with its attack and flee logic and the hunter keeps its order. Seen once on a difficulty-2 hunt, 2026-11-25 (#25, run A). Not fixed yet: #37 (take this entry out when it is)."
+    },
+    {
+        "match": "Error in MD cue md\\.HeadHunterMD\\.WatcherExpire(<inst:[0-9a-f]+>)?: (Property lookup failed: \\$enemy\\.pilot\\.\\$attackedtime|Failed to remove null\\.\\$(beenattacked|attackedtime))$",
+        "line": "Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime (its * $enemy.pilot == null), then Failed to remove null.$beenattacked and Failed to remove null.$attackedtime (remove_value, lines 115, 116)",
+        "where": "WatcherExpire, the 10-minute expiry of the general-bounty watch HHAttackTagger starts on a ship the player attacks (md/headhuntermd.xml:106-118); the note it keeps is on the ship's pilot",
+        "why": "Upstream Head Hunter, not touched by the patch: once the attacked ship's crew bails it has no pilot, so the check reads a null note, passes, fails to erase it, and cancels the watch as it would anyway. Only that ship's general bounty is lost, and a bailed ship is ownerless, which the bounty never pays for. Seen when a Hapes hunter bailed in row 25, 2026-11-27 (#26, run A)."
     }
 ]

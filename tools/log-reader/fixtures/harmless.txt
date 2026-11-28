@@ -26,3 +26,14 @@
 * Expression: $debugchance
 * Action: <debug_text>, line 140
 [General] 600.00 ======================================
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime
+* $enemy.pilot == null
+* Expression: player.age - $enemy.pilot.$attackedtime ge 600s
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Failed to remove null.$beenattacked
+* Action: <remove_value>, line 115
+[General] 700.00 ======================================
+[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Failed to remove null.$attackedtime
+* Action: <remove_value>, line 116
+[General] 700.00 ======================================
