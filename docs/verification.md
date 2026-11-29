@@ -121,6 +121,20 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `7 claim` | showcase, universe | an NPC military S ship of an SWI faction not hostile to the player (or to the sector's owner), made wanted at 100,000.57 Cr (`Add_Wanted`, last victim faction `galempire`), hull 1 % and shield 0; a player-owned, NPC-piloted S fighter gets an `Attack` order on it | the fighter is the killer, `player.money` goes up by exactly 100,000 Cr, the ship is off the board, and the player's relation to `galempire` goes up (Head Hunter's reputation option on). The verdict counts hits made while the ship was hostile: such a hit tags a general bounty, which would add to the money |
+| `8a hit then bailed` | showcase, universe | the same kind of wanted NPC ship, M; a player-owned S fighter attacks it; 2 s after its first hit the ship's crew bails (`eject_npcs`, as the force-bail button) | the bail is seen (`event_object_abandoned`), the ship is off the board, and `player.money` goes up by exactly 100,000 Cr |
+| `8b bailed unhit` | showcase, universe | the same kind of wanted NPC ship, S, that no player-owned ship touches; its crew bails | the bail is seen, the ship is off the board, and `player.money` doesn't change |
+| `8c L captured` | showcase, universe | the same kind of wanted NPC ship, L; `set_owner` to the player (what a boarding does) | it's the player's, off the board, and `player.money` doesn't change |
+
+### Eyes-and-ears checks
+
+What only the screen or the speakers show; run once per full pass. A row's state half is its self-test above.
+
+| Row | Check | A | B |
+|---|---|---|---|
+| 7 | Destroying a wanted ship with a player-owned ship shows the "HEAD CLAIMED!" notification | | |
+
+Dropped as restating the state half: the transaction-log credit (rows 7, 8a-8c: the self-tests read `player.money`), the board entry going (8a-8c), and 8a's "no notification or logbook line" (the patch's capture fix adds only a `transfer_money`).
 
 ## Row format
 
@@ -222,6 +236,8 @@ From S/M capture pays (#28, spec bug fixes 1 and 2). Save "wanted bounties A" fi
 | 8a | F | Make a wanted NPC **S or M** ship (helper button), note its board figure, hit it with a player-owned ship, then within 60 s target it and press "Force-bail the targeted ship" (or fight it until its crew bails) | The ship's crew bails, it leaves the board, and the player is paid the board figure, rounded down (transaction log); credits only, no extra reputation, notification or logbook line | `[hh-swi-check] capture: … board X Cr, reward X Cr, last player hit at T (now T+<60s), paid true` | | |
 | 8b | F | Make a wanted NPC S or M ship that **no player-owned ship has hit** (or wait over 60 s after the last hit), then force-bail it with the helper button | It leaves the board (bounty cleared), and the player is **not** paid: no credit in the transaction log | `[hh-swi-check] capture: … last player hit at null (or over 60 s before now), paid false` | | |
 | 8c | F | Make a wanted NPC **L** ship, then capture it (board it with marines, or force-bail it and claim it) | It leaves the board when it becomes the player's (bounty cleared), and the player is not paid | none from the helper (Head Hunter's L capture handler isn't patched); the board and transaction log show it | | |
+
+Rows 7, 8a, 8b and 8c are proved by the self-tests `7 claim`, `8a hit then bailed`, `8b bailed unhit` and `8c L captured` ([Self-test runs](#self-test-runs)); row 7's notification is on the [eyes-and-ears list](#eyes-and-ears-checks).
 
 Also for 8a-8c: no new `Error in MD cue` lines from `SCapturedHandler`, `HH_SWI_Patch` or `HH_SWI_Checks` other than the known-harmless `text="null"` line.
 
