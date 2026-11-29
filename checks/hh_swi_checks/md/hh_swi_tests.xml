@@ -5022,7 +5022,7 @@
                 </do_if>
               </do_for_each>
             </do_if>
-            <set_value name="$probe" exact="'searching since %s (%s s ago), speed %s m/s, %s m from the sector centre, nearest station within 10 km %s %s at %s m'.[$since, if $since then (player.age - $since) else null, @$leader.speed, @$leader.distanceto.[$leader.sector, position.[0, 0, 0]], @$nearest.idcode, @$nearest.knownname, if $nearest then $leader.distanceto.{$nearest} else null]"/>
+            <set_value name="$probe" exact="'searching since %s (%s s ago), speed %s m/s, %s m from the sector centre, nearest station within 10 km %s %s at %s m; order state %s, pilot command %s (%s), command action %s, travel %s, attention %s'.[$since, if $since then (player.age - $since) else null, @$leader.speed, @$leader.distanceto.[$leader.sector, position.[0, 0, 0]], @$nearest.idcode, @$nearest.knownname, if $nearest then $leader.distanceto.{$nearest} else null, @$leader.order.state, @$leader.pilot.command.value, @$leader.pilot.command.param.knownname, @$leader.pilot.commandaction.value, @$leader.travel.active, @$leader.attention]"/>
             <do_if value="player.age ge $nextlog">
               <set_value name="$nextlog" exact="player.age + 30s"/>
               <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: give-up leader %s: %s'.[$leaderorder, $probe]"/>
