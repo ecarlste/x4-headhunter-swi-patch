@@ -2647,6 +2647,28 @@
       </actions>
     </library>
 
+    <!-- A real ship of Faction (S or M first, then L or XL) for 6/10 baddie victims to kill:
+         functional, undocked, not player-owned and not wanted. Null when there is none -->
+    <library name="BK_Find_Victim" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+      </params>
+      <actions>
+        <set_value name="$victim" exact="null"/>
+        <do_for_each name="$classes" in="[[class.ship_s, class.ship_m], [class.ship_l, class.ship_xl]]">
+          <do_if value="not $victim">
+            <find_ship_by_true_owner name="$found" faction="$Faction" space="player.galaxy" class="$classes" functional="true" docked="false" multiple="true"/>
+            <do_for_each name="$c" in="$found">
+              <do_if value="not $victim and not $c.isplayerowned and not global.$HHAllWanted.indexof.{$c} and not global.$HeadHunterWantedTracker.{$c}?">
+                <set_value name="$victim" exact="$c"/>
+              </do_if>
+            </do_for_each>
+          </do_if>
+        </do_for_each>
+        <return value="$victim"/>
+      </actions>
+    </library>
+
     <!-- Rows 6/10 and 9, by real kills (spec #42, "Acting for the player"): each step's victim
          is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, held
          still, its shield and hull lowered (held there by Sure_Kill, which finishes the kill once
@@ -2739,19 +2761,11 @@
             <set_value name="$missing" exact="''"/>
             <set_value name="$addedfound" exact="0"/>
             <do_for_each name="$f" in="Baddies.$factions">
-              <set_value name="$victim" exact="null"/>
-              <do_for_each name="$classes" in="[[class.ship_s, class.ship_m], [class.ship_l, class.ship_xl]]">
-                <do_if value="not $victim">
-                  <find_ship_by_true_owner name="$found" faction="$f" space="player.galaxy" class="$classes" functional="true" docked="false" multiple="true"/>
-                  <do_for_each name="$c" in="$found">
-                    <do_if value="not $victim and not $c.isplayerowned and not global.$HHAllWanted.indexof.{$c} and not global.$HeadHunterWantedTracker.{$c}?">
-                      <set_value name="$victim" exact="$c"/>
-                    </do_if>
-                  </do_for_each>
-                </do_if>
-              </do_for_each>
+              <run_actions ref="BK_Find_Victim" result="$victim">
+                <param name="Faction" value="$f"/>
+              </run_actions>
               <do_if value="$victim">
-                <append_to_list name="$steps" exact="table[$label = 'P kills ' + $f.id, $killer = $P, $victim = $victim, $expect = 'same']"/>
+                <append_to_list name="$steps" exact="table[$label = 'P kills ' + $f.id, $killer = $P, $victim = $victim, $vfaction = $f, $expect = 'same']"/>
                 <append_to_list name="$ships" exact="$victim"/>
                 <do_if value="Baddies.$added.indexof.{$f}">
                   <set_value name="$addedfound" operation="add"/>
@@ -2863,18 +2877,37 @@
                   <add_to_group groupname="global.$HHAllShips" object="$victim"/>
                 </do_if>
               </do_if>
-              <do_elseif value="@$s.$victim.isoperational">
-                <set_value name="$victim" exact="$s.$victim"/>
-                <cancel_all_orders object="$victim"/>
-                <warp object="$victim" sector="$k.sector">
-                  <safepos object="$k" space="$k.sector" x="2km" allowyaxis="false"/>
-                </warp>
+              <do_elseif value="$s.$victim?">
+                <!-- A real ship found at the start can be lost before its step (universe run 4:
+                     the valarian one, found at the start, was gone by step 6, 45 s later); another
+                     of its faction is found then -->
+                <do_if value="not @$s.$victim.isoperational">
+                  <set_value name="$lost" exact="'%s %s'.[@$s.$victim.idcode, @$s.$victim.knownname]"/>
+                  <run_actions ref="BK_Find_Victim" result="$again">
+                    <param name="Faction" value="$s.$vfaction"/>
+                  </run_actions>
+                  <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: step %s, the found %s victim %s is gone; found again: %s %s'.[$id, $i, $s.$vfaction.id, $lost, @$again.idcode, @$again.knownname]"/>
+                  <set_value name="$s.$victim" exact="$again"/>
+                  <do_if value="$again">
+                    <append_to_list name="$ships" exact="$again"/>
+                  </do_if>
+                  <do_else>
+                    <set_value name="$s.$gone" exact="'the found victim %s is gone and no other %s ship is left'.[$lost, $s.$vfaction.id]"/>
+                  </do_else>
+                </do_if>
+                <do_if value="@$s.$victim.isoperational">
+                  <set_value name="$victim" exact="$s.$victim"/>
+                  <cancel_all_orders object="$victim"/>
+                  <warp object="$victim" sector="$k.sector">
+                    <safepos object="$k" space="$k.sector" x="2km" allowyaxis="false"/>
+                  </warp>
+                </do_if>
               </do_elseif>
             </do_if>
             <do_if value="not $victim">
               <!-- The timeout reports it -->
               <set_value name="$deadline" exact="player.age"/>
-              <set_value name="$waitsaw" exact="'step %s (%s): %s'.[$i, $s.$label, if not @$k.isoperational then 'the killer is gone' else 'no victim (made or found)']"/>
+              <set_value name="$waitsaw" exact="'step %s (%s): %s'.[$i, $s.$label, if not @$k.isoperational then 'the killer is gone' else if $s.$gone? then $s.$gone else 'no victim (made or found)']"/>
             </do_if>
             <do_else>
               <set_value name="$tracked" exact="global.$HHAllShips.indexof.{$victim} gt 0"/>
@@ -4641,7 +4674,7 @@
           </run_actions>
           <append_to_list name="$ships" exact="$target"/>
           <do_if value="not $target">
-            <set_value name="$problem" exact="'creating the target ship failed'"/>
+            <set_value name="$problem" exact="if $check == 'fleet' then 'creating the target ship failed: no %s definition with tags %s whose every macro has purpose %s, for %s or any roster faction (the ship definition log lines)'.[$size, $tags, if $t.$fighter then purpose.fight else purpose.trade, @$fx.$faction.id] else 'creating the target ship failed'"/>
           </do_if>
           <do_elseif value="$far and @player.ship.sector == $target.sector and player.ship.distanceto.{$target} le $target.currentradarrange">
             <set_value name="$problem" exact="'your own ship is in the target radar range (%s of %s)'.[player.ship.distanceto.{$target}, $target.currentradarrange]"/>
@@ -4663,7 +4696,7 @@
               </run_actions>
               <append_to_list name="$ships" exact="$s"/>
               <do_if value="not $s">
-                <set_value name="$problem" exact="'creating support ship %s failed'.[$i]"/>
+                <set_value name="$problem" exact="'creating support ship %s failed: no %s military definition whose every macro has purpose fight, for %s or any roster faction (the ship definition log lines)'.[$i, $t.$support.{$i}, @$fx.$faction.id]"/>
               </do_if>
               <do_elseif value="$s.primarypurpose != purpose.fight">
                 <set_value name="$problem" exact="'support ship %s has purpose %s, not fight'.[$s.knownname, $s.primarypurpose]"/>
