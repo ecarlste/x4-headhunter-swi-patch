@@ -4286,9 +4286,10 @@
     <!-- ===== 18: Head Hunter's text in the game's language ===== -->
 
     <!-- Every text the options, the board and the notifications use (page 8008574, ids 100-141)
-         resolves in the game's language. A missing text is told apart by what an id Head Hunter
-         doesn't have (99999) reads, which must be one of the forms checked, so the check can't
-         pass blind. Logs the board's texts, so a German game shows "Headhunter-Gesucht-Board".
+         resolves in the game's language. A missing text reads '=ReadText8008574-<id>=' (what
+         id 99999 read in showcase run 10), or an empty or bare 'ReadText8008574-<id>'. No missing
+         id is read on purpose any more: the lookup is a script error the log reader fails the
+         run on (showcase run 11). Logs the board's texts, so a German game shows "Headhunter-Gesucht-Board".
          Restarting in German and reading the menus is the eyes-and-ears half. -->
     <cue name="Board_Text" instantiate="true" namespace="this">
       <conditions>
@@ -4297,11 +4298,6 @@
       <actions>
         <set_value name="$id" exact="event.param.$id"/>
         <set_value name="$expected" exact="'Head Hunter texts 100-141 (page 8008574) all resolve in the game language'"/>
-        <!-- The id from a variable: a constant missing id fails at load ("Property lookup failed"
-             while parsing), which the log reader fails the run on (showcase run 10) -->
-        <set_value name="$missingid" exact="99999"/>
-        <set_value name="$none" exact="readtext.{8008574}.{$missingid}"/>
-        <set_value name="$calibrated" exact="$none == '' or $none == 'ReadText8008574-99999' or $none == '=ReadText8008574-99999='"/>
         <set_value name="$missing" exact="''"/>
         <do_all exact="42" counter="$k">
           <set_value name="$t" exact="99 + $k"/>
@@ -4310,8 +4306,8 @@
             <set_value name="$missing" exact="$missing + ' %s'.[$t]"/>
           </do_if>
         </do_all>
-        <set_value name="$ok" exact="$calibrated and $missing == ''"/>
-        <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'missing:%s; a missing id reads \'%s\'%s; board title \'%s\', \'%s\', \'%s\', \'%s\''.[if $missing == '' then ' none' else $missing, $none, if $calibrated then '' else ' (not a form the test knows, so it cannot tell)', {8008574,104}, {8008574,123}, {8008574,124}, {8008574,125}]]"/>
+        <set_value name="$ok" exact="$missing == ''"/>
+        <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'missing:%s; board title \'%s\', \'%s\', \'%s\', \'%s\''.[if $missing == '' then ' none' else $missing, {8008574,104}, {8008574,123}, {8008574,124}, {8008574,125}]]"/>
       </actions>
     </cue>
 
