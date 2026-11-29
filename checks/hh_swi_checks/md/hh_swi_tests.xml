@@ -241,6 +241,18 @@
       </actions>
     </cue>
 
+    <!-- A heartbeat each minute while a run goes, so a quiet log (hunters waiting out their
+         lifetime log nothing for ten minutes) can be told from a frozen game: the host's stall
+         check goes by these lines, not by the log's size -->
+    <cue name="Heartbeat" instantiate="true" checkinterval="60s" namespace="this">
+      <conditions>
+        <check_value value="Runner.$running"/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: heartbeat at %s, test %s of %s (%s)'.[player.age, Runner.$index, Runner.$queue.count, @Runner.$queue.{Runner.$index}.$id]"/>
+      </actions>
+    </cue>
+
     <cue name="Quit" namespace="this">
       <conditions>
         <event_cue_signalled/>
