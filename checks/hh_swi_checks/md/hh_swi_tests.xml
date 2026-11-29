@@ -4852,7 +4852,13 @@
          target. Passes when the leader searches the sector for the search time its order was
          given (3 min fast, 20 min off) before it gets MoveDie, and the hunter group empties by
          the lifetime plus two timer ticks after the spawn (HunterTimer back on for its orphan
-         check, as in play). -->
+         check, as in play). The give-up is due one search loop after the search time, so the
+         search phase has the search time plus two timer ticks. Each second the leader's state
+         is sampled (when its search started, speed, the nearest station Head Hunter's search may
+         fly to, within 10 km); every 30 s it is logged, and a timeout reports the last sample.
+         Head Hunter's search flies to a random zone, gate or station of the sector with a plain
+         move_to (forceposition by default), and checks the search time only after it returns;
+         a leader parked by a station there points at that move_to never ending. -->
     <cue name="HG_Give_Up" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -4868,6 +4874,8 @@
         <set_value name="$emptyafter" exact="null"/>
         <set_value name="$repick" exact="false"/>
         <set_value name="$leaderorder" exact="'none yet'"/>
+        <set_value name="$probe" exact="'no sample yet'"/>
+        <set_value name="$nextlog" exact="0s"/>
         <set_value name="$expected" exact="'with the hunt target off the hunters radar, the leader searches for its search time (%s) before MoveDie, and the hunter group empties within the lifetime (%s) plus two timer ticks of the spawn'.[$search, Runner.$lifetime]"/>
         <run_actions ref="Run_Kind" result="$kind"/>
         <run_actions ref="Hunt_Fixture" result="$fx">
@@ -4923,7 +4931,7 @@
             <set_value name="$leader" exact="global.$HHHunters.{1}"/>
             <set_value name="$hunters" exact="global.$HHHunters.list"/>
             <set_value name="$phase" exact="'search'"/>
-            <set_value name="$deadline" exact="player.age + Runner.$lifetime"/>
+            <set_value name="$deadline" exact="player.age + $search + Runner.$timer * 2"/>
           </actions>
         </cue>
 
@@ -4939,6 +4947,26 @@
               <set_value name="$camp" exact="@$leader.defaultorder.$timetocamp"/>
             </do_if>
             <set_value name="$leaderorder" exact="'%s %s on %s'.[@$leader.idcode, @$leader.knownname, @$leader.order.id]"/>
+            <!-- The leader's state: the nearest station Head Hunter's search may pick (one at least
+                 neutral to the leader), within 10 km -->
+            <set_value name="$since" exact="@$leader.defaultorder.$searchingstart"/>
+            <set_value name="$nearest" exact="null"/>
+            <do_if value="@$leader.exists">
+              <find_station name="$stations" space="$leader.sector" multiple="true">
+                <match_relation_to faction="$leader.owner" relation="neutral" comparison="ge"/>
+                <match_distance object="$leader" max="10km"/>
+              </find_station>
+              <do_for_each name="$st" in="$stations">
+                <do_if value="not $nearest or $leader.distanceto.{$st} lt $leader.distanceto.{$nearest}">
+                  <set_value name="$nearest" exact="$st"/>
+                </do_if>
+              </do_for_each>
+            </do_if>
+            <set_value name="$probe" exact="'searching since %s (%s s ago), speed %s m/s, %s m from the sector centre, nearest station within 10 km %s %s at %s m'.[$since, if $since then (player.age - $since) else null, @$leader.speed, @$leader.distanceto.[$leader.sector, position.[0, 0, 0]], @$nearest.idcode, @$nearest.knownname, if $nearest then $leader.distanceto.{$nearest} else null]"/>
+            <do_if value="player.age ge $nextlog">
+              <set_value name="$nextlog" exact="player.age + 30s"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: give-up leader %s: %s'.[$leaderorder, $probe]"/>
+            </do_if>
             <do_if value="@$leader.order.id == 'MoveDie'">
               <set_value name="$gaveup" exact="player.age - $spawnat"/>
               <set_value name="$phase" exact="'empty'"/>
@@ -5010,7 +5038,7 @@
               <param name="Id" value="$id"/>
               <param name="Verdict" value="'FAIL'"/>
               <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'timed out waiting for %s; the leader %s; search time %s; hunters out %s'.[if $phase == 'search' then 'the leader to give up' else if $phase == 'empty' then 'the hunter group to empty' else 'the hunter group to spawn', $leaderorder, $camp, @global.$HHHunters.count]"/>
+              <param name="Saw" value="'timed out waiting for %s; the leader %s; search time %s; hunters out %s; the leader %s'.[if $phase == 'search' then 'the leader to give up' else if $phase == 'empty' then 'the hunter group to empty' else 'the hunter group to spawn', $leaderorder, $camp, @global.$HHHunters.count, $probe]"/>
               <param name="Ships" value="[$target]"/>
               <param name="Hunters" value="$hunters"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
