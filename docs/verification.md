@@ -121,6 +121,15 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `27` | showcase, universe | two player-owned wanted ships near the player: A (200,000 Cr, last victim `galempire`) and B (100,000 Cr, last victim `newrepublic`); hunters off; Head Hunter's `BuildHunterLuaTable` signalled as opening the map does, and the list it gives the map tab (`player.entity.$headhunterWantedShips`) read | the list has one entry per board ship, each with the value, last-seen sector and last-seen time the tab's sorts and location filter read; A's and B's entries carry their own name, id code, value, sector and last victim faction (the faction filter's key and the "Wanted by" column), an SWI faction with a short name |
+| `28` | universe | two wanted ships near the player: K, last seen in the player's sector, and U, whose board entry is last seen in a sector unknown to the player; the tab's list read as for `27` | K's entry names the player's sector, known to the player (the row a double-click centres the map on); U's names the unknown sector, not known to the player (the tab shows "Unknown sector" and the row can't be clicked). SKIP if every sector is known. Not in the showcase run: its one sector is known |
+
+### Eyes-and-ears checks
+
+What a self-test can't see: the screen and the speakers. Run once per full pass, by hand; each item passes only when the user saw or heard it.
+
+- **27 (the map's Head Hunter tab):** the tab has its icon in the right sidebar; its table has the columns Wanted ship, Reward, Last spotted, Wanted by; "Only known sectors" drops the "Unknown sector" rows, one SWI faction shows only its posts, each of the three sorts reorders the rows; no `attempt to index` or `Widget setup error` in the log. The table's data is self-test `27`; the drawing, filters and sorts are Head Hunter's Lua, which MD can't drive.
+- **28 (double-click):** double-clicking a row in a known sector centres the map on it; an "Unknown sector" cell is greyed and its row can't be clicked. Which sector each row names, and whether the player knows it, is self-test `28`.
 
 ## Row format
 
