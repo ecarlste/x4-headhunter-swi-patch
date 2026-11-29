@@ -1,5 +1,5 @@
 // Tests for npm run selftest (tools/selftest/cli.mjs) and its post-exit log copy
-// (tools/selftest/save-log.mjs), against temp folders only: a fake play.sh that writes a log into
+// (npm run copy-log's copier, tools/logs/copy-log.mjs), against temp folders only: a fake play.sh that writes a log into
 // a fake profile, and a temp logs folder. Run: node --test tools/selftest/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { saveLog } from './save-log.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const cli = path.join(here, 'cli.mjs');
@@ -82,20 +81,15 @@ test('refuses an unknown argument without starting anything', () => {
     assert.equal(fs.existsSync(path.join(w.root, 'play-args')), false);
 });
 
-test('saveLog numbers each run, and copying the same run again overwrites only its own copy', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-save-log-'));
-    const src = path.join(root, 'debuglog.txt');
-    const logs = path.join(root, 'logs');
-    fs.writeFileSync(src, '[General] 0.00 Logfile started, time A\nfirst\n');
-    assert.equal(saveLog(src, logs), path.join(logs, 'run1-debuglog.txt'));
-    fs.writeFileSync(src, '[General] 0.00 Logfile started, time B\nsecond\n');
-    assert.equal(saveLog(src, logs), path.join(logs, 'run2-debuglog.txt'));
-    // the same run (same first line), grown since: its copy is refreshed, run1 stays as it was
-    fs.writeFileSync(src, '[General] 0.00 Logfile started, time B\nsecond\nthird\n');
-    assert.equal(saveLog(src, logs), path.join(logs, 'run2-debuglog.txt'));
-    assert.equal(fs.readFileSync(path.join(logs, 'run1-debuglog.txt'), 'utf8'), '[General] 0.00 Logfile started, time A\nfirst\n');
-    assert.equal(fs.readFileSync(path.join(logs, 'run2-debuglog.txt'), 'utf8'), '[General] 0.00 Logfile started, time B\nsecond\nthird\n');
-    assert.deepEqual(fs.readdirSync(logs).sort(), ['run1-debuglog.txt', 'run2-debuglog.txt']);
+test("a second run's log is kept as the next run, never over the first", () => {
+    const w = world('selftest-pass.txt');
+    assert.equal(run(w).code, 0);
+    fs.writeFileSync(w.play, fs.readFileSync(w.play, 'utf8').replace('selftest-pass.txt', 'selftest-fail.txt'));
+    const r = run(w);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.deepEqual(fs.readdirSync(w.logs).sort(), ['run1-debuglog.txt', 'run2-debuglog.txt']);
+    assert.equal(fs.readFileSync(path.join(w.logs, 'run1-debuglog.txt'), 'utf8'), fs.readFileSync(path.join(fixtures, 'selftest-pass.txt'), 'utf8'));
+    assert.equal(fs.readFileSync(path.join(w.logs, 'run2-debuglog.txt'), 'utf8'), fs.readFileSync(path.join(fixtures, 'selftest-fail.txt'), 'utf8'));
 });
 
 test('npm run selftest runs this script, and the logs folder is git-ignored', () => {
