@@ -41,4 +41,28 @@
     <signal_cue_instantly cue="md.HH_SWI_Tests.NPC_Claim_Notice" param="table[$wanted = $wantedship, $claimer = $wantedclaimer]"/>
   </add>
   <!-- /Log lines (#47) -->
+  <!-- Log line (#46): each general bounty, as DeathWatcher ends (rows 1-5). Whether the
+       reputation path ran ($hhswichecksRep, set just after its add_faction_relation), then, before
+       DeathWatcher cancels its Watcher, the kill and what was paid: the logbook entry's money
+       ($reward) and bonus ($rewardmodified - $reward), the amount transferred ($rewardCr) and
+       the payer. With the multiplier at 0 nothing is paid and the three are null. -->
+  <add sel="//cue[@name='DeathWatcher']/actions/do_if/do_if/add_faction_relation" pos="after">
+    <set_value name="$hhswichecksRep" exact="true"/>
+  </add>
+  <add sel="//cue[@name='DeathWatcher']/actions/cancel_cue[@cue='Watcher']" pos="before">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.General_Bounty" param="table[$victim = $enemy, $victimname = '%s %s'.[$enemy.idcode, $enemy.knownname], $attacker = $attacker, $attackername = '%s %s'.[$attackeridcode, $attackerknownname], $sector = @$enemy.sector, $owner = @$enemy.sector.trueowner, $payer = $payer, $multiplier = global.$HeadHunterBountyMultiplier, $reward = @$reward, $rewardmodified = @$rewardmodified, $paid = @$rewardCr, $rep = @$hhswichecksRep == true, $repcalc = $reputationcalc]"/>
+  </add>
+  <!-- /Log line (#46) -->
+  <!-- Payout voice (#29): each Speaky run (the thanks after the computer line), for rows 15a/15b's
+       self-tests. PayoutEffect keeps the faction it was signalled with, and Speaky signals
+       HH_SWI_Checks.Payout_Thanks first thing in its actions, before the thanks (guarded or not),
+       so a run is seen with or without the patch's fix. A Speaky left over from an earlier payout
+       (the pile-up the fix stops) reports its own payout's faction. -->
+  <add sel="//cue[@name='PayoutEffect']/actions/set_value[@name='$FactionRep']" pos="after">
+    <set_value name="$hhswichecksPayoutFaction" exact="event.param.{1}"/>
+  </add>
+  <add sel="//cue[@name='Speaky']/actions" pos="prepend">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Payout_Thanks" param="table[$faction = @$hhswichecksPayoutFaction, $rep = @$FactionRep]"/>
+  </add>
+  <!-- /Payout voice (#29) -->
 </diff>

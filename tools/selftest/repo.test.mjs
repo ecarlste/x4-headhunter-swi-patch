@@ -64,3 +64,15 @@ test("the map self-test's Lua requests reach the helper's Lua, which ui.xml load
     }
     for (const param of ['event', 'close']) assert.ok(raised.some(([, , p]) => p === param), `no '${param}' request`);
 });
+
+// Each self-test in Tests.$list has its line in docs/verification.md's "Self-test runs" table, so
+// a verdict line always has a "Sets up / Passes when" to be read against (#45).
+test("every self-test in the test list has a line in the verification doc's self-test table", () => {
+    const doc = read('docs/verification.md');
+    const section = doc.slice(doc.indexOf('## Self-test runs'), doc.indexOf('## Row format'));
+    const ids = [...tests.matchAll(/table\[\$id = '([^']+)'/g)].map(([, id]) => id);
+    assert.ok(ids.length > 0);
+    for (const id of ids) {
+        assert.ok(section.includes(`\`${id}\``), `test ${id} has no line in "Self-test runs"`);
+    }
+});
