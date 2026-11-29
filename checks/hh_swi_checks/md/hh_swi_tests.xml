@@ -635,6 +635,8 @@
       <actions>
         <do_if value="global.$HHHunters?">
           <do_for_each name="$h" in="global.$HHHunters.list">
+            <!-- A floor a test gave its hunters (fix) comes off first -->
+            <set_object_min_hull object="$h" exact="0"/>
             <destroy_object object="$h"/>
           </do_for_each>
         </do_if>
@@ -737,15 +739,25 @@
           <actions>
             <set_value name="$eligible" exact="if typeof event.param.$eligible == datatype.list then event.param.$eligible else []"/>
             <set_value name="$picked" exact="event.param.$faction"/>
-            <do_if value="not $eligible.indexof.{$fx.$faction}">
-              <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = '%s not eligible (active %s, HQ %s); %s roster factions eligible'.[$fx.$faction.id, $fx.$faction.isactive, @$fx.$faction.headquarters.knownname, $eligible.count]]"/>
-              <run_actions ref="Clear_Fixtures">
-                <param name="Ships" value="[$target]"/>
-                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
-              </run_actions>
-              <cancel_cue cue="$Test"/>
-            </do_if>
+            <set_value name="$pickfail" exact="if $eligible.indexof.{$fx.$faction} then '' else '%s not eligible (active %s, HQ %s); %s roster factions eligible'.[$fx.$faction.id, $fx.$faction.isactive, @$fx.$faction.headquarters.knownname, $eligible.count]"/>
           </actions>
+          <cues>
+            <!-- A second later, out of the frame SpawnHunters signals Hunter_Pick in (fix, p4) -->
+            <cue name="HQ_Spike_Pick_Fail" onfail="cancel">
+              <conditions>
+                <check_value value="$pickfail != ''"/>
+              </conditions>
+              <delay exact="1s"/>
+              <actions>
+                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = $pickfail]"/>
+                <run_actions ref="Clear_Fixtures">
+                  <param name="Ships" value="[$target]"/>
+                  <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                </run_actions>
+                <cancel_cue cue="$Test"/>
+              </actions>
+            </cue>
+          </cues>
         </cue>
 
         <cue name="HQ_Spike_Hunter">
@@ -1373,6 +1385,12 @@
             </do_if>
             <do_else>
               <set_object_min_hull object="$B" exact="100"/>
+              <!-- A's hunters live through the ticks (partial run p4: A, a fighting M ship, killed
+                 its lone hunter, the group was empty and HunterTimer rightly picked B); FX_Hunt
+                 lifts the floor before A's end, Clear_Hunters on any other way out -->
+              <do_for_each name="$h" in="$hunters">
+                <set_object_min_hull object="$h" exact="100"/>
+              </do_for_each>
               <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
                 <param name="Ship" value="$B"/>
                 <param name="Value" value="100000Cr"/>
@@ -1420,6 +1438,13 @@
               <cancel_cue cue="$Test"/>
             </do_if>
             <do_else>
+              <!-- Their floor off before A's end, so MoveDie and the orphan check clear them as
+                   in play -->
+              <do_for_each name="$h" in="$hunters">
+                <do_if value="@$h.exists">
+                  <set_object_min_hull object="$h" exact="0"/>
+                </do_if>
+              </do_for_each>
               <reset_cue cue="md.HeadHunterHunted.TargetClaimed"/>
               <set_value name="$phase" exact="'end'"/>
               <set_value name="$endat" exact="player.age + 5s"/>
@@ -1442,20 +1467,38 @@
           </actions>
         </cue>
 
-        <!-- No pick while A's hunters are out -->
+        <!-- No pick while A's hunters are out. Noted here, ended a second later: SpawnHunters
+             signals Hunter_Pick instantly mid-pick, and a clear in its frame took B out of the
+             wanted table under it (partial run p4) -->
         <cue name="FX_Early_Pick">
           <conditions>
             <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
             <check_value value="$phase == 'hunt' or $phase == 'end' or $phase == 'orders'"/>
           </conditions>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'a hunter pick (target %s %s) while the hunters for A were out (phase %s)'.[@event.param.$target.idcode, @event.param.$target.knownname, $phase]]"/>
-            <run_actions ref="Clear_Fixtures">
-              <param name="Ships" value="[$A, $B]"/>
-              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
-            </run_actions>
-            <cancel_cue cue="$Test"/>
+            <set_value name="$there" exact="0"/>
+            <do_for_each name="$h" in="$hunters">
+              <do_if value="@$h.exists">
+                <set_value name="$there" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <set_value name="$earlysaw" exact="'a hunter pick (target %s %s) while the hunters for A were out (phase %s; %s of the %s hunters for A there, %s in the group)'.[@event.param.$target.idcode, @event.param.$target.knownname, $phase, $there, $hunters.count, @global.$HHHunters.count]"/>
+            <set_value name="$phase" exact="'early'"/>
+            <set_value name="$deadline" exact="player.age + 60s"/>
           </actions>
+          <cues>
+            <cue name="FX_Early_End">
+              <delay exact="1s"/>
+              <actions>
+                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = $earlysaw]"/>
+                <run_actions ref="Clear_Fixtures">
+                  <param name="Ships" value="[$A, $B]"/>
+                  <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                </run_actions>
+                <cancel_cue cue="$Test"/>
+              </actions>
+            </cue>
+          </cues>
         </cue>
 
         <!-- As SD_Orders: every hunter still there is under MoveDie, re-checked each second -->
@@ -4838,18 +4881,28 @@
             </do_if>
             <set_value name="$pickok" exact="$bad == ''"/>
             <set_value name="$picksaw" exact="'picked %s; %s of %s roster factions eligible%s'.[@$pick.id, $eligible.count, md.HH_SWI_Checks.Roster.$factions.count, if $bad == '' then '' else ';' + $bad]"/>
-            <do_if value="not $pickok and ($check == 'roster' or $check == 'lost sector')">
-              <run_actions ref="HG_End">
-                <param name="Test" value="$Test"/>
-                <param name="Id" value="$id"/>
-                <param name="Verdict" value="'FAIL'"/>
-                <param name="Expected" value="$expected"/>
-                <param name="Saw" value="$picksaw"/>
-                <param name="Ships" value="$ships"/>
-                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
-              </run_actions>
-            </do_if>
+            <set_value name="$pickfail" exact="not $pickok and ($check == 'roster' or $check == 'lost sector')"/>
           </actions>
+          <cues>
+            <!-- A second later, out of the frame SpawnHunters signals Hunter_Pick in (fix, p4) -->
+            <cue name="HG_SC_Pick_Fail" onfail="cancel">
+              <conditions>
+                <check_value value="$pickfail"/>
+              </conditions>
+              <delay exact="1s"/>
+              <actions>
+                <run_actions ref="HG_End">
+                  <param name="Test" value="$Test"/>
+                  <param name="Id" value="$id"/>
+                  <param name="Verdict" value="'FAIL'"/>
+                  <param name="Expected" value="$expected"/>
+                  <param name="Saw" value="$picksaw"/>
+                  <param name="Ships" value="$ships"/>
+                  <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                </run_actions>
+              </actions>
+            </cue>
+          </cues>
         </cue>
 
         <cue name="HG_SC_Fleet">

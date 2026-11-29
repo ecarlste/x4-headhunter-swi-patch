@@ -401,3 +401,31 @@ test("19+ and fix read the next hunt target from HunterTimer's first tick after 
         assert.match(tick, /<set_value name="\$phase" exact="'cleanup'"\/>/);
     }
 });
+
+// Partial real-timings run p4 (#30): fix's FX_Early_Pick ended the test inside the
+// Hunter_Pick signal, which SpawnHunters sends instantly mid-pick, so Clear_Fixtures took B out
+// of Head Hunter's wanted table under SpawnHunters (its difficulty lookup failed, x2) and
+// hunters spawned for a ship already gone. A Hunter_Pick listener only notes; the end comes a
+// second later, out of SpawnHunters' frame
+test('no Hunter_Pick listener ends its test in the frame SpawnHunters signals it', () => {
+    const listeners = [...tests.matchAll(/<cue name="(\w+)"[^>]*>\s*<conditions>\s*<event_cue_signalled cue="md\.HH_SWI_Checks\.Hunter_Pick"\/>/g)].map((m) => m[1]);
+    assert.ok(listeners.length >= 8, `only ${listeners.length} Hunter_Pick listeners read`);
+    for (const name of listeners) {
+        const body = cueBody(name);
+        const sub = body.indexOf('<cues>');
+        const own = sub < 0 ? body : body.slice(0, sub);
+        assert.doesNotMatch(own, /cue="Report"|ref="HG_End"|ref="Clear_Fixtures"|ref="Finish"|<cancel_cue cue="\$Test"\/>/, `${name} ends its test inside SpawnHunters' signal`);
+        if (sub >= 0) assert.match(body.slice(sub), /<delay exact="1s"\/>/, `${name}'s end isn't delayed`);
+    }
+});
+
+// p4: A, a fighting M ship, killed its lone hunter during fix's two ticks, so the group was
+// empty and HunterTimer rightly picked B: the hunters are kept alive until A's end, and
+// Clear_Hunters lifts any floor before it destroys them
+test("fix keeps A's hunters alive through the two ticks, and Clear_Hunters lifts the floor first", () => {
+    assert.match(cueBody('FX_Pass'), /<do_for_each name="\$h" in="\$hunters">\s*<set_object_min_hull object="\$h" exact="100"\/>/);
+    const hunt = cueBody('FX_Hunt');
+    const ok = hunt.slice(hunt.indexOf('<do_else>'));
+    assert.match(ok, /<set_object_min_hull object="\$h" exact="0"\/>/);
+    assert.match(libBody('Clear_Hunters'), /<set_object_min_hull object="\$h" exact="0"\/>\s*<destroy_object object="\$h"\/>/);
+});
