@@ -404,6 +404,36 @@ export function checkTextParens(extDir) {
     return { notes: bad.length || !files.length ? [] : [`${files.length} text files: parentheses escaped`], bad };
 }
 
+// Check 4d: X4 reads text only from an extension's own t/ folder (showcase run 10 loaded none
+// under extensions/<id>/t/), so a text file there is never read
+export function checkTextPlace(extDir) {
+    const misplaced = xmlFiles(extDir).filter((r) => /^extensions\/[^/]+\/t\//.test(r));
+    return {
+        notes: [],
+        bad: misplaced.map((rel) => `${rel}: X4 reads text only from an extension's own t/ folder; give the text in t/ instead`),
+    };
+}
+
+// Check 4e: a cue whose conditions are all non-event ones must be checked by time (checkinterval,
+// checktime) or once (onfail), or X4 refuses it at load ("Found non-event condition ..., event
+// condition required"). Every cue in the extension's MD scripts and MD diffs.
+export function checkCueConditions(extDir) {
+    const bad = [];
+    for (const rel of xmlFiles(extDir).filter((r) => /(^|\/)md\//.test(r))) {
+        const root = xmlRoot(path.join(extDir, rel));
+        if (!root) continue; // the well-formed check fails it
+        for (const cue of Array.from(root.getElementsByTagName('cue'))) {
+            const conditions = Array.from(cue.childNodes).find((n) => n.nodeType === 1 && n.tagName === 'conditions');
+            if (!conditions) continue;
+            const checks = Array.from(conditions.getElementsByTagName('*'));
+            if (!checks.length || checks.some((c) => c.tagName.startsWith('event_'))) continue;
+            if (['checkinterval', 'checktime', 'onfail'].some((a) => cue.hasAttribute(a))) continue;
+            bad.push(`${rel}: cue ${cue.getAttribute('name')} has only non-event conditions: give it checkinterval, checktime or onfail (X4: event condition required)`);
+        }
+    }
+    return { notes: [], bad };
+}
+
 // Whether a node is text or CDATA that isn't blank: a value, not layout
 const isValueText = (n) => (n.nodeType === 3 || n.nodeType === 4) && n.data.trim() !== '';
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyDiff, checkBaseDiffs, checkContent, checkCopies, checkDiffs, checkOwnMd, checkTextParens, checkUnitLookups, checkWellFormed, parseXml, xsdElementNames } from './check.mjs';
+import { applyDiff, checkBaseDiffs, checkContent, checkCopies, checkDiffs, checkCueConditions, checkOwnMd, checkTextParens, checkTextPlace, checkUnitLookups, checkWellFormed, parseXml, xsdElementNames } from './check.mjs';
 import { tree } from './temp-tree.mjs';
 
 test('every XML file in an extension must be well-formed', () => {
@@ -382,5 +382,39 @@ test("a game text in the extension's text files escapes its parentheses", () => 
     assert.deepEqual(checkTextParens(ext).bad, [
         `extensions/target/t/0001.xml: t 4 ${why}: Half \\(open)`,
         `t/0001-l044.xml: t 3 ${why}: Bad (A/B)`,
+    ]);
+});
+
+// Showcase run 10 loaded each extension's t/ files and none under extensions/<id>/t/: a text
+// "diff" of another extension there is never read
+test("text files sit in the extension's own t/ folder, not under extensions/<id>/t/", () => {
+    const ext = tree({
+        't/0001-l044.xml': '<language id="44"><page id="1"><t id="1">a</t></page></language>',
+        'extensions/target/t/0001.xml': '<diff/>',
+        'extensions/target/md/x.xml': '<diff/>',
+    });
+    assert.deepEqual(checkTextPlace(ext).bad, [
+        "extensions/target/t/0001.xml: X4 reads text only from an extension's own t/ folder; give the text in t/ instead",
+    ]);
+});
+
+// X4 refuses a cue whose conditions are all non-event ones unless it is checked by time
+// (checkinterval, checktime) or once (onfail): "Found non-event condition 'check_value', event
+// condition required" (showcase runs 9 and 10). Every vanilla MD cue keeps to it.
+test('a cue with only non-event conditions has checkinterval, checktime or onfail', () => {
+    const ext = tree({
+        'md/a.xml': `<mdscript name="a"><cues>
+  <cue name="Ev"><conditions><event_cue_signalled/><check_value value="1"/></conditions></cue>
+  <cue name="Polled" checkinterval="1s"><conditions><check_value value="1"/></conditions></cue>
+  <cue name="Timed" checktime="5s"><conditions><check_value value="1"/></conditions></cue>
+  <cue name="Once" onfail="cancel"><conditions><check_any><check_value value="1"/></check_any></conditions></cue>
+  <cue name="None"><actions/></cue>
+  <cue name="Bad"><conditions><check_value value="$hit"/></conditions><delay exact="1s"/></cue>
+</cues></mdscript>`,
+        'extensions/target/md/x.xml': '<diff><add sel="/x"><cue name="Diffed"><conditions><check_value value="1"/></conditions></cue></add></diff>',
+    });
+    assert.deepEqual(checkCueConditions(ext).bad, [
+        "extensions/target/md/x.xml: cue Diffed has only non-event conditions: give it checkinterval, checktime or onfail (X4: event condition required)",
+        "md/a.xml: cue Bad has only non-event conditions: give it checkinterval, checktime or onfail (X4: event condition required)",
     ]);
 });

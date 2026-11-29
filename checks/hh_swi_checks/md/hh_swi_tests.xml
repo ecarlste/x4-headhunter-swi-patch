@@ -2144,7 +2144,9 @@
         </do_else>
       </actions>
       <cues>
-        <cue name="BP_Attack">
+        <!-- Checked once (onfail): a cue with only non-event conditions needs it, or X4 refuses
+             the cue at load -->
+        <cue name="BP_Attack" onfail="cancel">
           <conditions>
             <check_value value="$hit"/>
           </conditions>
@@ -2812,7 +2814,12 @@
     <!-- Row 9's option text: Head Hunter's line 112 (the Classic Baddies option's mouseover) is
          the patch's wording, and the names in it are SWI's faction names. English game language
          only (the five translations keep Head Hunter's text, #16). Whether the menu shows it on
-         hover stays an eyes-and-ears check. -->
+         hover stays an eyes-and-ears check. A line 112 that isn't the patch's is told apart:
+         Head Hunter's own "(Xenon/Khaak/Pirates)" line, its parenthesis dropped as a comment,
+         reads the same as the patch's would with an unescaped one (showcase runs 9 and 10). So
+         the test also reads the patch's own text page (8008575, line 1: did its text file load?)
+         and a vanilla text written with \( \) (1001/2615 "Continue Game \(Esc\)": do escaped
+         parentheses read through MD?). -->
     <cue name="Option_Text_112" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -2821,8 +2828,26 @@
         <set_value name="$want" exact="'Only allow classic baddies on the wanted board (Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates)'"/>
         <set_value name="$text" exact="{8008574,112}"/>
         <set_value name="$names" exact="[faction.xenon.knownname, faction.khaak.knownname, faction.sith.knownname]"/>
+        <!-- From variables: a constant lookup of a missing text fails at load -->
+        <set_value name="$ownpage" exact="8008575"/>
+        <set_value name="$own" exact="readtext.{$ownpage}.{1}"/>
+        <set_value name="$loaded" exact="$own == 'Head Hunter on SWI patch texts loaded'"/>
+        <set_value name="$control" exact="{1001,2615}"/>
+        <set_value name="$escapes" exact="$control == 'Continue Game (Esc)'"/>
+        <do_if value="$text == $want">
+          <set_value name="$which" exact="'the patch line'"/>
+        </do_if>
+        <do_elseif value="not $loaded">
+          <set_value name="$which" exact="'not the patch line: the patch text file did not load (page 8008575 line 1 reads %s)'.[$own]"/>
+        </do_elseif>
+        <do_elseif value="not $escapes">
+          <set_value name="$which" exact="'not the patch line as written: escaped parentheses do not read through MD (1001/2615 reads %s)'.[$control]"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$which" exact="'not the patch line: its text file loaded and escapes read, so Head Hunter line 112 (or another extension) wins over the patch'"/>
+        </do_else>
         <set_value name="$ok" exact="$text == $want and $names.{1} == 'Unknown Threat' and $names.{2} == 'Yuuzhan Vong' and $names.{3} == 'Sith Empire'"/>
-        <signal_cue_instantly cue="Report" param="table[$id = event.param.$id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = 'line 112 reads: %s; xenon, khaak and sith are named Unknown Threat, Yuuzhan Vong, Sith Empire'.[$want], $saw = 'line 112 reads: %s; the names are %s, %s, %s'.[$text, $names.{1}, $names.{2}, $names.{3}]]"/>
+        <signal_cue_instantly cue="Report" param="table[$id = event.param.$id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = 'line 112 reads: %s; xenon, khaak and sith are named Unknown Threat, Yuuzhan Vong, Sith Empire'.[$want], $saw = 'line 112 reads: %s (%s); the patch text file loaded %s; escaped parentheses read %s; the names are %s, %s, %s'.[$text, $which, $loaded, $escapes, $names.{1}, $names.{2}, $names.{3}]]"/>
         <cancel_cue cue="this"/>
       </actions>
     </cue>
@@ -4272,7 +4297,10 @@
       <actions>
         <set_value name="$id" exact="event.param.$id"/>
         <set_value name="$expected" exact="'Head Hunter texts 100-141 (page 8008574) all resolve in the game language'"/>
-        <set_value name="$none" exact="readtext.{8008574}.{99999}"/>
+        <!-- The id from a variable: a constant missing id fails at load ("Property lookup failed"
+             while parsing), which the log reader fails the run on (showcase run 10) -->
+        <set_value name="$missingid" exact="99999"/>
+        <set_value name="$none" exact="readtext.{8008574}.{$missingid}"/>
         <set_value name="$calibrated" exact="$none == '' or $none == 'ReadText8008574-99999' or $none == '=ReadText8008574-99999='"/>
         <set_value name="$missing" exact="''"/>
         <do_all exact="42" counter="$k">
