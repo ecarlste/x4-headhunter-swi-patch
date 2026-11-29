@@ -4918,7 +4918,12 @@
          fly to, within 10 km); every 30 s it is logged, and a timeout reports the last sample.
          Head Hunter's search flies to a random zone, gate or station of the sector with a plain
          move_to (forceposition by default), and checks the search time only after it returns;
-         a leader parked by a station there points at that move_to never ending. -->
+         a leader parked by a station there points at that move_to never ending.
+         The give-up is the leader's MoveDie order becoming ready (event_object_order_ready), seen
+         by the sample too. Out of the player's sight (a universe run) MoveDie destroys the ship
+         at once, before a sample can see the order; so the leader destroyed with no killer is
+         also the give-up, and a leader killed by something is a FAIL (its killer and kill
+         method in the verdict). -->
     <cue name="HG_Give_Up" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -4935,6 +4940,8 @@
         <set_value name="$repick" exact="false"/>
         <set_value name="$leaderorder" exact="'none yet'"/>
         <set_value name="$probe" exact="'no sample yet'"/>
+        <set_value name="$how" exact="null"/>
+        <set_value name="$killed" exact="''"/>
         <set_value name="$nextlog" exact="0s"/>
         <set_value name="$expected" exact="'with the hunt target off the hunters radar, the leader searches for its search time (%s) before MoveDie, and the hunter group empties within the lifetime (%s) plus two timer ticks of the spawn'.[$search, Runner.$lifetime]"/>
         <run_actions ref="Run_Kind" result="$kind"/>
@@ -4993,6 +5000,41 @@
             <set_value name="$phase" exact="'search'"/>
             <set_value name="$deadline" exact="player.age + $search + Runner.$timer * 2"/>
           </actions>
+          <cues>
+            <!-- The give-up as it happens: the leader's MoveDie order gets ready -->
+            <cue name="HG_GU_MoveDie">
+              <conditions>
+                <event_object_order_ready object="$leader"/>
+                <check_value value="$phase == 'search' and @event.param.id == 'MoveDie'"/>
+              </conditions>
+              <actions>
+                <set_value name="$how" exact="'MoveDie order ready'"/>
+                <set_value name="$gaveup" exact="player.age - $spawnat"/>
+                <set_value name="$phase" exact="'empty'"/>
+                <set_value name="$deadline" exact="$spawnat + Runner.$lifetime + Runner.$timer * 2"/>
+                <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
+              </actions>
+            </cue>
+
+            <!-- The leader destroyed while searching: with no killer, MoveDie's quiet removal
+                 (the give-up); with one, killed, a FAIL -->
+            <cue name="HG_GU_Gone">
+              <conditions>
+                <event_object_destroyed object="$leader"/>
+                <check_value value="$phase == 'search'"/>
+              </conditions>
+              <actions>
+                <do_if value="event.param">
+                  <set_value name="$killed" exact="'; the leader was killed by %s %s (method %s)'.[@event.param.idcode, @event.param.knownname, event.param2]"/>
+                </do_if>
+                <set_value name="$how" exact="'destroyed with no killer (MoveDie out of sight), kill method %s'.[event.param2]"/>
+                <set_value name="$gaveup" exact="player.age - $spawnat"/>
+                <set_value name="$phase" exact="'empty'"/>
+                <set_value name="$deadline" exact="$spawnat + Runner.$lifetime + Runner.$timer * 2"/>
+                <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
+              </actions>
+            </cue>
+          </cues>
         </cue>
 
         <!-- The leader's order, each second until it is MoveDie (the delay: a cue that resets
@@ -5027,7 +5069,9 @@
               <set_value name="$nextlog" exact="player.age + 30s"/>
               <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: give-up leader %s: %s'.[$leaderorder, $probe]"/>
             </do_if>
-            <do_if value="@$leader.order.id == 'MoveDie'">
+            <!-- Not if HG_GU_MoveDie or HG_GU_Gone already saw the give-up -->
+            <do_if value="$phase == 'search' and @$leader.order.id == 'MoveDie'">
+              <set_value name="$how" exact="'MoveDie order sampled'"/>
               <set_value name="$gaveup" exact="player.age - $spawnat"/>
               <set_value name="$phase" exact="'empty'"/>
               <set_value name="$deadline" exact="$spawnat + Runner.$lifetime + Runner.$timer * 2"/>
@@ -5074,13 +5118,13 @@
             <check_value value="$phase == 'end' and (not $repick or (@global.$HHHunters.count gt 0 and player.age gt $endat + 5s) or player.age gt $endat + 30s)"/>
           </conditions>
           <actions>
-            <set_value name="$ok" exact="$camp == $search and $gaveup ge $camp"/>
+            <set_value name="$ok" exact="$camp == $search and $gaveup ge $camp and $killed == ''"/>
             <run_actions ref="HG_End">
               <param name="Test" value="$Test"/>
               <param name="Id" value="$id"/>
               <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
               <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'%s hunters; the leader order search time %s; MoveDie %s after the spawn; the group empty %s after the spawn'.[$hunters.count, $camp, $gaveup, $emptyafter]"/>
+              <param name="Saw" value="'%s hunters; the leader order search time %s; MoveDie %s after the spawn (%s)%s; the group empty %s after the spawn'.[$hunters.count, $camp, $gaveup, $how, $killed, $emptyafter]"/>
               <param name="Ships" value="[$target]"/>
               <param name="Hunters" value="$hunters"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
