@@ -93,3 +93,17 @@ test("every self-test in the test list has a line in the verification doc's self
         assert.ok(section.includes(`\`${id}\``), `test ${id} has no line in "Self-test runs"`);
     }
 });
+
+// Showcase run 9 lost the player's ship mid-run and the player suffocated in a space suit. The
+// runner keeps the player safe at the run's start, before every test and on an ejection.
+test('the runner keeps the player safe at the start, before each test and on an ejection', () => {
+    const cue = (name) => new RegExp(`<cue name="${name}"[\\s\\S]*?</cue>`).exec(tests)?.[0] ?? '';
+    for (const name of ['Start_Run', 'Next_Test']) {
+        assert.match(cue(name), /<run_actions ref="Keep_Player_Safe"\/>/, `${name} doesn't run Keep_Player_Safe`);
+    }
+    assert.match(cue('Player_Ejected'), /<event_player_ejected\/>[\s\S]*<run_actions ref="Keep_Player_Safe"\/>/);
+    const lib = /<library name="Keep_Player_Safe"[\s\S]*?<\/library>/.exec(tests)?.[0] ?? '';
+    for (const action of ['pause_spacesuit_oxygen', 'set_object_min_hull', 'teleport_player']) {
+        assert.match(lib, new RegExp(`<${action} `), `Keep_Player_Safe has no <${action}>`);
+    }
+});

@@ -2,7 +2,9 @@
 <diff>
   <!-- Classic Baddies on SWI (#27): option line 112 names SWI's baddies by their display names on
        SWI's page 999840 (Unknown Threat 533110, Yuuzhan Vong 532110, Sith Empire 510110; the four
-       pirate-tagged factions as "Pirates"). English and the fallback file only (#16). -->
-  <replace sel="/language/page[@id='8008574']/t[@id='112']"><t id="112">Only allow classic baddies on the wanted board (Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates)</t></replace>
+       pirate-tagged factions as "Pirates"). English and the fallback file only (#16). Its
+       parentheses are escaped as the game's own text files write them: X4 reads an unescaped
+       "(...)" as a comment and drops it (showcase run 9). -->
+  <replace sel="/language/page[@id='8008574']/t[@id='112']"><t id="112">Only allow classic baddies on the wanted board \(Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates\)</t></replace>
   <!-- /Classic Baddies on SWI (#27) -->
 </diff>

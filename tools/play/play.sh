@@ -157,14 +157,35 @@ if [ -z "$SELFTEST" ]; then
     exit "$status"
 fi
 echo "play: self-test run: hh_swi_selftest_$SELFTEST on; X4 is killed if it runs past $LIMIT s" >&2
+# Why the run must end now, read from this session's log: the player died (X4 then starts a new
+# game, and its autostart would run the whole queue again), or a second game started. A log
+# older than the launch is an earlier session's.
+LOG="$PROFILE/debuglog.txt"
+since=$(mktemp)
+trap 'rm -f "$since"; game_lock_release' EXIT
+run_ended() {
+    [ -f "$LOG" ] && [ "$LOG" -nt "$since" ] || return 1
+    if grep -q 'Game Over - Player has died' "$LOG"; then
+        echo 'the player died during the self-test run'
+    elif [ "$(grep -c "Starting new game using gamestart 'hh_swi_selftest_" "$LOG")" -gt 1 ]; then
+        echo 'a new game started during the self-test run'
+    else
+        return 1
+    fi
+}
 launch &
 pid=$!
 waited=0
 killed=''
+ended=''
 while kill -0 "$pid" 2>/dev/null; do
     if [ "$waited" -ge "$LIMIT" ]; then
         kill_game "$pid"
         killed=1
+        break
+    fi
+    if ended=$(run_ended); then
+        kill_game "$pid"
         break
     fi
     sleep 1
@@ -174,5 +195,9 @@ wait "$pid" || status=$?
 if [ -n "$killed" ]; then
     echo "play: the self-test run outlasted its limit of $LIMIT s: X4 killed" >&2
     exit 124
+fi
+if [ -n "$ended" ]; then
+    echo "play: $ended: X4 killed (the log reader reads the first game's verdicts)" >&2
+    exit 125
 fi
 exit "$status"

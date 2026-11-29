@@ -96,7 +96,8 @@
 
     <!-- The run's state: $queue (the entries to run), $index (the one running), the counts, $quit
          (quit to the desktop at the end), $saved (the state each test may change, restored after
-         it), and the limits' units for the running test -->
+         it), $protected (the ships and space suits Keep_Player_Safe made unkillable for the run),
+         and the limits' units for the running test -->
     <cue name="Runner" namespace="this">
       <actions>
         <set_value name="$running" exact="false"/>
@@ -107,6 +108,7 @@
         <set_value name="$skipped" exact="0"/>
         <set_value name="$quit" exact="false"/>
         <set_value name="$saved" exact="table[]"/>
+        <set_value name="$protected" exact="[]"/>
         <set_value name="$timer" exact="1min"/>
         <set_value name="$lifetime" exact="10min"/>
       </actions>
@@ -171,7 +173,9 @@
           <set_value name="Runner.$skipped" exact="0"/>
           <set_value name="Runner.$quit" exact="event.param.$quit"/>
           <set_value name="Runner.$running" exact="true"/>
-          <set_value name="Runner.$saved" exact="table[$pin = @md.HH_SWI_Checks.Roster.$pin, $fast = @md.HH_SWI_Checks.Fast.$on, $hunters = @global.$HeadHunterHuntersEnabled]"/>
+          <set_value name="Runner.$saved" exact="table[$pin = @md.HH_SWI_Checks.Roster.$pin, $fast = @md.HH_SWI_Checks.Fast.$on, $hunters = @global.$HeadHunterHuntersEnabled, $shipmacro = if @player.ship.isclass.spacesuit then null else @player.ship.macro]"/>
+          <set_value name="Runner.$protected" exact="[]"/>
+          <run_actions ref="Keep_Player_Safe"/>
           <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s to run in the %s run: %s'.[$queue.count, $kind, if $names == '' then 'none' else $names]"/>
           <signal_cue_instantly cue="Next_Test"/>
         </do_else>
@@ -184,6 +188,8 @@
         <event_cue_signalled/>
       </conditions>
       <actions>
+        <!-- The test before is still Runner.$index: a player it left in a space suit is named -->
+        <run_actions ref="Keep_Player_Safe"/>
         <set_value name="Runner.$index" operation="add"/>
         <do_if value="Runner.$index le Runner.$queue.count">
           <set_value name="$t" exact="Runner.$queue.{Runner.$index}"/>
@@ -198,6 +204,16 @@
         </do_if>
         <do_else>
           <set_value name="Runner.$running" exact="false"/>
+          <!-- A run from the menu leaves the player's ships as they were -->
+          <do_for_each name="$p" in="Runner.$protected">
+            <do_if value="@$p.exists">
+              <set_object_min_hull object="$p" exact="0"/>
+              <do_if value="$p.isclass.spacesuit">
+                <unpause_spacesuit_oxygen object="$p"/>
+              </do_if>
+            </do_if>
+          </do_for_each>
+          <set_value name="Runner.$protected" exact="[]"/>
           <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test run: %s passed, %s failed, %s skipped'.[Runner.$passed, Runner.$failed, Runner.$skipped]"/>
           <do_if value="Runner.$quit">
             <signal_cue cue="Quit"/>
@@ -250,6 +266,69 @@
       </conditions>
       <actions>
         <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: heartbeat at %s, test %s of %s (%s)'.[player.age, Runner.$index, Runner.$queue.count, @Runner.$queue.{Runner.$index}.$id]"/>
+      </actions>
+    </cue>
+
+    <!-- The player stays alive through a run (showcase run 9: the player's ship was destroyed
+         between the fix test and H6, the player was ejected into a space suit and suffocated in
+         20 give-up, and X4 started a new game). The player's ship can't be destroyed while a run
+         goes (minimum hull 25%, as vanilla's invincibility does it); if the player is in a space
+         suit anyway, its oxygen is paused and the player is teleported into a new player-owned
+         ship (the macro the player started the run in, else an S fighter), and the line naming
+         the test that lost the ship fails the run's log (the log reader); once per space suit.
+         Run at the run's start, before each test, and on an ejection. -->
+    <library name="Keep_Player_Safe" purpose="run_actions">
+      <actions>
+        <set_value name="$ship" exact="@player.ship"/>
+        <do_if value="@$ship.isclass.spacesuit and not Runner.$protected.indexof.{$ship}">
+          <pause_spacesuit_oxygen object="$ship"/>
+          <set_object_min_hull object="$ship" exact="25"/>
+          <append_to_list name="Runner.$protected" exact="$ship"/>
+          <set_value name="$new" exact="null"/>
+          <do_if value="@Runner.$saved.$shipmacro">
+            <create_ship name="$new" macro="Runner.$saved.$shipmacro" sector="$ship.sector">
+              <owner exact="faction.player" overridenpc="true"/>
+              <loadout>
+                <level exact="0.5"/>
+              </loadout>
+              <safepos object="$ship" space="$ship.sector" x="300m" allowyaxis="false"/>
+            </create_ship>
+          </do_if>
+          <do_if value="not @$new.exists">
+            <get_ship_definition reference="$def" faction="faction.galempire" size="class.ship_s" tags="tag.military"/>
+            <do_if value="$def">
+              <create_ship name="$new" ref="$def" sector="$ship.sector">
+                <owner exact="faction.player" overridenpc="true"/>
+                <loadout>
+                  <level exact="0.5"/>
+                </loadout>
+                <safepos object="$ship" space="$ship.sector" x="300m" allowyaxis="false"/>
+              </create_ship>
+            </do_if>
+          </do_if>
+          <do_if value="@$new.exists">
+            <set_object_min_hull object="$new" exact="25"/>
+            <append_to_list name="Runner.$protected" exact="$new"/>
+            <teleport_player object="$new" control="true" instant="true" force="true"/>
+          </do_if>
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: the player was ejected into a space suit during test %s: oxygen paused; teleported into %s %s %s'.[if Runner.$index gt 0 then @Runner.$queue.{Runner.$index}.$id else 'none (before the run)', @$new.idcode, @$new.knownname, @$new.exists]"/>
+        </do_if>
+        <do_elseif value="@$ship.exists and not Runner.$protected.indexof.{$ship}">
+          <set_object_min_hull object="$ship" exact="25"/>
+          <append_to_list name="Runner.$protected" exact="$ship"/>
+        </do_elseif>
+      </actions>
+    </library>
+
+    <!-- An ejection mid-run: a moment later (the player is in the space suit then) -->
+    <cue name="Player_Ejected" instantiate="true" namespace="this">
+      <conditions>
+        <event_player_ejected/>
+        <check_value value="Runner.$running"/>
+      </conditions>
+      <delay exact="1s"/>
+      <actions>
+        <run_actions ref="Keep_Player_Safe"/>
       </actions>
     </cue>
 
