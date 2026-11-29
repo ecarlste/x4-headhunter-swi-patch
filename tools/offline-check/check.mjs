@@ -365,6 +365,45 @@ export function checkOwnMd(extDir, knownElements) {
     return { notes, bad };
 }
 
+// Check 4b: X4 refuses a property lookup straight on a value with a unit, at load ("Property
+// lookup on numeric unit expression not allowed, parentheses required"): "($x)Cr.formatted" and
+// "100Cr.formatted" must be "(($x)Cr).formatted". Read in every attribute value of the
+// extension's MD and AI scripts (its own and its diffs), quoted strings left out; a line number
+// as X4 gives it.
+const unitLookup = /(?:\)|(?<![\w$.])\d+(?:\.\d+)?)\s*(?:Cr|ct|km|ms|min|mps|deg|rad|m|s|h)\.[A-Za-z_$]/;
+export function checkUnitLookups(extDir) {
+    const bad = [];
+    const scripts = xmlFiles(extDir).filter((r) => /(^|\/)(md|aiscripts)\//.test(r));
+    for (const rel of scripts) {
+        const lines = fs.readFileSync(path.join(extDir, rel), 'utf8').split(/\r?\n/);
+        lines.forEach((line, i) => {
+            for (const [, value] of line.matchAll(/="([^"]*)"/g)) {
+                if (unitLookup.test(value.replace(/'[^']*'/g, "''"))) {
+                    bad.push(`${rel}(${i + 1}): a property lookup on a numeric unit expression needs parentheses: ${value}`);
+                }
+            }
+        });
+    }
+    return { notes: bad.length ? [] : [`${scripts.length} MD and AI scripts: no property lookup on a unit value`], bad };
+}
+
+// Check 4c: X4's text files read "(...)" as a comment and drop it; the game's own text files
+// write \( and \). Every <t> in the extension's text files (t/, its own and its diffs).
+export function checkTextParens(extDir) {
+    const bad = [];
+    const files = xmlFiles(extDir).filter((r) => /(^|\/)t\//.test(r));
+    for (const rel of files) {
+        const root = xmlRoot(path.join(extDir, rel));
+        if (!root) continue; // the well-formed check fails it
+        for (const t of Array.from(root.getElementsByTagName('t'))) {
+            if (/(?<!\\)[()]/.test(t.textContent)) {
+                bad.push(`${rel}: t ${t.getAttribute('id')} has an unescaped parenthesis (X4 drops "(...)" as a comment; write \\( and \\)): ${t.textContent}`);
+            }
+        }
+    }
+    return { notes: bad.length || !files.length ? [] : [`${files.length} text files: parentheses escaped`], bad };
+}
+
 // Whether a node is text or CDATA that isn't blank: a value, not layout
 const isValueText = (n) => (n.nodeType === 3 || n.nodeType === 4) && n.data.trim() !== '';
 

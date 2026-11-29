@@ -694,7 +694,7 @@
           <set_value name="$pay" exact="'nothing paid (multiplier %s)'.[$p.$multiplier]"/>
         </do_if>
         <do_else>
-          <set_value name="$pay" exact="'multiplier %s, base %s Cr, bonus %s Cr, paid %s Cr, payer %s'.[$p.$multiplier, ($p.$reward)Cr.formatted.default, (($p.$rewardmodified)Cr - ($p.$reward)Cr).formatted.default, @$p.$paid.formatted.default, $payer]"/>
+          <set_value name="$pay" exact="'multiplier %s, base %s Cr, bonus %s Cr, paid %s Cr, payer %s'.[$p.$multiplier, (($p.$reward)Cr).formatted.default, (($p.$rewardmodified)Cr - ($p.$reward)Cr).formatted.default, @$p.$paid.formatted.default, $payer]"/>
         </do_else>
         <signal_cue_instantly cue="Log" param="'general bounty: %s killed by %s in %s (owner %s): %s; reputation to the owner %s (gain %s)'.[$p.$victimname, $p.$attackername, @$p.$sector.knownname, @$p.$owner.id, $pay, $p.$rep, $p.$repcalc]"/>
       </actions>
