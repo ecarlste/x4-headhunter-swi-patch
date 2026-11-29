@@ -40,6 +40,10 @@
           table[$id = '19+ destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
           table[$id = '19+ changed owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
           table[$id = '19+ bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
+          table[$id = '6/10 lawful kills', $row = '6/10', $cue = Baddie_Kills, $plan = 'lawful', $runs = ['showcase', 'universe']],
+          table[$id = '6/10 baddie victims', $row = '6/10', $cue = Baddie_Kills, $plan = 'baddie victims', $runs = ['universe']],
+          table[$id = '9 Classic Baddies', $row = '9', $cue = Baddie_Kills, $plan = 'classic baddies', $runs = ['showcase', 'universe']],
+          table[$id = '9 option text', $row = '9', $cue = Option_Text_112, $runs = ['showcase', 'universe']],
         ]"/>
       </actions>
     </cue>
@@ -661,6 +665,467 @@
           </actions>
         </cue>
       </cues>
+    </cue>
+
+    <!-- ===== 6/10 and 9: Classic Baddies and the victim lists (#27) ===== -->
+
+    <!-- The baddies: SWI's outlaws (docs/verification.md, "Wanted bounties: Classic Baddies and
+         the victim lists"). $added are the five the patch adds to Head Hunter's vanilla xenon and
+         khaak. -->
+    <cue name="Baddies" namespace="this">
+      <actions>
+        <set_value name="$factions" exact="[faction.xenon, faction.khaak, faction.sith, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.blacksun]"/>
+        <set_value name="$added" exact="[faction.sith, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.blacksun]"/>
+      </actions>
+    </cue>
+
+    <!-- A military S ship of Faction's ship library owned by Owner (faction.player: player-owned,
+         NPC-piloted), at X, Z from Near in its sector. Returns the ship, or null -->
+    <library name="BK_Make_Ship" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Owner"/>
+        <param name="Near"/>
+        <param name="X"/>
+        <param name="Z" default="0m"/>
+      </params>
+      <actions>
+        <set_value name="$ship" exact="null"/>
+        <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
+        <do_if value="$def">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Owner" overridenpc="true"/>
+            <pilot>
+              <select faction="$Faction" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
+          </create_ship>
+        </do_if>
+        <return value="if @$ship.exists then $ship else null"/>
+      </actions>
+    </library>
+
+    <!-- A killer at spot Index (1-9: a 3 x 3 grid 25 km apart, 40 km and more from the player, so
+         the killers and their victims stay out of each other's fights and the player's) -->
+    <library name="BK_Make_Killer" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Owner"/>
+        <param name="Index"/>
+      </params>
+      <actions>
+        <set_value name="$col" exact="($Index - 1) % 3"/>
+        <set_value name="$row" exact="(($Index - 1) / 3)i"/>
+        <run_actions ref="BK_Make_Ship" result="$ship">
+          <param name="Faction" value="$Faction"/>
+          <param name="Owner" value="$Owner"/>
+          <param name="Near" value="player.ship"/>
+          <param name="X" value="40km + 25km * $col"/>
+          <param name="Z" value="25km * ($row - 1)"/>
+        </run_actions>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.sector.knownname]"/>
+        <return value="$ship"/>
+      </actions>
+    </library>
+
+    <!-- Rows 6/10 and 9, by real kills (spec #42, "Acting for the player"): each step's victim
+         is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, its
+         shield and hull lowered, and the killer ordered to attack it. Kills run one at a time.
+         After each kill, the killer's wanted state is read against the step's $expect:
+           'wanted'      on the board (in the player-owned group too when it is player-owned)
+           'grows'       its board figure went up with this kill
+           'same'        its board figure is what it was before this kill, still on the board
+           'not wanted'  in no wanted table or group
+         A victim the test makes (galempire, on neither victim list) joins Head Hunter's tracked
+         ships the way a job ship does; a real ship's membership is Head Hunter's own (PapaCue at
+         universe creation, AllShipsHandler for job ships: the patch's victim lists).
+         event.param.$plan:
+           'lawful'           Classic Baddies off. P (player-owned) kills a galempire ship: wanted.
+                              N (an NPC, newrepublic) kills two: wanted, then grows.
+           'baddie victims'   universe run only, Classic Baddies off. P kills a galempire ship
+                              (wanted), then one real ship of each baddie faction: same, and no
+                              victim was tracked; no baddie-owned ship is tracked at all.
+           'classic baddies'  Classic Baddies on. P, L (newrepublic NPC) and one killer per baddie
+                              faction each kill a galempire ship: P and L not wanted, each baddie
+                              wanted. Then HunterTimer and "Send hunters now" get a few ticks:
+                              no hunter pick at P. Every board entry added meanwhile is a baddie.
+         $phase: kill, wait, read, hunters, hunterwait, judge. -->
+    <cue name="Baddie_Kills" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$plan" exact="event.param.$plan"/>
+        <set_value name="$ships" exact="[]"/>
+        <set_value name="$steps" exact="[]"/>
+        <set_value name="$problem" exact="''"/>
+        <set_value name="$skip" exact="false"/>
+        <set_value name="$P" exact="null"/>
+        <set_value name="$cbsaved" exact="@global.$HeadHunterClassicBaddies"/>
+        <do_if value="$plan == 'lawful'">
+          <set_value name="$expected" exact="'a player-owned ship that kills a galempire ship is on the board; an NPC killer is on the board and its figure grows with its second kill'"/>
+        </do_if>
+        <do_elseif value="$plan == 'baddie victims'">
+          <set_value name="$expected" exact="'no baddie-owned ship is tracked as a victim; after a galempire kill puts a player-owned ship on the board, killing one ship of each baddie faction leaves its figure the same'"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$expected" exact="'with Classic Baddies on, a player-owned and a lawful NPC killer of a galempire ship are not wanted and no hunters are picked for the player; each baddie killer is on the board; every new board entry is a baddie'"/>
+        </do_else>
+
+        <do_if value="not global.$HeadHunterWantedTracker? or not global.$HHAllShips? or not global.$HHAllWanted? or not global.$HHAllPlayerWanted? or not global.$HeadHunterClassicBaddies?">
+          <set_value name="$problem" exact="'Head Hunter has no wanted table, tracked ships or Classic Baddies option yet'"/>
+        </do_if>
+        <do_else>
+          <!-- Classic Baddies on only for row 9; restored when the test ends -->
+          <set_value name="global.$HeadHunterClassicBaddies" exact="$plan == 'classic baddies'"/>
+          <!-- No HunterTimer hunt at a player-owned killer while the kills run -->
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <run_actions ref="BK_Make_Killer" result="$P">
+            <param name="Faction" value="faction.newrepublic"/>
+            <param name="Owner" value="faction.player"/>
+            <param name="Index" value="1"/>
+          </run_actions>
+          <append_to_list name="$ships" exact="$P"/>
+          <do_if value="not $P">
+            <set_value name="$problem" exact="'creating the player-owned killer failed'"/>
+          </do_if>
+          <do_elseif value="$plan == 'lawful'">
+            <run_actions ref="BK_Make_Killer" result="$N">
+              <param name="Faction" value="faction.newrepublic"/>
+              <param name="Owner" value="faction.newrepublic"/>
+              <param name="Index" value="2"/>
+            </run_actions>
+            <append_to_list name="$ships" exact="$N"/>
+            <do_if value="not $N">
+              <set_value name="$problem" exact="'creating the NPC killer failed'"/>
+            </do_if>
+            <set_value name="$steps" exact="[
+              table[$label = 'P kills galempire', $killer = $P, $make = faction.galempire, $expect = 'wanted'],
+              table[$label = 'N kills galempire', $killer = $N, $make = faction.galempire, $expect = 'wanted'],
+              table[$label = 'N kills galempire again', $killer = $N, $make = faction.galempire, $expect = 'grows'],
+            ]"/>
+          </do_elseif>
+          <do_elseif value="$plan == 'baddie victims'">
+            <!-- Every tracked ship a baddie owns: the victim lists say none -->
+            <set_value name="$trackedbaddies" exact="0"/>
+            <do_for_each name="$s" in="global.$HHAllShips">
+              <do_if value="Baddies.$factions.indexof.{@$s.trueowner}">
+                <set_value name="$trackedbaddies" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <append_to_list name="$steps" exact="table[$label = 'P kills galempire', $killer = $P, $make = faction.galempire, $expect = 'wanted']"/>
+            <set_value name="$missing" exact="''"/>
+            <set_value name="$addedfound" exact="0"/>
+            <do_for_each name="$f" in="Baddies.$factions">
+              <set_value name="$victim" exact="null"/>
+              <do_for_each name="$classes" in="[[class.ship_s, class.ship_m], [class.ship_l, class.ship_xl]]">
+                <do_if value="not $victim">
+                  <find_ship_by_true_owner name="$found" faction="$f" space="player.galaxy" class="$classes" functional="true" docked="false" multiple="true"/>
+                  <do_for_each name="$c" in="$found">
+                    <do_if value="not $victim and not $c.isplayerowned and not global.$HHAllWanted.indexof.{$c} and not global.$HeadHunterWantedTracker.{$c}?">
+                      <set_value name="$victim" exact="$c"/>
+                    </do_if>
+                  </do_for_each>
+                </do_if>
+              </do_for_each>
+              <do_if value="$victim">
+                <append_to_list name="$steps" exact="table[$label = 'P kills ' + $f.id, $killer = $P, $victim = $victim, $expect = 'same']"/>
+                <append_to_list name="$ships" exact="$victim"/>
+                <do_if value="Baddies.$added.indexof.{$f}">
+                  <set_value name="$addedfound" operation="add"/>
+                </do_if>
+              </do_if>
+              <do_else>
+                <set_value name="$missing" exact="$missing + ' ' + $f.id"/>
+              </do_else>
+            </do_for_each>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s tracked ships, %s of them baddie-owned; victims found for %s baddie factions, none for:%s'.[$id, global.$HHAllShips.count, $trackedbaddies, $steps.count - 1, if $missing == '' then ' none' else $missing]"/>
+            <do_if value="$addedfound == 0">
+              <set_value name="$skip" exact="true"/>
+              <set_value name="$problem" exact="'no ship of %s in the galaxy to kill'.[Baddies.$added]"/>
+            </do_if>
+          </do_elseif>
+          <do_else>
+            <run_actions ref="BK_Make_Killer" result="$L">
+              <param name="Faction" value="faction.newrepublic"/>
+              <param name="Owner" value="faction.newrepublic"/>
+              <param name="Index" value="2"/>
+            </run_actions>
+            <append_to_list name="$ships" exact="$L"/>
+            <append_to_list name="$steps" exact="table[$label = 'P kills galempire', $killer = $P, $make = faction.galempire, $expect = 'not wanted']"/>
+            <append_to_list name="$steps" exact="table[$label = 'newrepublic NPC kills galempire', $killer = $L, $make = faction.galempire, $expect = 'not wanted', $clear = true]"/>
+            <do_if value="not $L">
+              <set_value name="$problem" exact="'creating the lawful NPC killer failed'"/>
+            </do_if>
+            <do_for_each name="$f" in="Baddies.$factions" counter="$n">
+              <run_actions ref="BK_Make_Killer" result="$K">
+                <param name="Faction" value="$f"/>
+                <param name="Owner" value="$f"/>
+                <param name="Index" value="$n + 2"/>
+              </run_actions>
+              <do_if value="$K">
+                <append_to_list name="$ships" exact="$K"/>
+                <append_to_list name="$steps" exact="table[$label = $f.id + ' kills galempire', $killer = $K, $make = faction.galempire, $expect = 'wanted', $clear = true]"/>
+              </do_if>
+              <do_else>
+                <set_value name="$problem" exact="$problem + 'creating a %s killer failed; '.[$f.id]"/>
+              </do_else>
+            </do_for_each>
+            <!-- The board's entries now; every one added from here on must be a baddie -->
+            <set_value name="$before" exact="global.$HeadHunterWantedTracker.keys.list"/>
+          </do_else>
+        </do_else>
+
+        <do_if value="$problem != ''">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $skip then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="$ships"/>
+          </run_actions>
+          <set_value name="global.$HeadHunterClassicBaddies" exact="$cbsaved"/>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <create_group groupname="$victims"/>
+          <!-- What HHGatherTimer does every 30 s: the kill tracker listens to the live tracked
+               ships group (PapaCue re-creates it in a new game). Seconds before the first kill,
+               not with it: a reset cue misses events in its own frame -->
+          <signal_cue_instantly cue="md.HeadHunterMD.RefreshWatchers"/>
+          <set_value name="$i" exact="1"/>
+          <set_value name="$ok" exact="true"/>
+          <set_value name="$saw" exact="''"/>
+          <set_value name="$lastvalue" exact="table[]"/>
+          <set_value name="$victim" exact="null"/>
+          <set_value name="$killedby" exact="null"/>
+          <set_value name="$pickedP" exact="false"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+          <set_value name="$phase" exact="'kill'"/>
+        </do_else>
+      </actions>
+      <cues>
+        <!-- Starts step $i's kill -->
+        <cue name="BK_Step" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'kill'"/>
+          </conditions>
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$s" exact="$steps.{$i}"/>
+            <set_value name="$k" exact="$s.$killer"/>
+            <set_value name="$victim" exact="null"/>
+            <set_value name="$killedby" exact="null"/>
+            <do_if value="@$k.exists">
+              <do_if value="$s.$make?">
+                <run_actions ref="BK_Make_Ship" result="$victim">
+                  <param name="Faction" value="$s.$make"/>
+                  <param name="Owner" value="$s.$make"/>
+                  <param name="Near" value="$k"/>
+                  <param name="X" value="2km"/>
+                </run_actions>
+                <do_if value="$victim">
+                  <append_to_list name="$ships" exact="$victim"/>
+                  <add_to_group groupname="global.$HHAllShips" object="$victim"/>
+                </do_if>
+              </do_if>
+              <do_elseif value="@$s.$victim.exists">
+                <set_value name="$victim" exact="$s.$victim"/>
+                <cancel_all_orders object="$victim"/>
+                <warp object="$victim" sector="$k.sector">
+                  <safepos object="$k" space="$k.sector" x="2km" allowyaxis="false"/>
+                </warp>
+              </do_elseif>
+            </do_if>
+            <do_if value="not $victim">
+              <!-- The timeout reports it -->
+              <set_value name="$deadline" exact="player.age"/>
+              <set_value name="$waitsaw" exact="'step %s (%s): %s'.[$i, $s.$label, if not @$k.exists then 'the killer is gone' else 'no victim (made or found)']"/>
+            </do_if>
+            <do_else>
+              <set_value name="$tracked" exact="global.$HHAllShips.indexof.{$victim} gt 0"/>
+              <add_to_group groupname="$victims" object="$victim"/>
+              <set_relation_boost object="$victim" faction="$k.owner" value="-1.0" decay="0" silent="true"/>
+              <set_object_shield object="$victim" exact="0"/>
+              <set_object_hull object="$victim" exact="1"/>
+              <create_order object="$k" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="$victim"/>
+                <param name="pursuetargets" value="true"/>
+              </create_order>
+              <set_value name="$waitsaw" exact="'step %s (%s): %s %s still alive'.[$i, $s.$label, $victim.idcode, $victim.knownname]"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: step %s, %s %s (%s) attacks %s %s (%s, tracked as a victim %s)'.[$id, $i, $k.idcode, $k.knownname, $k.owner.id, $victim.idcode, $victim.knownname, $victim.owner.id, $tracked]"/>
+              <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+            </do_else>
+            <set_value name="$phase" exact="'wait'"/>
+            <reset_cue cue="this"/>
+          </actions>
+        </cue>
+
+        <!-- The step's victim dies; its killer is event.param. Reset by BK_Read, seconds later -->
+        <cue name="BK_Died">
+          <conditions>
+            <event_object_destroyed group="$victims"/>
+            <check_value value="$phase == 'wait' and event.object == $victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$killedby" exact="event.param"/>
+            <set_value name="$phase" exact="'read'"/>
+          </actions>
+        </cue>
+
+        <!-- Two seconds after the kill, the killer's wanted state against the step's $expect -->
+        <cue name="BK_Read" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'read'"/>
+          </conditions>
+          <delay exact="2s"/>
+          <actions>
+            <reset_cue cue="BK_Died"/>
+            <set_value name="$v" exact="@global.$HeadHunterWantedTracker.{$k}.$value"/>
+            <set_value name="$w" exact="global.$HHAllWanted.indexof.{$k} gt 0"/>
+            <set_value name="$pw" exact="global.$HHAllPlayerWanted.indexof.{$k} gt 0"/>
+            <set_value name="$prev" exact="@$lastvalue.{$k}"/>
+            <do_if value="$s.$expect == 'wanted'">
+              <set_value name="$good" exact="$v and $w and ($pw == $k.isplayerowned)"/>
+            </do_if>
+            <do_elseif value="$s.$expect == 'grows'">
+              <set_value name="$good" exact="$v and $prev and $w and $v gt $prev"/>
+            </do_elseif>
+            <do_elseif value="$s.$expect == 'same'">
+              <set_value name="$good" exact="$v and $w and $v == $prev"/>
+            </do_elseif>
+            <do_else>
+              <set_value name="$good" exact="not $v and not $w and not $pw"/>
+            </do_else>
+            <!-- A kill by someone else proves nothing; a real victim must not have been tracked -->
+            <set_value name="$byother" exact="$killedby != $k"/>
+            <set_value name="$good" exact="$good and not $byother and not ($s.$victim? and $tracked)"/>
+            <do_if value="not $good">
+              <set_value name="$ok" exact="false"/>
+            </do_if>
+            <set_value name="$saw" exact="$saw + ' %s: %s (figure %s Cr, was %s Cr, board %s, player-owned group %s%s%s);'.[$s.$label, if $good then 'ok' else 'NOT ' + $s.$expect, @$v.formatted.default, @$prev.formatted.default, $w, $pw, if $byother then ', killed by %s %s instead'.[@$killedby.idcode, @$killedby.knownname] else '', if $tracked and $s.$victim? then ', the victim was tracked' else '']"/>
+            <set_value name="$lastvalue.{$k}" exact="$v"/>
+            <do_if value="$s.$clear?">
+              <run_actions ref="Clear_Fixtures">
+                <param name="Ships" value="[$k]"/>
+              </run_actions>
+            </do_if>
+            <set_value name="$i" operation="add"/>
+            <do_if value="$i le $steps.count">
+              <set_value name="$phase" exact="'kill'"/>
+            </do_if>
+            <do_elseif value="$plan == 'classic baddies'">
+              <set_value name="$phase" exact="'hunters'"/>
+            </do_elseif>
+            <do_else>
+              <set_value name="$phase" exact="'judge'"/>
+            </do_else>
+            <reset_cue cue="this"/>
+          </actions>
+        </cue>
+
+        <!-- Row 9: HunterTimer back on and "Send hunters now", for three timer ticks (12 with
+             fast timings off: Head Hunter's 25 percent chance) -->
+        <cue name="BK_Hunters" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'hunters'"/>
+          </conditions>
+          <actions>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Send_Hunters_Now"/>
+            <set_value name="$deadline" exact="player.age + Runner.$timer * (if @md.HH_SWI_Checks.Fast.$on then 3 else 12)"/>
+            <set_value name="$phase" exact="'hunterwait'"/>
+          </actions>
+        </cue>
+
+        <cue name="BK_Pick">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
+            <check_value value="$phase == 'hunterwait' and event.param.$target == $P"/>
+          </conditions>
+          <actions>
+            <set_value name="$pickedP" exact="true"/>
+            <set_value name="$phase" exact="'judge'"/>
+          </actions>
+        </cue>
+
+        <cue name="BK_Hunters_Done" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'hunterwait' and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'judge'"/>
+          </actions>
+        </cue>
+
+        <!-- The verdict: every step as expected, and the plan's own checks -->
+        <cue name="BK_Judge" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'judge'"/>
+          </conditions>
+          <actions>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+            <do_if value="$plan == 'baddie victims'">
+              <do_if value="$trackedbaddies gt 0">
+                <set_value name="$ok" exact="false"/>
+              </do_if>
+              <set_value name="$saw" exact="'%s of %s tracked ships baddie-owned; no victim found for:%s;'.[$trackedbaddies, global.$HHAllShips.count, if $missing == '' then ' none' else $missing] + $saw"/>
+            </do_if>
+            <do_elseif value="$plan == 'classic baddies'">
+              <set_value name="$lawful" exact="''"/>
+              <do_for_each name="$key" in="global.$HeadHunterWantedTracker.keys.list">
+                <do_if value="not $before.indexof.{$key} and @$key.exists and not Baddies.$factions.indexof.{$key.trueowner}">
+                  <set_value name="$lawful" exact="$lawful + ' %s %s (%s)'.[$key.idcode, $key.knownname, $key.trueowner.id]"/>
+                </do_if>
+              </do_for_each>
+              <do_if value="$pickedP or $lawful != ''">
+                <set_value name="$ok" exact="false"/>
+              </do_if>
+              <set_value name="$saw" exact="'hunter pick at P %s; new non-baddie board entries:%s;'.[$pickedP, if $lawful == '' then ' none' else $lawful] + $saw"/>
+            </do_elseif>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = $saw]"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="$ships"/>
+            </run_actions>
+            <set_value name="global.$HeadHunterClassicBaddies" exact="$cbsaved"/>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <cue name="BK_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'wait' and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the kill in %s (hull %s percent, limit %s);%s'.[$waitsaw, @$victim.hullpercentage, Runner.$timer, $saw]]"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="$ships"/>
+            </run_actions>
+            <set_value name="global.$HeadHunterClassicBaddies" exact="$cbsaved"/>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- Row 9's option text: Head Hunter's line 112 (the Classic Baddies option's mouseover) is
+         the patch's wording, and the names in it are SWI's faction names. English game language
+         only (the five translations keep Head Hunter's text, #16). Whether the menu shows it on
+         hover stays an eyes-and-ears check. -->
+    <cue name="Option_Text_112" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$want" exact="'Only allow classic baddies on the wanted board (Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates)'"/>
+        <set_value name="$text" exact="{8008574,112}"/>
+        <set_value name="$names" exact="[faction.xenon.knownname, faction.khaak.knownname, faction.sith.knownname]"/>
+        <set_value name="$ok" exact="$text == $want and $names.{1} == 'Unknown Threat' and $names.{2} == 'Yuuzhan Vong' and $names.{3} == 'Sith Empire'"/>
+        <signal_cue_instantly cue="Report" param="table[$id = event.param.$id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = 'line 112 reads: %s; xenon, khaak and sith are named Unknown Threat, Yuuzhan Vong, Sith Empire'.[$want], $saw = 'line 112 reads: %s; the names are %s, %s, %s'.[$text, $names.{1}, $names.{2}, $names.{3}]]"/>
+        <cancel_cue cue="this"/>
+      </actions>
     </cue>
 
     <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->

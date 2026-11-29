@@ -121,6 +121,18 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `6/10 lawful kills` | showcase, universe | Classic Baddies off. Real kills, one at a time: each victim made 2 km from its killer, made hostile to it, shield 0 and hull 1%, the killer ordered to `Attack`. A test-made victim (`galempire`, on neither victim list) joins Head Hunter's tracked ships as a job ship would. P, a player-owned NPC-piloted fighter, kills a `galempire` ship; N, a `newrepublic` NPC fighter, kills two | after P's kill P is on the board and in the player-owned group; after N's first N is on the board; its figure grows with its second |
+| `6/10 baddie victims` | universe | Classic Baddies off. P kills a `galempire` ship (on the board), then one real, untracked-by-the-test ship of each baddie faction (`xenon`, `khaak`, `sith`, `huttpirates`, `mandoraiders`, `valarian`, `blacksun`; S/M first, warped 2 km from P), whose being tracked is Head Hunter's own (the patch's victim lists in `PapaCue` and `AllShipsHandler`) | no baddie-owned ship is among Head Hunter's tracked ships, none of the victims was, and P's figure is the same after every baddie kill. SKIP when the galaxy has no ship of the five SWI baddies the patch adds; factions with no ship are named |
+| `9 Classic Baddies` | showcase, universe | Classic Baddies on (restored after). P, a `newrepublic` NPC fighter and one fighter per baddie faction each kill a `galempire` ship; then Head Hunter's hunters option on and "Send hunters now", for three `HunterTimer` intervals (12 with fast timings off) | P and the `newrepublic` killer are in no wanted table or group, each baddie killer is on the board, no hunter pick names P, and every board entry added during the test belongs to a baddie |
+| `9 option text` | showcase, universe | reads line 112 of page 8008574 and the `xenon`, `khaak` and `sith` names (English game language) | line 112 reads "Only allow classic baddies on the wanted board (Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates)" and the three factions are named Unknown Threat, Yuuzhan Vong and Sith Empire |
+
+### Eyes-and-ears checks
+
+The halves of rows that only the screen or the speakers can show, done by hand once per full pass. Each passes only when the user saw or heard it.
+
+| Row | Check |
+|---|---|
+| 9 | In "HeadHunter Settings", hovering "No Faction Wanted Bounties" shows line 112 (its wording and names are `9 option text`'s) |
 
 ## Row format
 
@@ -235,6 +247,8 @@ From #27 (spec #18 "Classic Baddies and the victim lists", bug fix 3, "Option te
 | 9 | F | Hover "No Faction Wanted Bounties" in "HeadHunter Settings" and read the mouseover text; switch it **on**. From a save with no wanted player ship: kill a `galempire` ship with a player ship, then press "Send hunters now" and let `HunterTimer` run a few ticks (fast timings on). Then let NPC wars run and look at the board | The mouseover reads, word for word: "Only allow classic baddies on the wanted board (Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates)", and "Unknown Threat", "Yuuzhan Vong" and "Sith Empire" match the board's "Wanted Ship"/faction-filter names for those factions. The player ship isn't on the board and no hunters come. Every new board entry is a ship of one of the seven baddie factions | `[hh-swi-check] send hunters: …` says no player-owned wanted ship; no `hunter pick:` line for the player | | |
 
 The five translated languages (`l007`, `l033`, `l034`, `l049`, `l086`) keep Head Hunter's "(Xenon/Khaak/Pirates)" text: a known gap (#16), not checked.
+
+Both rows are proved by self-tests ([Self-test runs](#self-test-runs)): 6/10 by `6/10 lawful kills` and `6/10 baddie victims` (universe run), 9 by `9 Classic Baddies` and `9 option text`. Row 9's hover is on the eyes-and-ears list. Each fix test (`6/10 baddie victims`, `9 Classic Baddies`, `9 option text`) must also be seen to FAIL once on the patch without #27's fix (commit 4b112c1 reverted).
 
 ### Hunter groups: spawn (#24)
 
