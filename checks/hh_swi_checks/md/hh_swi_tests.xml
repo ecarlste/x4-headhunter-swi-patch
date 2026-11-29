@@ -58,6 +58,13 @@
           table[$id = '6/10 baddie victims', $row = '6/10', $cue = Baddie_Kills, $plan = 'baddie victims', $runs = ['universe']],
           table[$id = '9 Classic Baddies', $row = '9', $cue = Baddie_Kills, $plan = 'classic baddies', $runs = ['showcase', 'universe']],
           table[$id = '9 option text', $row = '9', $cue = Option_Text_112, $runs = ['showcase', 'universe']],
+          table[$id = 'C2', $row = 'C2', $cue = Load_Check, $runs = ['showcase', 'universe']],
+          table[$id = 'H1', $row = 'H1', $cue = Helper_Loads, $runs = ['showcase', 'universe']],
+          table[$id = 'H3', $row = 'H3', $cue = Menu_Check, $runs = ['showcase', 'universe']],
+          table[$id = 'H4', $row = 'H4', $cue = Make_Wanted_Check, $runs = ['showcase', 'universe']],
+          table[$id = 'H5', $row = 'H5', $cue = Print_Check, $runs = ['showcase', 'universe']],
+          table[$id = 'H6', $row = 'H6', $cue = Spawn_Check, $runs = ['showcase', 'universe']],
+          table[$id = 'H7', $row = 'H7', $cue = Spawn_Wanted_Check, $runs = ['showcase']],
         ]"/>
       </actions>
     </cue>
@@ -2476,6 +2483,732 @@
         <signal_cue_instantly cue="Report" param="table[$id = event.param.$id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = 'line 112 reads: %s; xenon, khaak and sith are named Unknown Threat, Yuuzhan Vong, Sith Empire'.[$want], $saw = 'line 112 reads: %s; the names are %s, %s, %s'.[$text, $names.{1}, $names.{2}, $names.{3}]]"/>
         <cancel_cue cue="this"/>
       </actions>
+    </cue>
+
+    <!-- ===== C2 and the check helper (docs/verification.md rows C2, H1, H3-H7; #45) ===== -->
+
+    <!-- What the helper logged while a test listened: Hear switches it on (clearing the lines) or
+         off; Hear_Log keeps every [hh-swi-check] line's text (without the prefix) meanwhile -->
+    <cue name="Heard" namespace="this">
+      <actions>
+        <set_value name="$on" exact="false"/>
+        <set_value name="$lines" exact="[]"/>
+      </actions>
+    </cue>
+
+    <cue name="Hear_Log" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled cue="md.HH_SWI_Checks.Log"/>
+        <check_value value="@Heard.$on"/>
+      </conditions>
+      <actions>
+        <append_to_list name="Heard.$lines" exact="event.param"/>
+      </actions>
+    </cue>
+
+    <library name="Hear" purpose="run_actions">
+      <params>
+        <param name="On"/>
+      </params>
+      <actions>
+        <do_if value="$On">
+          <set_value name="Heard.$lines" exact="[]"/>
+        </do_if>
+        <set_value name="Heard.$on" exact="$On"/>
+      </actions>
+    </library>
+
+    <!-- The helper's options menu as it registered it with SirNukes' Simple Menu API, on each game
+         start and load (H3): $menu is the registration's table, $count how many were heard -->
+    <cue name="Menu_Heard" namespace="this">
+      <actions>
+        <set_value name="$menu" exact="null"/>
+        <set_value name="$count" exact="0"/>
+      </actions>
+    </cue>
+
+    <cue name="Hear_Register" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled cue="md.Simple_Menu_API.Register_Options_Menu"/>
+        <check_value value="@event.param.$id == 'hh_swi_checks'"/>
+      </conditions>
+      <actions>
+        <set_value name="Menu_Heard.$menu" exact="event.param"/>
+        <set_value name="Menu_Heard.$count" exact="if @Menu_Heard.$count then Menu_Heard.$count + 1 else 1"/>
+      </actions>
+    </cue>
+
+    <!-- Ship drops its orders and waits, not answering attacks -->
+    <library name="Hold_Still" purpose="run_actions">
+      <params>
+        <param name="Ship"/>
+      </params>
+      <actions>
+        <cancel_all_orders object="$Ship"/>
+        <create_order object="$Ship" id="'Wait'" default="true">
+          <param name="noattackresponse" value="true"/>
+        </create_order>
+      </actions>
+    </library>
+
+    <!-- An NPC military ship of Faction, of class Size, Offset from Near in its sector, holding
+         still. Returns the ship, or null -->
+    <library name="Make_NPC_Ship" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Size"/>
+        <param name="Near"/>
+        <param name="Offset"/>
+      </params>
+      <actions>
+        <set_value name="$ship" exact="null"/>
+        <get_ship_definition reference="$def" faction="$Faction" size="$Size" tags="tag.military"/>
+        <do_if value="$def">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Faction" overridenpc="true"/>
+            <pilot>
+              <select faction="$Faction" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$Offset" allowyaxis="false"/>
+          </create_ship>
+        </do_if>
+        <do_if value="@$ship.exists">
+          <run_actions ref="Hold_Still">
+            <param name="Ship" value="$ship"/>
+          </run_actions>
+        </do_if>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: NPC ship %s %s (%s, %s) in %s'.[@$ship.idcode, @$ship.knownname, @$ship.owner.id, @$ship.class, @$ship.sector.knownname]"/>
+        <return value="if @$ship.exists then $ship else null"/>
+      </actions>
+    </library>
+
+    <!-- A player-owned, NPC-piloted, armed military S ship of Faction's ship library, Offset from
+         Near: made as Faction's (under SWI a level loadout for the player faction has no engines),
+         then handed to the player with set_owner. Returns the ship, or null -->
+    <library name="Make_Player_Fighter" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Near"/>
+        <param name="Offset"/>
+      </params>
+      <actions>
+        <set_value name="$ship" exact="null"/>
+        <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
+        <do_if value="$def">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Faction" overridenpc="true"/>
+            <pilot>
+              <select faction="$Faction" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="1.0"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$Offset" allowyaxis="false"/>
+          </create_ship>
+        </do_if>
+        <do_if value="@$ship.exists">
+          <set_owner object="$ship" faction="faction.player" overridenpc="true"/>
+        </do_if>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: player fighter %s %s (%s, %s), %s weapons, in %s'.[@$ship.idcode, @$ship.knownname, @$ship.owner.id, @$ship.class, @$ship.weapons.count, @$ship.sector.knownname]"/>
+        <return value="if @$ship.isplayerowned then $ship else null"/>
+      </actions>
+    </library>
+
+    <!-- Victim holds still with no shields and 1% hull, and Killer attacks it -->
+    <library name="Weaken_And_Attack" purpose="run_actions">
+      <params>
+        <param name="Victim"/>
+        <param name="Killer"/>
+      </params>
+      <actions>
+        <run_actions ref="Hold_Still">
+          <param name="Ship" value="$Victim"/>
+        </run_actions>
+        <set_object_shield object="$Victim" exact="0"/>
+        <set_object_hull object="$Victim" exact="1"/>
+        <create_order object="$Killer" id="'Attack'" immediate="true">
+          <param name="primarytarget" value="$Victim"/>
+          <param name="pursuetargets" value="true"/>
+        </create_order>
+      </actions>
+    </library>
+
+    <!-- Ends a test: stops listening to the helper's log, puts the spawn dropdown's faction back
+         (SpawnFaction, when the test changed it), reports the verdict, clears Ships and cancels
+         Test (the test's instance) -->
+    <library name="Finish" purpose="run_actions">
+      <params>
+        <param name="Test"/>
+        <param name="Id"/>
+        <param name="Verdict"/>
+        <param name="Expected"/>
+        <param name="Saw"/>
+        <param name="Ships" default="[]"/>
+        <param name="SpawnFaction" default="null"/>
+      </params>
+      <actions>
+        <run_actions ref="Hear">
+          <param name="On" value="false"/>
+        </run_actions>
+        <do_if value="$SpawnFaction">
+          <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="$SpawnFaction"/>
+        </do_if>
+        <signal_cue_instantly cue="Report" param="table[$id = $Id, $verdict = $Verdict, $expected = $Expected, $saw = $Saw]"/>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="$Ships"/>
+        </run_actions>
+        <cancel_cue cue="$Test"/>
+      </actions>
+    </library>
+
+    <!-- C2: Head Hunter's PapaCue has run (its wanted table and board groups are there) and the
+         patch's own script is loaded. The row's other half, no parse or patch error naming Head
+         Hunter, the patch or the helper, is the log reader's failure rule on the run's whole log. -->
+    <cue name="Load_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$papa" exact="md.HeadHunterMD.PapaCue.state"/>
+        <set_value name="$patch" exact="md.HH_SWI_Patch.Stamp_Player_Hit.state"/>
+        <set_value name="$ok" exact="$papa == cuestate.complete and global.$HeadHunterWantedTracker? and global.$HHAllShips? and global.$HHAllWanted? and global.$HHAllPlayerWanted? and $patch == cuestate.waiting"/>
+        <run_actions ref="Finish">
+          <param name="Test" value="this"/>
+          <param name="Id" value="event.param.$id"/>
+          <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+          <param name="Expected" value="'Head Hunter PapaCue complete, with its wanted table and board groups; the patch script HH_SWI_Patch loaded (errors: the log reader)'"/>
+          <param name="Saw" value="'PapaCue %s (complete %s); wanted table %s; groups all ships %s, wanted %s, player wanted %s; HH_SWI_Patch.Stamp_Player_Hit %s (waiting %s)'.[$papa, $papa == cuestate.complete, global.$HeadHunterWantedTracker?, @global.$HHAllShips.count, @global.$HHAllWanted.count, @global.$HHAllPlayerWanted.count, $patch, $patch == cuestate.waiting]"/>
+        </run_actions>
+      </actions>
+    </cue>
+
+    <!-- H1: the helper's state cues have run (the roster of 13, the timing switch, the board
+         values, the spawn factions). No error naming the helper: the log reader. -->
+    <cue name="Helper_Loads" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$states" exact="[md.HH_SWI_Checks.Roster.state, md.HH_SWI_Checks.Fast.state, md.HH_SWI_Checks.Value.state, md.HH_SWI_Checks.Spawn.state]"/>
+        <set_value name="$complete" exact="0"/>
+        <do_for_each name="$s" in="$states">
+          <do_if value="$s == cuestate.complete">
+            <set_value name="$complete" operation="add"/>
+          </do_if>
+        </do_for_each>
+        <set_value name="$ok" exact="$complete == $states.count and @md.HH_SWI_Checks.Roster.$factions.count == 13 and md.HH_SWI_Checks.Fast.$on?"/>
+        <run_actions ref="Finish">
+          <param name="Test" value="this"/>
+          <param name="Id" value="event.param.$id"/>
+          <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+          <param name="Expected" value="'the helper state cues Roster, Fast, Value and Spawn complete, 13 roster factions, a timing switch (errors: the log reader)'"/>
+          <param name="Saw" value="'%s of %s complete (%s); %s roster factions; fast timings %s'.[$complete, $states.count, $states, @md.HH_SWI_Checks.Roster.$factions.count, @md.HH_SWI_Checks.Fast.$on]"/>
+        </run_actions>
+      </actions>
+    </cue>
+
+    <!-- H3: the helper registered its "HH SWI checks" options menu, opened by Fill_Menu (which adds
+         the button rows H4-H7 and the other rows press). That it shows in Extension Options is the
+         row's eyes-and-ears half. -->
+    <cue name="Menu_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$menu" exact="@Menu_Heard.$menu"/>
+        <set_value name="$ok" exact="$menu and @$menu.$title == 'HH SWI checks' and @$menu.$onOpen == md.HH_SWI_Checks.Fill_Menu and @$menu.$columns == 2"/>
+        <run_actions ref="Finish">
+          <param name="Test" value="this"/>
+          <param name="Id" value="event.param.$id"/>
+          <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+          <param name="Expected" value="'an options menu hh_swi_checks registered, titled HH SWI checks, 2 columns, opened by Fill_Menu'"/>
+          <param name="Saw" value="if not $menu then 'no hh_swi_checks registration heard' else 'registered %s times; title %s, columns %s, opened by Fill_Menu %s'.[@Menu_Heard.$count, @$menu.$title, @$menu.$columns, @$menu.$onOpen == md.HH_SWI_Checks.Fill_Menu]"/>
+        </run_actions>
+      </actions>
+    </cue>
+
+    <!-- H4: "Make the targeted ship wanted" with an NPC ship targeted (set_player_target) puts it
+         on the board at 100,000 Cr; pressed again it logs "already wanted" and changes nothing;
+         with no target it logs "no ship targeted" and adds nothing -->
+    <cue name="Make_Wanted_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'the targeted NPC ship on the board at 100,000 Cr, not player wanted; pressed again: already wanted, nothing changed; no target: no ship targeted, nothing added'"/>
+        <set_value name="$npc" exact="null"/>
+        <do_if value="global.$HeadHunterWantedTracker? and global.$HHAllWanted? and @player.ship.exists">
+          <run_actions ref="Make_NPC_Ship" result="$npc">
+            <param name="Faction" value="faction.hapes"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="3km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="not $npc">
+          <run_actions ref="Finish">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if not global.$HeadHunterWantedTracker? then 'Head Hunter has no wanted table' else (if not @player.ship.exists then 'you are not in a ship' else 'creating the NPC ship failed')"/>
+          </run_actions>
+        </do_if>
+      </actions>
+      <cues>
+        <cue name="H4_Target">
+          <delay exact="1s"/>
+          <actions>
+            <set_player_target object="$npc"/>
+          </actions>
+          <cues>
+            <cue name="H4_First">
+              <delay exact="1s"/>
+              <actions>
+                <do_if value="player.target != $npc">
+                  <run_actions ref="Finish">
+                    <param name="Test" value="$Test"/>
+                    <param name="Id" value="$id"/>
+                    <param name="Verdict" value="'FAIL'"/>
+                    <param name="Expected" value="$expected"/>
+                    <param name="Saw" value="'set_player_target left the target as %s'.[@player.target.knownname]"/>
+                    <param name="Ships" value="[$npc]"/>
+                  </run_actions>
+                </do_if>
+                <do_else>
+                  <set_value name="$count0" exact="global.$HeadHunterWantedTracker.keys.count"/>
+                  <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Make_Target_Wanted"/>
+                </do_else>
+              </actions>
+              <cues>
+                <cue name="H4_Again">
+                  <delay exact="1s"/>
+                  <actions>
+                    <set_value name="$entry" exact="@global.$HeadHunterWantedTracker.{$npc}"/>
+                    <set_value name="$value1" exact="@$entry.$value"/>
+                    <set_value name="$count1" exact="global.$HeadHunterWantedTracker.keys.count"/>
+                    <set_value name="$ok1" exact="$entry and $value1 == 100000Cr and global.$HHAllWanted.indexof.{$npc} gt 0 and not @global.$HHAllPlayerWanted.indexof.{$npc} and $count1 == $count0 + 1"/>
+                    <set_value name="$saw1" exact="'first press: value %s Cr, on the board %s, player wanted %s, entries %s to %s'.[@$value1.formatted.default, global.$HHAllWanted.indexof.{$npc} gt 0, @global.$HHAllPlayerWanted.indexof.{$npc} gt 0, $count0, $count1]"/>
+                    <set_value name="$already" exact="'make wanted: %s %s is already wanted, value %s Cr'.[$npc.idcode, $npc.knownname, @$value1.formatted.default]"/>
+                    <run_actions ref="Hear">
+                      <param name="On" value="true"/>
+                    </run_actions>
+                    <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Make_Target_Wanted"/>
+                  </actions>
+                  <cues>
+                    <cue name="H4_Untarget">
+                      <delay exact="1s"/>
+                      <actions>
+                        <set_value name="$ok2" exact="Heard.$lines.indexof.{$already} gt 0 and @global.$HeadHunterWantedTracker.{$npc}.$value == $value1 and global.$HeadHunterWantedTracker.keys.count == $count1"/>
+                        <set_value name="$saw2" exact="'second press: already wanted heard %s, value %s Cr, entries %s'.[Heard.$lines.indexof.{$already} gt 0, @global.$HeadHunterWantedTracker.{$npc}.$value.formatted.default, global.$HeadHunterWantedTracker.keys.count]"/>
+                        <clear_player_target/>
+                      </actions>
+                      <cues>
+                        <cue name="H4_No_Target">
+                          <delay exact="1s"/>
+                          <actions>
+                            <set_value name="$count2" exact="global.$HeadHunterWantedTracker.keys.count"/>
+                            <run_actions ref="Hear">
+                              <param name="On" value="true"/>
+                            </run_actions>
+                            <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Make_Target_Wanted"/>
+                          </actions>
+                          <cues>
+                            <cue name="H4_Verdict">
+                              <delay exact="1s"/>
+                              <actions>
+                                <set_value name="$ok3" exact="Heard.$lines.indexof.{'make wanted: no ship targeted'} gt 0 and global.$HeadHunterWantedTracker.keys.count == $count2"/>
+                                <set_value name="$saw3" exact="'no target (target %s): no ship targeted heard %s, entries %s to %s'.[@player.target.knownname, Heard.$lines.indexof.{'make wanted: no ship targeted'} gt 0, $count2, global.$HeadHunterWantedTracker.keys.count]"/>
+                                <run_actions ref="Finish">
+                                  <param name="Test" value="$Test"/>
+                                  <param name="Id" value="$id"/>
+                                  <param name="Verdict" value="if $ok1 and $ok2 and $ok3 then 'PASS' else 'FAIL'"/>
+                                  <param name="Expected" value="$expected"/>
+                                  <param name="Saw" value="'%s; %s; %s'.[$saw1, $saw2, $saw3]"/>
+                                  <param name="Ships" value="[$npc]"/>
+                                </run_actions>
+                              </actions>
+                            </cue>
+                          </cues>
+                        </cue>
+                      </cues>
+                    </cue>
+                  </cues>
+                </cue>
+              </cues>
+            </cue>
+          </cues>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- H5: with an NPC ship wanted at 100,000 Cr, "Print the wanted table" logs the count line,
+         then the ship's line, on the board true -->
+    <cue name="Print_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'the count line, then a line for the wanted NPC ship at 100,000 Cr, on the board true'"/>
+        <set_value name="$npc" exact="null"/>
+        <do_if value="global.$HeadHunterWantedTracker? and global.$HHAllWanted? and @player.ship.exists">
+          <run_actions ref="Make_NPC_Ship" result="$npc">
+            <param name="Faction" value="faction.hapes"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="3km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="not $npc">
+          <run_actions ref="Finish">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if not global.$HeadHunterWantedTracker? then 'Head Hunter has no wanted table' else (if not @player.ship.exists then 'you are not in a ship' else 'creating the NPC ship failed')"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$npc"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="H5_Print">
+          <delay exact="1s"/>
+          <actions>
+            <!-- The lines the button writes, from the table as it is when pressed -->
+            <set_value name="$entry" exact="global.$HeadHunterWantedTracker.{$npc}"/>
+            <set_value name="$countline" exact="'wanted table: %s entries; on the board %s, player-owned on the board %s'.[global.$HeadHunterWantedTracker.keys.count, global.$HHAllWanted.count, @global.$HHAllPlayerWanted.count]"/>
+            <set_value name="$shipline" exact="'wanted: %s %s (%s) value %s Cr, last seen %s, last victim faction %s, on the board %s, exists %s'.[@$npc.idcode, @$npc.knownname, @$npc.owner.id, @$entry.$value.formatted.default, @$entry.$lastseen.knownname, @$entry.$lastvictimfaction.id, global.$HHAllWanted.indexof.{$npc} gt 0, @$npc.exists]"/>
+            <set_value name="$state" exact="$entry.$value == 100000Cr and global.$HHAllWanted.indexof.{$npc} gt 0"/>
+            <run_actions ref="Hear">
+              <param name="On" value="true"/>
+            </run_actions>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Print_Wanted_Table"/>
+          </actions>
+          <cues>
+            <cue name="H5_Verdict">
+              <delay exact="1s"/>
+              <actions>
+                <set_value name="$at1" exact="Heard.$lines.indexof.{$countline}"/>
+                <set_value name="$at2" exact="Heard.$lines.indexof.{$shipline}"/>
+                <run_actions ref="Finish">
+                  <param name="Test" value="$Test"/>
+                  <param name="Id" value="$id"/>
+                  <param name="Verdict" value="if $state and $at1 gt 0 and $at2 gt $at1 then 'PASS' else 'FAIL'"/>
+                  <param name="Expected" value="$expected"/>
+                  <param name="Saw" value="'%s lines heard; the count line at %s, the line for %s %s at %s (0: not heard); value %s Cr, on the board %s'.[Heard.$lines.count, $at1, $npc.idcode, $npc.knownname, $at2, $entry.$value.formatted.default, global.$HHAllWanted.indexof.{$npc} gt 0]"/>
+                  <param name="Ships" value="[$npc]"/>
+                </run_actions>
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- Whether Ship is what a spawn button makes with Black Sun chosen: a Black Sun ship of class
+         Size, about 4 km from you, hostile to you, under an Attack order. Returns table[$ok, $saw] -->
+    <library name="Check_Spawned" purpose="run_actions">
+      <params>
+        <param name="Ship"/>
+        <param name="Size"/>
+      </params>
+      <actions>
+        <do_if value="not @$Ship.exists">
+          <return value="table[$ok = false, $saw = 'no %s ship spawned'.[$Size]]"/>
+        </do_if>
+        <set_value name="$distance" exact="$Ship.distanceto.{player.ship}"/>
+        <set_value name="$ok" exact="$Ship.isclass.{$Size} and $Ship.owner == faction.blacksun and $Ship.ishostileto.{faction.player} and @$Ship.order.id == 'Attack' and $distance lt 6km"/>
+        <return value="table[$ok = $ok, $saw = '%s %s (%s, %s) %s from you, hostile to you %s, order %s at %s'.[$Ship.idcode, $Ship.knownname, $Ship.owner.id, $Ship.class, $distance, $Ship.ishostileto.{faction.player}, @$Ship.order.id, @$Ship.order.$primarytarget.knownname]]"/>
+      </actions>
+    </library>
+
+    <!-- H6: with Black Sun chosen, "Spawn S" and then "Spawn M" each put one Black Sun military ship
+         of that class about 4 km ahead, hostile to you and attacking you; each is destroyed
+         seconds later. The "not in a ship" case isn't tested: a test can't take you out of your
+         ship. With no ship the test is skipped. -->
+    <cue name="Spawn_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'Spawn S, then Spawn M: each one Black Sun military ship of that class about 4 km away, hostile to you, attacking'"/>
+        <set_value name="$old" exact="md.HH_SWI_Checks.Spawn.$faction"/>
+        <set_value name="$s" exact="null"/>
+        <set_value name="$m" exact="null"/>
+        <do_if value="not @player.ship.exists">
+          <run_actions ref="Finish">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="'SKIP'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="'you are not in a ship'"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="faction.blacksun"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="H6_Spawn_S">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
+          </actions>
+          <cues>
+            <cue name="H6_Spawn_M">
+              <delay exact="2s"/>
+              <actions>
+                <set_value name="$s" exact="@md.HH_SWI_Checks.Spawn.$last"/>
+                <run_actions ref="Check_Spawned" result="$rs">
+                  <param name="Ship" value="$s"/>
+                  <param name="Size" value="class.ship_s"/>
+                </run_actions>
+                <do_if value="@$s.exists">
+                  <destroy_object object="$s"/>
+                </do_if>
+                <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+                <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_M"/>
+              </actions>
+              <cues>
+                <cue name="H6_Verdict">
+                  <delay exact="2s"/>
+                  <actions>
+                    <set_value name="$m" exact="@md.HH_SWI_Checks.Spawn.$last"/>
+                    <run_actions ref="Check_Spawned" result="$rm">
+                      <param name="Ship" value="$m"/>
+                      <param name="Size" value="class.ship_m"/>
+                    </run_actions>
+                    <run_actions ref="Finish">
+                      <param name="Test" value="$Test"/>
+                      <param name="Id" value="$id"/>
+                      <param name="Verdict" value="if $rs.$ok and $rm.$ok then 'PASS' else 'FAIL'"/>
+                      <param name="Expected" value="$expected"/>
+                      <param name="Saw" value="'S: %s; M: %s'.[$rs.$saw, $rm.$saw]"/>
+                      <param name="Ships" value="[$s, $m]"/>
+                      <param name="SpawnFaction" value="$old"/>
+                    </run_actions>
+                  </actions>
+                </cue>
+              </cues>
+            </cue>
+          </cues>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- H7: a Rebel Alliance spawn (not a baddie) joins Head Hunter's victim group, and a
+         player-owned fighter's kill of it (hull 1%, shields 0, an Attack order) puts the fighter
+         on the board, player wanted, last victim faction rebelalliance. A Black Sun spawn stays out
+         of the group, and the fighter's kill of it leaves its value and last victim faction as
+         they were. HunterTimer is off meanwhile, so no hunter group goes at the fighter. Limit: 4
+         timer intervals for both spawns and kills. -->
+    <cue name="Spawn_Wanted_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'the Rebel spawn in the victim group, its kill puts the killer on the board player wanted, last victim rebelalliance; the Black Sun spawn not in it, its kill leaves the value unchanged'"/>
+        <set_value name="$old" exact="md.HH_SWI_Checks.Spawn.$faction"/>
+        <set_value name="$killer" exact="null"/>
+        <set_value name="$v1" exact="null"/>
+        <set_value name="$v2" exact="null"/>
+        <set_value name="$saw1" exact="''"/>
+        <set_value name="$phase" exact="'the Rebel Alliance spawn'"/>
+        <set_value name="$limit" exact="Runner.$timer * 4"/>
+        <do_if value="not @player.ship.exists or not global.$HeadHunterWantedTracker? or not global.$HHAllShips?">
+          <run_actions ref="Finish">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if @player.ship.exists then 'FAIL' else 'SKIP'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if @player.ship.exists then 'Head Hunter has no wanted table or victim group' else 'you are not in a ship'"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <!-- No HunterTimer hunt at the fighter once it is wanted -->
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="faction.rebelalliance"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="H7_Spawn_Rebel">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
+          </actions>
+          <cues>
+            <cue name="H7_Attack_Rebel">
+              <delay exact="1s"/>
+              <actions>
+                <set_value name="$v1" exact="@md.HH_SWI_Checks.Spawn.$last"/>
+                <set_value name="$problem" exact="''"/>
+                <do_if value="not @$v1.exists">
+                  <set_value name="$problem" exact="'the Rebel Alliance spawn made no ship'"/>
+                </do_if>
+                <do_elseif value="not global.$HHAllShips.indexof.{$v1}">
+                  <set_value name="$problem" exact="'the Rebel Alliance spawn %s %s is not in the victim group'.[$v1.idcode, $v1.knownname]"/>
+                </do_elseif>
+                <do_else>
+                  <run_actions ref="Make_Player_Fighter" result="$killer">
+                    <param name="Faction" value="faction.galempire"/>
+                    <param name="Near" value="$v1"/>
+                    <param name="Offset" value="1500m"/>
+                  </run_actions>
+                  <do_if value="not $killer">
+                    <set_value name="$problem" exact="'creating the player-owned fighter failed'"/>
+                  </do_if>
+                </do_else>
+                <do_if value="$problem != ''">
+                  <run_actions ref="Finish">
+                    <param name="Test" value="$Test"/>
+                    <param name="Id" value="$id"/>
+                    <param name="Verdict" value="'FAIL'"/>
+                    <param name="Expected" value="$expected"/>
+                    <param name="Saw" value="$problem"/>
+                    <param name="Ships" value="[$v1, $killer]"/>
+                    <param name="SpawnFaction" value="$old"/>
+                  </run_actions>
+                </do_if>
+                <do_else>
+                  <run_actions ref="Weaken_And_Attack">
+                    <param name="Victim" value="$v1"/>
+                    <param name="Killer" value="$killer"/>
+                  </run_actions>
+                  <set_value name="$phase" exact="'the fighter to destroy the Rebel Alliance ship'"/>
+                </do_else>
+              </actions>
+              <cues>
+                <cue name="H7_Rebel_Destroyed">
+                  <conditions>
+                    <event_object_destroyed object="$v1"/>
+                  </conditions>
+                  <actions>
+                    <set_value name="$by1" exact="event.param"/>
+                    <set_value name="$phase" exact="'Head Hunter to record the Rebel Alliance kill'"/>
+                  </actions>
+                  <cues>
+                    <!-- Head Hunter's WantedDestructionTracker runs on the same event; read after it -->
+                    <cue name="H7_Spawn_Black_Sun">
+                      <delay exact="2s"/>
+                      <actions>
+                        <set_value name="$entry" exact="@global.$HeadHunterWantedTracker.{$killer}"/>
+                        <set_value name="$value1" exact="@$entry.$value"/>
+                        <set_value name="$saw1" exact="'Rebel %s destroyed by %s %s; fighter value %s Cr, last victim %s, on the board %s, player wanted %s'.[$v1.idcode, @$by1.idcode, if $by1 == $killer then '(the fighter)' else '(not the fighter)', @$value1.formatted.default, @$entry.$lastvictimfaction.id, global.$HHAllWanted.indexof.{$killer} gt 0, @global.$HHAllPlayerWanted.indexof.{$killer} gt 0]"/>
+                        <do_if value="not ($by1 == $killer and $entry and $value1 gt 0 and $entry.$lastvictimfaction == faction.rebelalliance and global.$HHAllWanted.indexof.{$killer} gt 0 and @global.$HHAllPlayerWanted.indexof.{$killer} gt 0)">
+                          <run_actions ref="Finish">
+                            <param name="Test" value="$Test"/>
+                            <param name="Id" value="$id"/>
+                            <param name="Verdict" value="'FAIL'"/>
+                            <param name="Expected" value="$expected"/>
+                            <param name="Saw" value="$saw1"/>
+                            <param name="Ships" value="[$v1, $killer]"/>
+                            <param name="SpawnFaction" value="$old"/>
+                          </run_actions>
+                        </do_if>
+                        <do_else>
+                          <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="faction.blacksun"/>
+                          <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+                          <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
+                          <set_value name="$phase" exact="'the Black Sun spawn'"/>
+                        </do_else>
+                      </actions>
+                      <cues>
+                        <cue name="H7_Attack_Black_Sun">
+                          <delay exact="1s"/>
+                          <actions>
+                            <set_value name="$v2" exact="@md.HH_SWI_Checks.Spawn.$last"/>
+                            <do_if value="not @$v2.exists or global.$HHAllShips.indexof.{$v2}">
+                              <run_actions ref="Finish">
+                                <param name="Test" value="$Test"/>
+                                <param name="Id" value="$id"/>
+                                <param name="Verdict" value="'FAIL'"/>
+                                <param name="Expected" value="$expected"/>
+                                <param name="Saw" value="'%s; Black Sun spawn %s, in the victim group %s'.[$saw1, @$v2.knownname, @global.$HHAllShips.indexof.{$v2} gt 0]"/>
+                                <param name="Ships" value="[$v1, $v2, $killer]"/>
+                                <param name="SpawnFaction" value="$old"/>
+                              </run_actions>
+                            </do_if>
+                            <do_else>
+                              <run_actions ref="Weaken_And_Attack">
+                                <param name="Victim" value="$v2"/>
+                                <param name="Killer" value="$killer"/>
+                              </run_actions>
+                              <set_value name="$phase" exact="'the fighter to destroy the Black Sun ship'"/>
+                            </do_else>
+                          </actions>
+                          <cues>
+                            <cue name="H7_Black_Sun_Destroyed">
+                              <conditions>
+                                <event_object_destroyed object="$v2"/>
+                              </conditions>
+                              <actions>
+                                <set_value name="$by2" exact="event.param"/>
+                                <set_value name="$phase" exact="'the verdict'"/>
+                              </actions>
+                              <cues>
+                                <cue name="H7_Verdict">
+                                  <delay exact="2s"/>
+                                  <actions>
+                                    <set_value name="$entry" exact="@global.$HeadHunterWantedTracker.{$killer}"/>
+                                    <set_value name="$ok" exact="$by2 == $killer and @$entry.$value == $value1 and @$entry.$lastvictimfaction == faction.rebelalliance"/>
+                                    <run_actions ref="Finish">
+                                      <param name="Test" value="$Test"/>
+                                      <param name="Id" value="$id"/>
+                                      <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+                                      <param name="Expected" value="$expected"/>
+                                      <param name="Saw" value="'%s; Black Sun %s destroyed by %s %s, not in the victim group; fighter value %s Cr, last victim %s'.[$saw1, $v2.idcode, @$by2.idcode, if $by2 == $killer then '(the fighter)' else '(not the fighter)', @$entry.$value.formatted.default, @$entry.$lastvictimfaction.id]"/>
+                                      <param name="Ships" value="[$v1, $v2, $killer]"/>
+                                      <param name="SpawnFaction" value="$old"/>
+                                    </run_actions>
+                                  </actions>
+                                </cue>
+                              </cues>
+                            </cue>
+                          </cues>
+                        </cue>
+                      </cues>
+                    </cue>
+                  </cues>
+                </cue>
+              </cues>
+            </cue>
+          </cues>
+        </cue>
+
+        <cue name="H7_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="Finish">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for %s (limit %s)%s'.[$phase, $limit, if $saw1 == '' then '' else '; ' + $saw1]"/>
+              <param name="Ships" value="[$v1, $v2, $killer]"/>
+              <param name="SpawnFaction" value="$old"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
     </cue>
 
     <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->

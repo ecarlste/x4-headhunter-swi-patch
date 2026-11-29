@@ -541,6 +541,8 @@
       <actions>
         <set_value name="$factions" exact="[faction.blacksun, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.rebelalliance, faction.newrepublic, faction.galempire, faction.ascendancy, faction.huttcartel]"/>
         <set_value name="$faction" exact="$factions.{1}"/>
+        <!-- The last ship a spawn made, for the H6 and H7 self-tests (md/hh_swi_tests.xml) -->
+        <set_value name="$last" exact="null"/>
       </actions>
     </cue>
 
@@ -653,6 +655,7 @@
               <signal_cue_instantly cue="Log" param="'spawn: creating a %s %s ship failed'.[$faction.id, $size]"/>
             </do_if>
             <do_else>
+              <set_value name="Spawn.$last" exact="$ship"/>
               <set_relation_boost object="$ship" faction="faction.player" value="-1.0" decay="0" silent="true"/>
               <create_order object="$ship" id="'Attack'" immediate="true">
                 <param name="primarytarget" value="player.ship"/>
