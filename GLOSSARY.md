@@ -71,6 +71,22 @@ A feature that fails on vanilla X4 too, not only with SWI. It is Chillmatica's t
 A test-only extension, separate from the patch and off in normal play, that adds log lines, shorter timings and shortcut buttons so checks are quick to run and their results can be seen.
 _Avoid_: test harness, debug mode, test mod
 
+**Self-test**:
+A check the game runs on itself: it sets up a check's scenario, reads the game's state, and writes a pass or fail verdict to the log. It proves a check's state half.
+_Avoid_: game test, automated check, unit test
+
+**Eyes-and-ears check**:
+The part of a check that only the screen or the speakers can show (voice, notifications, map and menu text), and so is done by hand once per full pass.
+_Avoid_: manual row, visual check
+
+**Showcase run**:
+A run of the self-tests in a one-sector test game with nothing else in it, quick to load, for the checks that don't need the real galaxy.
+_Avoid_: quick tier, light tests
+
+**Universe run**:
+A run of every self-test in a full SWI game on a standard start. The full pass is a universe run with the check helper's timing overrides off.
+_Avoid_: full tier, slow tests
+
 **Log reader**:
 The tool that reads a session's game log and says which errors from Head Hunter, the patch or the check helper fail the checklist and which are known harmless.
 _Avoid_: log parser, log checker
