@@ -2400,7 +2400,9 @@
     </library>
 
     <!-- A killer at spot Index (1-9: a 3 x 3 grid 25 km apart, 40 km and more from the player, so
-         the killers and their victims stay out of each other's fights and the player's) -->
+         the killers and their victims stay out of each other's fights and the player's). It holds
+         still (Wait, no attack response) until its step's Attack order: in run 12 a waiting Black
+         Sun killer flew to another step's victim and stole its kill -->
     <library name="BK_Make_Killer" purpose="run_actions">
       <params>
         <param name="Faction"/>
@@ -2418,6 +2420,11 @@
           <param name="Z" value="25km * ($row - 1)"/>
           <param name="Armed" value="true"/>
         </run_actions>
+        <do_if value="$ship">
+          <run_actions ref="Hold_Still">
+            <param name="Ship" value="$ship"/>
+          </run_actions>
+        </do_if>
         <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s; %s engines, %s weapons, %s turrets) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.engines.all.count, @$ship.weapons.all.count, @$ship.turrets.all.count, @$ship.sector.knownname]"/>
         <return value="$ship"/>
       </actions>
@@ -5697,8 +5704,10 @@
          off the all-wanted group (as in 20's give-up), so the hunter never has it as a contact
          and keeps the relations it spawned with; its faction is set neutral to the player for
          the test (restored after), so a loss can show. The kill is real: a player-owned,
-         NPC-piloted fighter attacks the hunter, its shield held at 0 and hull at 1 percent (Sure_Kill,
-         without its destroy_object finish). Then an
+         NPC-piloted fighter attacks the hunter, its shield held at 0 and hull at 1 percent, and
+         Sure_Kill finishes it with the fighter's lethal strike (apply_attackstrength with the
+         fighter as attacker: the engine's own kill, so X4 applies its own relation change; the
+         test changes no relation itself). Then an
          ordinary L ship of the same faction is killed the same way (the control). Passes when
          the hunter kill, by a player-owned ship, loses no relation with the faction and the
          control kill does (so the check can see a loss). Run in whatever language the game is in:
@@ -5824,9 +5833,11 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
-              <!-- Shields and hull held down (run 9's hunter repaired to 10 percent); no
-                   destroy_object finish: the check rests on X4's own relation change on a kill -->
-              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $hunter, $finish = false]"/>
+              <!-- Shields and hull held down (run 9's hunter repaired to 10 percent) and the
+                   fighter's lethal strike as the finish (run 12: an S fighter couldn't finish an
+                   L at 1 percent). The control kill shows the engine's strike kill does bring
+                   a relation loss, so a pass can't come from a kill X4 didn't count -->
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $hunter]"/>
               <set_value name="$phase" exact="'kill'"/>
             </do_else>
           </actions>
@@ -5883,7 +5894,7 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
-              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $control, $finish = false]"/>
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $control]"/>
               <set_value name="$phase" exact="'control'"/>
             </do_else>
           </actions>
