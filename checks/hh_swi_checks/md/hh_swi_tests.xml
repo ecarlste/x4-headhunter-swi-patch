@@ -1074,8 +1074,13 @@
             <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
             <set_value name="$target" exact="@md.HeadHunterHunted.Init.$playertarget"/>
             <set_value name="$leader" exact="@global.$HHHunters.{1}"/>
+            <!-- HuntersCreated gives the leader HeadHunter as its default order (default="true"),
+                 which .orders (the queue only) leaves out; the queue is read too, in case -->
             <set_value name="$ordertarget" exact="null"/>
-            <set_value name="$found" exact="false"/>
+            <set_value name="$found" exact="@$leader.defaultorder.id == 'HeadHunter'"/>
+            <do_if value="$found">
+              <set_value name="$ordertarget" exact="@$leader.defaultorder.$target"/>
+            </do_if>
             <do_for_each name="$o" in="@$leader.orders">
               <do_if value="not $found and @$o.id == 'HeadHunter'">
                 <set_value name="$found" exact="true"/>
