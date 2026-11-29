@@ -228,8 +228,41 @@ test('the board kills weaken their victim and attack it through Weaken_And_Attac
         const body = cueBody(name) || libBody(name);
         const sub = body.indexOf('<cues>');
         const own = sub < 0 ? body : body.slice(0, sub);
-        assert.equal((own.match(/<run_actions ref="Weaken_And_Attack">/g) ?? []).length, calls, `${name} doesn't use Weaken_And_Attack`);
+        assert.equal((own.match(/<run_actions ref="Weaken_And_Attack"[ >]/g) ?? []).length, calls, `${name} doesn't use Weaken_And_Attack`);
     }
+});
+
+// Universe run 6's 26 en sat in its control phase until the timeout: its killer was gone when
+// the control was made, and Weaken_And_Attack and Sure_Kill skipped without a word. They log
+// why, Weaken_And_Attack returns it ('' when the attack is on), and each caller's text has it
+test("Weaken_And_Attack and Sure_Kill say why a board kill didn't start or ended unkilled", () => {
+    const lib = libBody('Weaken_And_Attack');
+    const skipped = /<do_else>([\s\S]*?)<\/do_else>/.exec(lib)?.[1] ?? '';
+    assert.match(skipped, /<signal_cue_instantly cue="md\.HH_SWI_Checks\.Log"/);
+    assert.match(skipped, /not operational/);
+    assert.match(lib, /<return value="\$why"\/>/);
+    const calls = [...tests.matchAll(/<run_actions ref="Weaken_And_Attack"( result="(\$\w+)")?>/g)];
+    assert.equal(calls.length, 6);
+    for (const [call, , result] of calls) {
+        assert.ok(result, `${call} drops Weaken_And_Attack's reason`);
+        assert.ok((tests.match(new RegExp(`\\${result}\\b`, 'g')) ?? []).length > 1, `${result} is never reported`);
+    }
+    const sk = cueBody('Sure_Kill');
+    const conditions = /<conditions>([\s\S]*?)<\/conditions>/.exec(sk)[1];
+    assert.ok(!/check_value/.test(conditions), 'Sure_Kill drops a signal silently in its conditions');
+    assert.match(cueBody('SK_End'), /<signal_cue_instantly cue="md\.HH_SWI_Checks\.Log"/);
+});
+
+// 26 en's control kill is a player-owned kill every run (universe run 6: the killer was gone by
+// then): the killer has a hull floor, a lost one is replaced the same way before the control is
+// made, and HG_End lifts the floor so destroy_object can clear it
+test("26 en keeps its killer for the control kill, or makes a fresh player-owned one", () => {
+    const arm = cueBody('HG_HK_Arm');
+    assert.match(arm, /<set_object_min_hull object="\$killer" exact="100"\/>[\s\S]*<run_actions ref="Weaken_And_Attack"/);
+    const control = cueBody('HG_HK_Control');
+    const fresh = /<do_if value="not @\$killer\.isoperational">([\s\S]*?)<run_actions ref="Make_Ship" result="\$control">/.exec(control)?.[1] ?? '';
+    assert.match(fresh, /<run_actions ref="Make_Ship" result="\$killer">[\s\S]*<param name="Owner" value="faction\.player"\/>[\s\S]*<set_object_min_hull object="\$killer" exact="100"\/>/);
+    assert.match(libBody('HG_End'), /<set_object_min_hull object="\$s" exact="0"\/>[\s\S]*<run_actions ref="Clear_Fixtures">/);
 });
 
 // 19 no HQ can fail without the pick filter (#42 review): with no faction left eligible, "no
