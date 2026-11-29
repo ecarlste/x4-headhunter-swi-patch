@@ -43,6 +43,11 @@
           table[$id = '27', $row = '27', $cue = UI_Tab, $runs = ['showcase', 'universe']],
           table[$id = '28', $row = '28', $cue = UI_Sectors, $runs = ['universe']],
           table[$id = 'fix', $row = 'fix', $cue = Fix_Row, $runs = ['showcase', 'universe']],
+          table[$id = '1, 4', $row = '1, 4', $cue = General_Bounty, $check = 'base', $multiplier = 1.0, $gainrep = true, $runs = ['showcase']],
+          table[$id = '2', $row = '2', $cue = General_Bounty, $check = 'owner', $multiplier = 1.0, $gainrep = true, $runs = ['showcase']],
+          table[$id = '3 at 2.0x', $row = '3', $cue = General_Bounty, $check = 'double', $multiplier = 2.0, $gainrep = true, $runs = ['showcase']],
+          table[$id = '3 at 0x', $row = '3', $cue = General_Bounty, $check = 'none', $multiplier = 0.0, $gainrep = true, $runs = ['showcase']],
+          table[$id = '5', $row = '5', $cue = General_Bounty, $check = 'norep', $multiplier = 1.0, $gainrep = false, $runs = ['showcase']],
         ]"/>
       </actions>
     </cue>
@@ -1170,6 +1175,226 @@
         </cue>
       </cues>
     </cue>
+
+    <!-- ===== General bounties (docs/verification.md rows 1-5, #46) ===== -->
+
+    <!-- Showcase run only. A real player kill (spec #42, "Acting for the player"): the showcase
+         sector is given an SWI owner (galempire) for the test, then a player-owned, NPC-piloted
+         galempire S fighter, 40 km from the player's ship, gets an Attack order on a Black Sun S
+         ship 3 km from it (a baddie, so the kill makes nobody wanted), whose hull is lowered with
+         set_object_hull and which is made hostile to the player and to the sector owner (object
+         relation boosts), as row 2 needs. The test sets "General Bounty Multiplier"
+         (event.param.$multiplier) and "Gain reputation from kills" (event.param.$gainrep), and
+         restores both, and the sector's owner, after. Head Hunter's DeathWatcher tells the result
+         through md.HH_SWI_Checks.General_Bounty (the helper's diff), and the test reads the
+         player's money and relation itself. event.param.$check:
+           base    rows 1, 4: paid for this kill by this attacker in this sector, a payer named, a
+                   base above 0, a bonus of 0, the player's money up by the amount paid
+           owner   row 2: paid, the payer is the sector owner, the reputation path ran and the
+                   player's relation to the owner went up
+           double  row 3 at 2.0x: paid, the bonus equals the base
+           none    row 3 at 0x: the kill handler ran and paid nothing; the money is unchanged
+           norep   row 5: paid, the reputation path didn't run, the Intergalactic Bounty Fund pays -->
+    <cue name="General_Bounty" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$check" exact="event.param.$check"/>
+        <set_value name="$owner" exact="faction.galempire"/>
+        <set_value name="$expectations" exact="table[
+          $base = 'at 1.0x, a general bounty for the kill naming its attacker, victim, sector and payer, a base above 0 and a bonus of 0, the player money up by the amount paid',
+          $owner = 'the payer is the sector owner %s, its reputation path runs and the player relation to it goes up; the bounty is paid'.[$owner.id],
+          $double = 'at 2.0x, the bonus equals the base (above 0) and the player money goes up by both',
+          $none = 'at 0x, the kill handler runs and pays nothing; the player money is unchanged',
+          $norep = 'with Gain reputation from kills off, the reputation path does not run, The Intergalactic Bounty Fund pays, and the bounty is paid',
+        ]"/>
+        <set_value name="$expected" exact="$expectations.{'$' + $check}"/>
+        <set_value name="$fighter" exact="null"/>
+        <set_value name="$victim" exact="null"/>
+        <set_value name="$saved" exact="table[$multiplier = @global.$HeadHunterBountyMultiplier, $gainrep = @global.$HeadHunterGainReputation, $sectorowner = @player.sector.owner]"/>
+        <set_value name="$problem" exact="''"/>
+        <do_if value="not @player.ship.exists">
+          <set_value name="$problem" exact="'the player is not in a ship to place the fixtures near'"/>
+        </do_if>
+        <do_else>
+          <set_value name="$sector" exact="player.sector"/>
+          <set_owner object="$sector" faction="$owner"/>
+          <do_if value="$sector.trueowner != $owner">
+            <set_value name="$problem" exact="'set_owner left the sector owner as %s'.[@$sector.trueowner.id]"/>
+          </do_if>
+          <do_elseif value="$owner.relationto.{faction.player} ge 1">
+            <set_value name="$problem" exact="'the player is already at +1 relation to %s'.[$owner.id]"/>
+          </do_elseif>
+          <do_else>
+            <run_actions ref="Make_Target" result="$fighter">
+              <param name="Faction" value="$owner"/>
+              <param name="Size" value="class.ship_s"/>
+              <param name="Near" value="player.ship"/>
+              <param name="Offset" value="40km"/>
+            </run_actions>
+            <get_ship_definition reference="$def" faction="faction.blacksun" size="class.ship_s" tags="tag.military"/>
+            <do_if value="$fighter and $def">
+              <create_ship name="$victim" ref="$def" sector="$sector">
+                <owner exact="faction.blacksun" overridenpc="true"/>
+                <pilot>
+                  <select faction="faction.blacksun" tags="tag.aipilot"/>
+                </pilot>
+                <loadout>
+                  <level exact="0.5"/>
+                </loadout>
+                <safepos object="$fighter" space="$sector" x="3km" allowyaxis="false"/>
+              </create_ship>
+            </do_if>
+            <do_if value="not @$fighter.exists or not @$victim.exists">
+              <set_value name="$problem" exact="'creating the ships failed (fighter %s, Black Sun S definition %s, victim %s)'.[$fighter, $def, $victim]"/>
+            </do_if>
+            <do_else>
+              <set_object_hull object="$victim" exact="10"/>
+              <set_relation_boost object="$victim" faction="faction.player" value="-1.0" decay="0" silent="true"/>
+              <set_relation_boost object="$victim" faction="$owner" value="-1.0" decay="0" silent="true"/>
+              <set_value name="global.$HeadHunterBountyMultiplier" exact="event.param.$multiplier"/>
+              <set_value name="global.$HeadHunterGainReputation" exact="event.param.$gainrep"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: victim %s %s (%s) in %s, hostile to the player %s, its relation to the owner %s %s; multiplier %s, gain reputation %s'.[$id, $victim.idcode, $victim.knownname, $victim.owner.id, $sector.knownname, $victim.ishostileto.{faction.player}, $owner.id, $victim.relationto.{$owner}, global.$HeadHunterBountyMultiplier, global.$HeadHunterGainReputation]"/>
+              <set_value name="$limit" exact="Runner.$timer * 5"/>
+            </do_else>
+          </do_else>
+        </do_else>
+        <do_if value="$problem != ''">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="General_Bounty_Clear">
+            <param name="Saved" value="$saved"/>
+            <param name="Ships" value="[$fighter, $victim]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+      </actions>
+      <cues>
+        <!-- The kill starts a second later, so the listeners below are active first -->
+        <cue name="GB_Attack">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$before" exact="player.money"/>
+            <set_value name="$relbefore" exact="faction.player.relationto.{$owner}"/>
+            <create_order object="$fighter" id="'Attack'" immediate="true">
+              <param name="primarytarget" value="$victim"/>
+              <param name="pursuetargets" value="true"/>
+            </create_order>
+          </actions>
+        </cue>
+
+        <!-- DeathWatcher's report for this kill (signalled after its transfer_money), and the
+             verdict -->
+        <cue name="GB_Paid">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.General_Bounty"/>
+            <check_value value="event.param.$victim == $victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$gb" exact="event.param"/>
+            <set_value name="$delta" exact="player.money - $before"/>
+            <set_value name="$relafter" exact="faction.player.relationto.{$owner}"/>
+            <set_value name="$payer" exact="if typeof $gb.$payer == datatype.faction then $gb.$payer.id else $gb.$payer"/>
+            <set_value name="$base" exact="0Cr"/>
+            <set_value name="$bonus" exact="0Cr"/>
+            <set_value name="$amount" exact="0Cr"/>
+            <do_if value="$gb.$reward != null">
+              <set_value name="$base" exact="($gb.$reward)Cr"/>
+              <set_value name="$bonus" exact="($gb.$rewardmodified)Cr - ($gb.$reward)Cr"/>
+              <set_value name="$amount" exact="$gb.$paid"/>
+            </do_if>
+            <!-- Paid for this kill: the attacker, victim sector and payer it names, a base above 0,
+                 and the player's money up by exactly what was transferred -->
+            <set_value name="$paid" exact="$gb.$reward != null and $base gt 0Cr and $delta == $amount and $gb.$attacker == $fighter and $gb.$sector == $sector and $payer != null and $payer != ''"/>
+            <do_if value="$check == 'base'">
+              <set_value name="$ok" exact="$paid and $bonus == 0Cr"/>
+            </do_if>
+            <do_elseif value="$check == 'owner'">
+              <set_value name="$ok" exact="$paid and $gb.$payer == $owner and $gb.$rep and $relafter gt $relbefore"/>
+            </do_elseif>
+            <do_elseif value="$check == 'double'">
+              <set_value name="$ok" exact="$paid and $bonus == $base"/>
+            </do_elseif>
+            <do_elseif value="$check == 'none'">
+              <set_value name="$ok" exact="$gb.$reward == null and $delta == 0Cr"/>
+            </do_elseif>
+            <do_else>
+              <set_value name="$ok" exact="$paid and not $gb.$rep and typeof $gb.$payer != datatype.faction"/>
+            </do_else>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s killed by %s (the test fighter %s) in %s (the test sector %s): multiplier %s, %s; player money change %s Cr; payer %s; reputation path %s, player relation to %s %s to %s (Head Hunter gain %s)'.[$gb.$victimname, $gb.$attackername, $gb.$attacker == $fighter, @$gb.$sector.knownname, $gb.$sector == $sector, $gb.$multiplier, if $gb.$reward == null then 'nothing paid' else 'base %s Cr, bonus %s Cr, paid %s Cr'.[$base.formatted.default, $bonus.formatted.default, $amount.formatted.default], $delta.formatted.default, $payer, $gb.$rep, $owner.id, $relbefore, $relafter, $gb.$repcalc]]"/>
+            <run_actions ref="General_Bounty_Clear">
+              <param name="Saved" value="$saved"/>
+              <param name="Ships" value="[$fighter, $victim]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <!-- The victim died with no report from DeathWatcher: Head Hunter never tagged the
+             attack -->
+        <cue name="GB_Died">
+          <conditions>
+            <event_object_destroyed object="$victim"/>
+          </conditions>
+          <delay exact="5s"/>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'the victim was destroyed but Head Hunter reported no general bounty for it (its attack tagger did not count the hit)']"/>
+            <run_actions ref="General_Bounty_Clear">
+              <param name="Saved" value="$saved"/>
+              <param name="Ships" value="[$fighter, $victim]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <cue name="GB_Fighter_Lost">
+          <conditions>
+            <event_object_destroyed object="$fighter"/>
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'the test fighter was destroyed before its kill (victim hull %s%%)'.[@$victim.hullpercentage]]"/>
+            <run_actions ref="General_Bounty_Clear">
+              <param name="Saved" value="$saved"/>
+              <param name="Ships" value="[$fighter, $victim]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <cue name="GB_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the kill (limit %s; victim hull %s%%, fighter order %s)'.[$limit, @$victim.hullpercentage, @$fighter.order.id]]"/>
+            <run_actions ref="General_Bounty_Clear">
+              <param name="Saved" value="$saved"/>
+              <param name="Ships" value="[$fighter, $victim]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- Clears a general bounty test: its ships, then Head Hunter's two settings and the sector's
+         owner back as they were (Saved) -->
+    <library name="General_Bounty_Clear" purpose="run_actions">
+      <params>
+        <param name="Saved"/>
+        <param name="Ships"/>
+      </params>
+      <actions>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="$Ships"/>
+        </run_actions>
+        <set_value name="global.$HeadHunterBountyMultiplier" exact="if $Saved.$multiplier != null then $Saved.$multiplier else 1.0"/>
+        <set_value name="global.$HeadHunterGainReputation" exact="if $Saved.$gainrep != null then $Saved.$gainrep else true"/>
+        <do_if value="@player.sector.trueowner != $Saved.$sectorowner">
+          <set_owner object="player.sector" faction="if $Saved.$sectorowner then $Saved.$sectorowner else faction.ownerless"/>
+        </do_if>
+      </actions>
+    </library>
 
     <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->
 
