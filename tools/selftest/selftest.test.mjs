@@ -57,6 +57,18 @@ test('with --universe, starts the universe run', () => {
     assert.deepEqual(playArgs(w), ['--checks', '--selftest=universe']);
 });
 
+test('with --real-timings, the run has the timing overrides off (fast timings off) from the start', () => {
+    for (const [args, want] of [
+        [['--real-timings'], ['--checks', '--selftest', '--real-timings']],
+        [['--universe', '--real-timings'], ['--checks', '--selftest=universe', '--real-timings']],
+    ]) {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.out + r.err);
+        assert.deepEqual(playArgs(w), want);
+    }
+});
+
 test("ends with the log reader's result: a failing verdict fails the command", () => {
     const w = world('selftest-fail.txt');
     const r = run(w);

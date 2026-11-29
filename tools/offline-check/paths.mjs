@@ -42,8 +42,8 @@ export function baseOrders({ x4, swi, hh }) {
 }
 
 // The patch, the check helper (both diff Head Hunter under extensions/chillheadhunter/), and the
-// two self-test gamestarts
-export const DEFAULT_EXTENSIONS = ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe']
+// two self-test gamestarts and the real-timings switch (#30)
+export const DEFAULT_EXTENSIONS = ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe', 'checks/hh_swi_selftest_real_timings']
     .map((p) => path.join(REPO, p));
 
 // The content ids each of this repo's extensions must require, keyed by its folder (= its id).
@@ -55,4 +55,5 @@ export const REQUIRES = {
     hh_swi_checks: ['hh_swi_patch', 'ws_2992233767', 'ws_2042901274'],
     hh_swi_selftest_showcase: ['SW Interworlds', 'hh_swi_checks'],
     hh_swi_selftest_universe: ['SW Interworlds', 'hh_swi_checks'],
+    hh_swi_selftest_real_timings: ['hh_swi_checks'],
 };
