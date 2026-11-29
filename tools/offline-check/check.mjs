@@ -54,8 +54,10 @@ export function checkWellFormed(extDir) {
     return { notes: [`${files.length} XML files read`], bad };
 }
 
-// A DOM of text, throwing on any parse error or warning
+// A DOM of text, throwing on any parse error or warning. A leading byte-order mark (SWI's
+// libraries/gamestarts.xml has one, and X4 reads it) is skipped.
 export function parseXml(text) {
+    text = text.replace(/^﻿/, '');
     const doc = new DOMParser({
         onError: (level, message) => {
             throw new Error(`${level}: ${message}`);

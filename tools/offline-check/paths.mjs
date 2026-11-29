@@ -26,24 +26,33 @@ export const playLogPath = (profileRoot = DEFAULT_PROFILE_ROOT) => path.join(pro
 // The load orders a base-game diff is checked on, keyed by its path in the extension: the
 // vanilla file first, then each earlier diff in turn. Head Hunter and SWI don't depend on each
 // other, so either may load first (#5); the patch loads after both, and SWI after Timelines.
+// The self-test gamestarts load after SWI, whose gamestarts.xml replaces //gamestarts whole (so
+// the DLCs' gamestart diffs before it don't matter).
 export function baseOrders({ x4, swi, hh }) {
     const lib = 'libraries/equipmentmods.xml';
     const vanilla = [path.join(x4, 'base', lib), path.join(x4, 'ego_dlc_timelines', lib)];
+    const starts = 'libraries/gamestarts.xml';
     return {
         [lib]: [
             { label: 'Head Hunter before SWI', files: [...vanilla, path.join(hh, lib), path.join(swi, lib)] },
             { label: 'SWI before Head Hunter', files: [...vanilla, path.join(swi, lib), path.join(hh, lib)] },
         ],
+        [starts]: [{ label: 'after SWI', files: [path.join(x4, 'base', starts), path.join(swi, starts)] }],
     };
 }
 
-// The patch, and the check helper: both diff Head Hunter under extensions/chillheadhunter/
-export const DEFAULT_EXTENSIONS = ['patch/hh_swi_patch', 'checks/hh_swi_checks'].map((p) => path.join(REPO, p));
+// The patch, the check helper (both diff Head Hunter under extensions/chillheadhunter/), and the
+// two self-test gamestarts
+export const DEFAULT_EXTENSIONS = ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe']
+    .map((p) => path.join(REPO, p));
 
 // The content ids each of this repo's extensions must require, keyed by its folder (= its id).
 // The patch loads after Head Hunter and SWI (SirNukes is optional for it); the helper after the
-// patch, and it needs SirNukes for its menu.
+// patch, and it needs SirNukes for its menu. A self-test gamestart loads after SWI (see
+// baseOrders) and needs the helper, which runs the self-tests.
 export const REQUIRES = {
     hh_swi_patch: ['ws_2992233767', 'SW Interworlds'],
     hh_swi_checks: ['hh_swi_patch', 'ws_2992233767', 'ws_2042901274'],
+    hh_swi_selftest_showcase: ['SW Interworlds', 'hh_swi_checks'],
+    hh_swi_selftest_universe: ['SW Interworlds', 'hh_swi_checks'],
 };

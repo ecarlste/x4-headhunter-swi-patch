@@ -98,6 +98,30 @@ One switch, `md.HH_SWI_Checks.Fast.$on`, **on** by default in a game the helper 
 
 `HunterTimer`'s `checkinterval` can't switch (X4 wants it constant), so the helper sets it to 1 min, and with fast timings off a gate lets it through only once in the minute after each tick of the helper's own 10-minute clock: Head Hunter's 10-minute cadence, to within a minute. The cadence keeps the helper clock's phase, not Head Hunter's: `Slow_Clock` starts 30 s after the helper does, `HunterTimer` 30 s after Head Hunter's cue does, so with fast timings off a pick lands up to a minute after a `Slow_Clock` tick, and the first one after switching off can come anywhere from under a minute to about 11 minutes later (Head Hunter alone would also wait up to 10). Don't time a row from the button press. The signing-off full pass (#30) presses "Fast timings on/off" once, checks the log says `off`, and saves.
 
+## Self-test runs
+
+In-game rows are proved by **self-tests** (spec #42, [ADR 0001](adr/0001-in-game-rows-are-self-tested.md)): the helper's second script, `checks/hh_swi_checks/md/hh_swi_tests.xml`, sets up a row's scenario, reads the game state and logs a verdict. A row's state half passes when its self-test logs `PASS` in a run the user launched (or Claude, when asked) and the log reader finds no failing line; its eyes-and-ears half stays a manual check.
+
+**Run them** (close X4 first; install with `npm run install-patch` after any change to `checks/`):
+
+```
+npm run selftest                  # showcase run: SWI's one-sector showcase galaxy, quick to load
+npm run selftest -- --universe    # universe run: a standard SWI start in the full galaxy
+```
+
+It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which switches on the helper and exactly one of the two self-test gamestarts, `hh_swi_selftest_showcase` or `hh_swi_selftest_universe` (`checks/hh_swi_selftest_*/`: a `nosave` gamestart in SWI's group 9 and an autostart Lua that starts it from the main menu). X4 starts the test game by itself, runs every self-test that run can run, one at a time, and quits to the desktop. If it runs past its limit (45 min showcase, 2 h universe; `HH_SELFTEST_LIMIT` seconds overrides), `play.sh` kills X4 and the run fails. Once X4 has exited, the log is copied to `.scratch/logs/runN-debuglog.txt` (git-ignored; a copy is named from the log's first line, so a relaunch never overwrites an older run) and read with `npm run log`, whose result the command ends with: exit 0 only when every verdict is `PASS` or `SKIP`, the run closed, and no error fails the [failure rule](#failure-rule).
+
+**Read it.** Each self-test writes `[hh-swi-check] test <id>: start`, then exactly one `[hh-swi-check] test <id>: PASS|FAIL|SKIP: <expected> / <saw>`, and the run ends with `[hh-swi-check] test run: N passed, M failed, K skipped`. The reader lists the verdicts under `self-tests: …` at the end, counts each `FAIL` as a failing line, and fails a test with a `start` and no verdict, or a run with no closing `test run:` line (a stall, a crash, a kill). A `PASS` with a new MD error in the same log is still a failed run. A timeout reads `FAIL … timed out waiting for <what>`. Lines starting `self-tests:` are the runner's notes (the HQ fixture, the targets made, how each hunt was ended). Re-read a kept copy with `npm run log -- .scratch/logs/runN-debuglog.txt`.
+
+**One test in a game you're in:** "HH SWI checks" menu, the "Run self-tests" row: the dropdown chooses every self-test this game can run (a game in the showcase galaxy counts as a showcase run, any other as a universe run) or one row's, and the button runs them. It never starts on its own, doesn't quit the game, and its fixtures (ships, an HQ station in the showcase galaxy) are made and destroyed by the tests. Don't save a game mid-test.
+
+**Time limits** are multiples of the [timing switch's](#timing-overrides) values, not fixed seconds: with fast timings on, a hunter group gets one `HunterTimer` interval (1 min) to spawn, one for its stand-down orders, the hunter lifetime (10 min) to empty, and three intervals for the next pick; with fast timings off, the same multiples of Head Hunter's own values (the next pick gets 12 intervals at its 25% chance). A test pins hunters, turns Head Hunter's hunters option off while it sets up a hunt, and the runner restores the pin, the fast-timings switch and that option after each test.
+
+| Test | Runs | Sets up | Passes when |
+|---|---|---|---|
+| `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
+| `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+
 ## Row format
 
 Each row has: **#** (the id used in issues), **tier** (F = focused: a feature the patch changes or that was dead before it; S = smoke: a feature the patch doesn't touch, one action and one expected result), **action**, **expected result**, the **log line** to look for in `debuglog.txt` (or "none"), and one cell per run: `pass`, `fail` (with a note or issue link), or empty for not run. "Helper" means a `[hh-swi-check]` line or a helper button.
@@ -124,7 +148,7 @@ npm run log                       # profile 90000401's debuglog.txt (X4_PROFILE_
 npm run log -- path/to/debuglog.txt
 ```
 
-It applies this rule to the log alone and only reads it (it never writes to the profile folder). It prints every `[hh-swi-check]` line in order with its line number; every `[=ERROR=]` or `Error in MD cue` line naming `HeadHunter`, `chillheadhunter`, `hh_swi_patch` or `hh_swi_checks` (`HH_SWI_Checks`), as `harmless` with its note when it's on the known-harmless list, or as `FAIL` with its `* Expression:` lines; then `N failing`. It exits 1 while any `FAIL` remains (the run fails), and 2 when the log isn't there. The `Failed to verify the file signature … (error: 14)` lines are FileIO notes every loose-file extension gets, not errors, and don't count.
+It applies this rule to the log alone and only reads it (it never writes to the profile folder). It prints every `[hh-swi-check]` line in order with its line number; every `[=ERROR=]` or `Error in MD cue` line naming `HeadHunter`, `chillheadhunter` or one of this repo's extensions (`hh_swi_patch`, `hh_swi_checks`, `HH_SWI_Checks`, `HH_SWI_Tests`, `hh_swi_selftest_*`), as `harmless` with its note when it's on the known-harmless list, or as `FAIL` with its `* Expression:` lines; a self-test's `FAIL` verdict as `FAIL`, and a self-test with no verdict or a run with no closing line (see [Self-test runs](#self-test-runs)); then the self-test verdicts, if any, and `N failing`. It exits 1 while any `FAIL` remains (the run fails), and 2 when the log isn't there. The `Failed to verify the file signature … (error: 14)` lines are FileIO notes every loose-file extension gets, not errors, and don't count.
 
 ### Known-harmless list
 

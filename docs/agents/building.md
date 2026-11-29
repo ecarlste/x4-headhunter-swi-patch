@@ -12,7 +12,16 @@ The game install, the unpacked references and the X4 profile folders belong to t
 
 ## A new in-game row comes with a self-test
 
-A change that adds or changes an in-game row in `docs/verification.md` adds or changes that row's self-test in the same change (decision in `docs/adr/0001-in-game-rows-are-self-tested.md`). The row's state half passes when its self-test logs PASS in a run the user launched, and the log has no failing line under the failure rule in `docs/verification.md`. Its eyes-and-ears half, if it has one, goes on the manual list and passes only when the user saw or heard it. A self-test that proves a patch fix must also be seen to FAIL once on the build without the fix. Launching a run is the user's step, or yours when they ask. Until the runner exists (the self-test runner spec), leave a new row's run cell empty and hand the user the rows your change must pass.
+A change that adds or changes an in-game row in `docs/verification.md` adds or changes that row's self-test in the same change (decision in `docs/adr/0001-in-game-rows-are-self-tested.md`). The row's state half passes when its self-test logs PASS in a run the user launched, and the log has no failing line under the failure rule in `docs/verification.md`. Its eyes-and-ears half, if it has one, goes on the manual list and passes only when the user saw or heard it. A self-test that proves a patch fix must also be seen to FAIL once on the build without the fix. Launching a run is the user's step, or yours when they ask. Leave a new row's run cell empty until a run has proved it, and hand over the self-tests your change must pass.
+
+## Self-tests and a self-test run
+
+Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says how to add one (an entry in `Tests.$list`, a cue that signals `Report` once, its own fixtures and a limit in multiples of the timing switch). `docs/verification.md`, "Self-test runs", says how to run and read one; in short:
+
+- `npm run install-patch` (when the user asks), then `npm run selftest` (showcase run) or `npm run selftest -- --universe`. It launches X4, which runs the tests and quits; then it copies the log to `.scratch/logs/runN-debuglog.txt` and ends with `npm run log`'s result. Run it as a background command: a showcase run takes minutes, a universe run much longer.
+- Read the end of the reader's output: `self-tests: N passed, M failed, K skipped`, one line per verdict (`<expected> / <saw>`), then `N failing`. Exit 0 is a pass; a `FAIL`, a test with no verdict, a missing `test run:` line or a failing error line is not.
+- A new run kind or self-test gamestart is a new extension id: it goes in `play.sh`'s lists (below), `install.sh`'s `FOLDERS`, and `REQUIRES` and `DEFAULT_EXTENSIONS` in `tools/offline-check/paths.mjs`.
+- Head Hunter's cue, variable and order names a test relies on come from the installed Head Hunter (`HH_PATH`), and every MD element and attribute from X4 8.00's `md.xsd`/`common.xsd` (`X4_XSD_PATH`); `npm run check` checks element names only, so read the attributes there.
 
 ## Research notes
 

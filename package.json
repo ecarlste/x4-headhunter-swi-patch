@@ -6,6 +6,7 @@
     "test": "node --test tools/",
     "check": "node tools/offline-check/cli.mjs",
     "log": "node tools/log-reader/cli.mjs",
+    "selftest": "node tools/selftest/cli.mjs",
     "install-patch": "npm run check && bash tools/install/install.sh"
   },
   "devDependencies": {

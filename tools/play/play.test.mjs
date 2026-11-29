@@ -54,6 +54,8 @@ function defaultExtensions() {
         sn_mod_support_apis: '<content\n  id="ws_2042901274"\n  name="Mod Support APIs"\n  enabled="0">',
         hh_swi_patch: '<content id="hh_swi_patch" name="Head Hunter on SWI patch" save="0" enabled="0">',
         hh_swi_checks: '<content id="hh_swi_checks" name="Head Hunter on SWI check helper" save="0" enabled="0">',
+        hh_swi_selftest_showcase: '<content id="hh_swi_selftest_showcase" name="x" save="0" enabled="0">',
+        hh_swi_selftest_universe: '<content id="hh_swi_selftest_universe" name="x" save="0" enabled="0">',
         apirateslife: '<content id="apirateslife" name="A Pirate\'s Life" version="100">',
         starwars_rsp: '<content id="Reaper\'s Ship Pack (SWI)" enabled="0">',
         mycu_equipment_tooltips: '<content id="EquipmentTooltips">',
@@ -106,6 +108,8 @@ test("writes the profile's content.xml: the play mods on, the other mods off, by
   <extension id="Reaper's Ship Pack (SWI)" enabled="false" />
   <extension id="EquipmentTooltips" enabled="false" />
   <extension id="hh_swi_checks" enabled="false" />
+  <extension id="hh_swi_selftest_showcase" enabled="false" />
+  <extension id="hh_swi_selftest_universe" enabled="false" />
 </content>
 `);
 });
@@ -124,9 +128,86 @@ test('with --checks, switches the check helper on as well', () => {
   <extension id="apirateslife" enabled="false" />
   <extension id="Reaper's Ship Pack (SWI)" enabled="false" />
   <extension id="EquipmentTooltips" enabled="false" />
+  <extension id="hh_swi_selftest_showcase" enabled="false" />
+  <extension id="hh_swi_selftest_universe" enabled="false" />
 </content>
 `);
     assert.match(r.err, /check helper hh_swi_checks on/);
+});
+
+// A self-test run (spec #42): exactly one of the two self-test gamestarts on, with the helper
+for (const [args, on, off] of [
+    [['--checks', '--selftest'], 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe'],
+    [['--checks', '--selftest=universe'], 'hh_swi_selftest_universe', 'hh_swi_selftest_showcase'],
+    [['--selftest=showcase'], 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe'],
+]) {
+    test(`with ${args.join(' ')}, switches on the helper and ${on} only`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        const content = read(path.join(w.profile, 'content.xml'));
+        assert.match(content, /<extension id="hh_swi_checks" enabled="true" \/>/);
+        assert.match(content, new RegExp(`<extension id="${on}" enabled="true" />`));
+        assert.match(content, new RegExp(`<extension id="${off}" enabled="false" />`));
+        assert.match(r.err, new RegExp(`self-test run: ${on} on`));
+    });
+}
+
+test('refuses an unknown self-test run without touching anything', () => {
+    const w = world();
+    const r = run(w, ['--selftest=galaxy']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /--selftest=galaxy/);
+    assert.equal(launched(w), false);
+    assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+});
+
+test("refuses --selftest while that run's extension is not installed", () => {
+    const ext = defaultExtensions();
+    delete ext.hh_swi_selftest_universe;
+    const w = world({ extensions: ext });
+    const r = run(w, ['--selftest=universe']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /hh_swi_selftest_universe/);
+    assert.equal(launched(w), false);
+});
+
+// The stub game for a run that never quits by itself: it sleeps until killed. The kill command
+// stands in for taskkill.exe and records that it ran.
+function hangingGame(w) {
+    const stub = path.join(w.root, 'hanging-game.sh');
+    fs.writeFileSync(stub, `#!/usr/bin/env bash\necho $$ > "${w.root}/game-pid"\nexec sleep 60\n`, { mode: 0o755 });
+    const kill = path.join(w.root, 'kill-game.sh');
+    fs.writeFileSync(kill, `#!/usr/bin/env bash\necho killed >> "${w.root}/kill-ran"\nkill "$(cat "${w.root}/game-pid")"\n`, { mode: 0o755 });
+    return { X4_LAUNCH: stub, X4_KILL: kill, HH_SELFTEST_LIMIT: '2' };
+}
+
+test('kills X4 once a self-test run outlasts its limit, fails, and releases the game lock', () => {
+    const w = world();
+    const started = Date.now();
+    const r = run(w, ['--selftest'], hangingGame(w));
+    assert.notEqual(r.code, 0);
+    assert.ok(Date.now() - started < 30000, 'it waited for the game instead of killing it');
+    assert.match(r.err, /self-test run outlasted its limit of 2 s: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+    assert.equal(fs.existsSync(path.join(w.x4, 'game.lock')), false);
+});
+
+test('a self-test run that quits in time is not killed, and passes on the exit code', () => {
+    const w = world();
+    const kill = hangingGame(w).X4_KILL;
+    const r = run(w, ['--selftest'], { X4_KILL: kill, HH_SELFTEST_LIMIT: '30' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
+});
+
+test('a play session (no --selftest) is never killed', () => {
+    const w = world();
+    const env = hangingGame(w);
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
+    const r = run(w, ['--checks'], { ...env, HH_SELFTEST_LIMIT: '1' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
 
 test('without --checks, the check helper stays off even when it is not installed', () => {

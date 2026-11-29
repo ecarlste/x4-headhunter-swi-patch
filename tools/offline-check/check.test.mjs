@@ -273,6 +273,13 @@ test('a base-game diff is checked on every load order of the files it patches: i
     assert.deepEqual(checkBaseDiffs(good, missing).bad, [`libraries/equipmentmods.xml: gone: ${at('nope.xml')} isn't there`]);
 });
 
+test("a base-game file or earlier diff that starts with a byte-order mark (as SWI's gamestarts.xml does) is read like any other", () => {
+    const lib = tree({ 'base.xml': '<gamestarts><gamestart id="a"/></gamestarts>', 'swi.xml': '﻿<?xml version="1.0" encoding="utf-8"?>\n<diff><replace sel="//gamestarts"><gamestarts><gamestart id="b"/></gamestarts></replace></diff>' });
+    const orders = { 'libraries/gamestarts.xml': [{ label: 'after SWI', files: [path.join(lib, 'base.xml'), path.join(lib, 'swi.xml')] }] };
+    const ours = tree({ 'libraries/gamestarts.xml': '<diff><add sel="/gamestarts/gamestart[@id=\'b\']" pos="after"><gamestart id="c"/></add></diff>' });
+    assert.deepEqual(checkBaseDiffs(ours, orders).bad, []);
+});
+
 test("an element a diff adds or replaces must not equal one in Head Hunter (tag, attributes and children), unless an hh-copy comment above its op gives the reason", () => {
     const target = tree({
         'md/fake.xml': targetScript,

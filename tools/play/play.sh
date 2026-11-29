@@ -8,25 +8,44 @@ X4_PROFILE_ROOT=${X4_PROFILE_ROOT:-'/mnt/c/Users/ecarl/OneDrive/Documents/Egosof
 PROFILE_ID=90000401
 PROFILE="$X4_PROFILE_ROOT/$PROFILE_ID"
 
-# Usage: tools/play/play.sh [--checks]
-#   --checks  also switch on the check helper hh_swi_checks (only while checks run, never in play)
+# Usage: tools/play/play.sh [--checks] [--selftest[=showcase|universe]]
+#   --checks    also switch on the check helper hh_swi_checks (only while checks run, never in play)
+#   --selftest  a self-test run (implies --checks): switch on one self-test gamestart, whose
+#               autostart starts that game from the main menu; the helper runs every self-test and
+#               quits X4. X4 is killed if the run outlasts its limit (HH_SELFTEST_LIMIT seconds).
+#               showcase (the default) or universe; see docs/verification.md, "Self-test runs"
 
 die() { echo "play: $*" >&2; exit 1; }
+usage="usage: $0 [--checks] [--selftest[=showcase|universe]]"
 
 CHECKS=''
+SELFTEST=''
 for arg in "$@"; do
     case $arg in
         --checks) CHECKS=1 ;;
-        *) die "unknown argument $arg (usage: $0 [--checks])" ;;
+        --selftest|--selftest=showcase) CHECKS=1 SELFTEST=showcase ;;
+        --selftest=universe) CHECKS=1 SELFTEST=universe ;;
+        *) die "unknown argument $arg ($usage)" ;;
     esac
 done
 
 # Extension ids (content.xml keys on ids, not folder names). hh_swi_patch is the patch
 # (patch/hh_swi_patch/); hh_swi_checks is the check helper (checks/hh_swi_checks/), on only
-# with --checks.
+# with --checks. hh_swi_selftest_showcase and hh_swi_selftest_universe
+# (checks/hh_swi_selftest_*/) each hold one self-test gamestart and its autostart: at most one is
+# on, with --selftest, since an autostart takes over the main menu.
 ON=('SW Interworlds' 'ws_2992233767' 'ws_2042901274' 'hh_swi_patch')
 OFF=('apirateslife' "Reaper's Ship Pack (SWI)" 'EquipmentTooltips')
 if [ -n "$CHECKS" ]; then ON+=('hh_swi_checks'); else OFF+=('hh_swi_checks'); fi
+for run in showcase universe; do
+    if [ "$SELFTEST" = "$run" ]; then ON+=("hh_swi_selftest_$run"); else OFF+=("hh_swi_selftest_$run"); fi
+done
+# The seconds a self-test run may take before X4 is killed: a showcase run loads in a minute or
+# two, a universe run builds the whole galaxy first
+case $SELFTEST in
+    showcase) LIMIT=${HH_SELFTEST_LIMIT:-2700} ;;
+    universe) LIMIT=${HH_SELFTEST_LIMIT:-7200} ;;
+esac
 
 [ ! -e "$X4_PATH/extensions/swibh_tests" ] \
     || die "$X4_PATH/extensions/swibh_tests is left over from a killed swibh run; it hijacks the main menu. Remove it (or finish the swibh run) first"
@@ -69,6 +88,8 @@ done
 
 [ -z "$CHECKS" ] || [ -f "$X4_PATH/extensions/hh_swi_checks/content.xml" ] \
     || die "--checks, but the check helper isn't installed at $X4_PATH/extensions/hh_swi_checks: copy checks/hh_swi_checks/ there first"
+[ -z "$SELFTEST" ] || [ -f "$X4_PATH/extensions/hh_swi_selftest_$SELFTEST/content.xml" ] \
+    || die "--selftest=$SELFTEST, but hh_swi_selftest_$SELFTEST isn't installed at $X4_PATH/extensions/: run npm run install-patch first"
 
 write_content_xml() {
     local id
@@ -113,10 +134,45 @@ else
     echo "play: check helper hh_swi_checks off" >&2
 fi
 echo "play: starting X4 in profile $PROFILE_ID; the game lock is held until it exits" >&2
+launch() {
+    if [ -n "${X4_LAUNCH:-}" ]; then
+        "$X4_LAUNCH" "${ARGS[@]}"
+    else
+        "./${X4_EXE:-X4_nonsteam.exe}" "${ARGS[@]}"
+    fi
+}
+# Ends the game for a run past its limit: taskkill.exe ends the Windows process (killing the WSL
+# side alone may leave it running); X4_KILL replaces it in the tests
+kill_game() {
+    if [ -n "${X4_KILL:-}" ]; then
+        "$X4_KILL" || true
+    else
+        taskkill.exe /IM "${X4_EXE:-X4_nonsteam.exe}" /F >/dev/null 2>&1 || true
+    fi
+    kill "$1" 2>/dev/null || true
+}
 status=0
-if [ -n "${X4_LAUNCH:-}" ]; then
-    "$X4_LAUNCH" "${ARGS[@]}" || status=$?
-else
-    "./${X4_EXE:-X4_nonsteam.exe}" "${ARGS[@]}" || status=$?
+if [ -z "$SELFTEST" ]; then
+    launch || status=$?
+    exit "$status"
+fi
+echo "play: self-test run: hh_swi_selftest_$SELFTEST on; X4 is killed if it runs past $LIMIT s" >&2
+launch &
+pid=$!
+waited=0
+killed=''
+while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$LIMIT" ]; then
+        kill_game "$pid"
+        killed=1
+        break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+done
+wait "$pid" || status=$?
+if [ -n "$killed" ]; then
+    echo "play: the self-test run outlasted its limit of $LIMIT s: X4 killed" >&2
+    exit 124
 fi
 exit "$status"

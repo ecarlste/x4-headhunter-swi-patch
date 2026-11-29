@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs the patch and the check helper in the shared X4 8.00 install: replaces
-# extensions/hh_swi_patch/ and extensions/hh_swi_checks/ with this repo's patch/hh_swi_patch/ and
-# checks/hh_swi_checks/, whole. `npm run install-patch` runs the offline check first.
+# Installs the patch, the check helper and the two self-test gamestarts in the shared X4 8.00
+# install: replaces extensions/hh_swi_patch/, hh_swi_checks/, hh_swi_selftest_showcase/ and
+# hh_swi_selftest_universe/ with this repo's patch/hh_swi_patch/ and checks/*/, whole. `npm run install-patch` runs the offline check first.
 # How and why: docs/play-setup.md ("Installing the patch").
 set -euo pipefail
 
@@ -14,9 +14,10 @@ die() { echo "install: $*" >&2; exit 1; }
 
 [ $# -eq 0 ] || die "unknown argument $1 (usage: $0)"
 
-# Repo folder -> install folder name. The helper is installed too: installed isn't loaded, it
-# loads only with tools/play/play.sh --checks
-FOLDERS=('patch/hh_swi_patch:hh_swi_patch' 'checks/hh_swi_checks:hh_swi_checks')
+# Repo folder -> install folder name. The helper and the two self-test gamestarts are installed
+# too: installed isn't loaded; each loads only with tools/play/play.sh --checks or --selftest
+FOLDERS=('patch/hh_swi_patch:hh_swi_patch' 'checks/hh_swi_checks:hh_swi_checks'
+    'checks/hh_swi_selftest_showcase:hh_swi_selftest_showcase' 'checks/hh_swi_selftest_universe:hh_swi_selftest_universe')
 
 [ -d "$X4_PATH/extensions" ] || die "$X4_PATH/extensions not found: set X4_PATH to the X4 install"
 for pair in "${FOLDERS[@]}"; do

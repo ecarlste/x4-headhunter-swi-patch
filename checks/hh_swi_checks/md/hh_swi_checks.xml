@@ -16,7 +16,9 @@
         the overrides off: each override's value is an expression on the one switch
         md.HH_SWI_Checks.Fast.$on (the Fast cue below, on by default, flipped by the
         "Fast timings on/off" button), choosing the short value when on and Head Hunter's own
-        value when off (#24). -->
+        value when off (#24).
+     4. Self-tests: in md/hh_swi_tests.xml (spec #42), which says how to add one. They reuse Log,
+        Roster's pin, Add_Wanted and HHSWI_Send_Hunters_Now from here. -->
 <mdscript name="HH_SWI_Checks" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
   <cues>
 
@@ -68,6 +70,8 @@
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Force-bail the targeted ship', $tip = 'Makes the crew of the ship you have targeted bail out now (checks 8a, 8b)', $onClick = Button_Force_Bail_Target]"/>
         <!-- Spawn a hostile ship (H6) -->
         <signal_cue_instantly cue="Add_Spawn_Rows"/>
+        <!-- Run self-tests (spec #42): the row lives with the tests, in md/hh_swi_tests.xml -->
+        <signal_cue_instantly cue="md.HH_SWI_Tests.Add_Menu_Row"/>
       </actions>
     </cue>
 
@@ -117,17 +121,35 @@
           <signal_cue_instantly cue="Log" param="'make wanted: %s %s is already wanted, value %s Cr'.[$ship.idcode, $ship.knownname, global.$HeadHunterWantedTracker.{$ship}.$value.formatted.default]"/>
         </do_elseif>
         <do_else>
-          <set_value name="global.$HeadHunterWantedTracker.{$ship}" exact="table[$killer = $ship, $value = $value, $lastseen = $ship.sector, $lastvictimfaction = $victimfaction, $lastseentime = player.age]"/>
-          <do_if value="not global.$HHAllWanted.indexof.{$ship}">
-            <add_to_group groupname="global.$HHAllWanted" object="$ship"/>
-          </do_if>
-          <do_if value="$ship.isplayerowned and global.$HHAllPlayerWanted? and not global.$HHAllPlayerWanted.indexof.{$ship}">
-            <add_to_group groupname="global.$HHAllPlayerWanted" object="$ship"/>
-          </do_if>
+          <run_actions ref="Add_Wanted">
+            <param name="Ship" value="$ship"/>
+            <param name="Value" value="$value"/>
+            <param name="VictimFaction" value="$victimfaction"/>
+          </run_actions>
           <signal_cue_instantly cue="Log" param="'make wanted: %s %s (%s) is now wanted, value %s Cr, player-owned %s'.[$ship.idcode, $ship.knownname, $ship.owner.id, $value.formatted.default, $ship.isplayerowned]"/>
         </do_else>
       </actions>
     </cue>
+
+    <!-- Puts Ship on Head Hunter's wanted board at Value: an entry in its wanted table and the
+         board groups, as its own kill tracking does for a new killer. Shared by the button above
+         and the self-tests (md/hh_swi_tests.xml), which check Head Hunter's table exists first. -->
+    <library name="Add_Wanted" purpose="run_actions">
+      <params>
+        <param name="Ship"/>
+        <param name="Value"/>
+        <param name="VictimFaction"/>
+      </params>
+      <actions>
+        <set_value name="global.$HeadHunterWantedTracker.{$Ship}" exact="table[$killer = $Ship, $value = $Value, $lastseen = $Ship.sector, $lastvictimfaction = $VictimFaction, $lastseentime = player.age]"/>
+        <do_if value="not global.$HHAllWanted.indexof.{$Ship}">
+          <add_to_group groupname="global.$HHAllWanted" object="$Ship"/>
+        </do_if>
+        <do_if value="$Ship.isplayerowned and global.$HHAllPlayerWanted? and not global.$HHAllPlayerWanted.indexof.{$Ship}">
+          <add_to_group groupname="global.$HHAllPlayerWanted" object="$Ship"/>
+        </do_if>
+      </actions>
+    </library>
 
     <!-- Print the wanted table: one line per entry in Head Hunter's wanted table -->
     <cue name="Button_Print_Wanted_Table" instantiate="true" namespace="this">

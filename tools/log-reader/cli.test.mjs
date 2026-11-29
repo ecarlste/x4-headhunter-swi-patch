@@ -83,3 +83,45 @@ test("the known-harmless lines (the text=\"null\" map-label clears, the difficul
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);
 });
+
+// Self-test runs (spec #42, "Verdict lines"): each test's start and its one verdict, and the
+// run's closing "test run:" line
+test("a self-test run's verdicts are listed, and a run of PASSes with its closing line passes", () => {
+    const r = run([fixture('selftest-pass.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^self-tests: 2 passed, 0 failed, 0 skipped$/m);
+    assert.match(r.out, /^ {2}PASS hq-spike \(line 6\): hapes eligible and a hunter spawns in Coruscant \/ hapes eligible, hunter XYZ-123 in Coruscant$/m);
+    assert.match(r.out, /^ {2}PASS 19\+ destroyed \(line 8\): /m);
+    assert.match(r.out, /^0 failing$/m);
+});
+
+test('each FAIL verdict counts as a failing line; a SKIP is listed but does not fail', () => {
+    const r = run([fixture('selftest-fail.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 3: .*test hq-spike: FAIL: /m);
+    assert.match(r.out, /^ {2}FAIL hq-spike \(line 3\): .*timed out waiting for the hunter pick$/m);
+    assert.match(r.out, /^ {2}SKIP 19\+ bailed \(line 5\): an eligible roster HQ \/ none in this game$/m);
+    assert.match(r.out, /^self-tests: 0 passed, 1 failed, 1 skipped$/m);
+    assert.match(r.out, /^1 failing$/m);
+});
+
+test("a test that started with no verdict, and a run with no closing 'test run:' line, fail the log", () => {
+    const r = run([fixture('selftest-stalled.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: test 19\+ sold started and has no verdict$/m);
+    assert.match(r.out, /^FAIL: the self-test run has no closing 'test run:' line \(it stalled, or X4 quit or was killed\)$/m);
+    assert.match(r.out, /^2 failing$/m);
+});
+
+test('a PASS verdict does not cover an MD error in the self-tests: the error still fails the log', () => {
+    const r = run([fixture('selftest-pass-with-error.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Tests\.HQ_Spike/m);
+    assert.match(r.out, /^ {2}PASS hq-spike \(line 7\): a \/ b$/m);
+    assert.match(r.out, /^1 failing$/m);
+});
+
+test('a log with no self-tests in it prints no self-test summary', () => {
+    const r = run([fixture('clean.txt')]);
+    assert.doesNotMatch(r.out, /self-tests:/);
+});

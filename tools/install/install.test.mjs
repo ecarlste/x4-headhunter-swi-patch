@@ -17,7 +17,12 @@ const skip = !fs.existsSync(gameLockSh) &&
     `A Pirate's Life's game-lock script not found at ${gameLockSh}: clone that repo there or set GAME_LOCK_SH (see docs/play-setup.md)`;
 const test = (name, fn) => nodeTest(name, { skip }, fn);
 
-const PAIRS = [['patch/hh_swi_patch', 'hh_swi_patch'], ['checks/hh_swi_checks', 'hh_swi_checks']];
+const PAIRS = [
+    ['patch/hh_swi_patch', 'hh_swi_patch'],
+    ['checks/hh_swi_checks', 'hh_swi_checks'],
+    ['checks/hh_swi_selftest_showcase', 'hh_swi_selftest_showcase'],
+    ['checks/hh_swi_selftest_universe', 'hh_swi_selftest_universe'],
+];
 
 // A fake install with Head Hunter and, optionally, an old copy of the patch and helper
 function install({ old = true } = {}) {
@@ -83,7 +88,7 @@ test('leaves the other extensions alone, and leaves nothing else behind in the i
     const before = fs.readFileSync(path.join(w.x4, 'extensions/chillheadhunter/content.xml'), 'utf8');
     assert.equal(run(w).code, 0);
     assert.equal(fs.readFileSync(path.join(w.x4, 'extensions/chillheadhunter/content.xml'), 'utf8'), before);
-    assert.deepEqual(fs.readdirSync(path.join(w.x4, 'extensions')).sort(), ['chillheadhunter', 'hh_swi_checks', 'hh_swi_patch']);
+    assert.deepEqual(fs.readdirSync(path.join(w.x4, 'extensions')).sort(), ['chillheadhunter', 'hh_swi_checks', 'hh_swi_patch', 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe']);
     // game.queue is the game lock's own line folder, kept between runs
     assert.deepEqual(fs.readdirSync(w.x4).filter((f) => f !== 'game.queue'), ['extensions']);
 });
