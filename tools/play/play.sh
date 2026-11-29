@@ -8,44 +8,56 @@ X4_PROFILE_ROOT=${X4_PROFILE_ROOT:-'/mnt/c/Users/ecarl/OneDrive/Documents/Egosof
 PROFILE_ID=90000401
 PROFILE="$X4_PROFILE_ROOT/$PROFILE_ID"
 
-# Usage: tools/play/play.sh [--checks] [--selftest[=showcase|universe]]
+# Usage: tools/play/play.sh [--checks] [--selftest[=showcase|universe] [--real-timings]]
 #   --checks    also switch on the check helper hh_swi_checks (only while checks run, never in play)
 #   --selftest  a self-test run (implies --checks): switch on one self-test gamestart, whose
 #               autostart starts that game from the main menu; the helper runs every self-test and
 #               quits X4. X4 is killed if the run outlasts its limit (HH_SELFTEST_LIMIT seconds).
 #               showcase (the default) or universe; see docs/verification.md, "Self-test runs"
+#   --real-timings  with --selftest: also switch on hh_swi_selftest_real_timings, so the run has
+#               the helper's timing overrides off (Head Hunter's own timer, search and lifetime),
+#               as the full pass needs (#30); its default limit is 12 h
 
 die() { echo "play: $*" >&2; exit 1; }
-usage="usage: $0 [--checks] [--selftest[=showcase|universe]]"
+usage="usage: $0 [--checks] [--selftest[=showcase|universe] [--real-timings]]"
 
 CHECKS=''
 SELFTEST=''
+REAL=''
 for arg in "$@"; do
     case $arg in
         --checks) CHECKS=1 ;;
         --selftest|--selftest=showcase) CHECKS=1 SELFTEST=showcase ;;
         --selftest=universe) CHECKS=1 SELFTEST=universe ;;
+        --real-timings) REAL=1 ;;
         *) die "unknown argument $arg ($usage)" ;;
     esac
 done
+[ -z "$REAL" ] || [ -n "$SELFTEST" ] || die "--real-timings is for a self-test run only: add --selftest ($usage)"
 
 # Extension ids (content.xml keys on ids, not folder names). hh_swi_patch is the patch
 # (patch/hh_swi_patch/); hh_swi_checks is the check helper (checks/hh_swi_checks/), on only
 # with --checks. hh_swi_selftest_showcase and hh_swi_selftest_universe
 # (checks/hh_swi_selftest_*/) each hold one self-test gamestart and its autostart: at most one is
-# on, with --selftest, since an autostart takes over the main menu.
+# on, with --selftest, since an autostart takes over the main menu. hh_swi_selftest_real_timings
+# (checks/hh_swi_selftest_real_timings/) switches the helper's timing overrides off for the run,
+# on only with --selftest --real-timings.
 ON=('SW Interworlds' 'ws_2992233767' 'ws_2042901274' 'hh_swi_patch')
 OFF=('apirateslife' "Reaper's Ship Pack (SWI)" 'EquipmentTooltips')
 if [ -n "$CHECKS" ]; then ON+=('hh_swi_checks'); else OFF+=('hh_swi_checks'); fi
 for run in showcase universe; do
     if [ "$SELFTEST" = "$run" ]; then ON+=("hh_swi_selftest_$run"); else OFF+=("hh_swi_selftest_$run"); fi
 done
+if [ -n "$REAL" ]; then ON+=('hh_swi_selftest_real_timings'); else OFF+=('hh_swi_selftest_real_timings'); fi
 # The seconds a self-test run may take before X4 is killed: a showcase run loads in a minute or
-# two, a universe run builds the whole galaxy first
+# two, a universe run builds the whole galaxy first. With real timings, the tests that wait for
+# Head Hunter's own 10-minute timer (a 25 percent pick each tick) take hours: about 5.5 h of game
+# time for a universe run, 11 h if every such wait runs to its limit
 case $SELFTEST in
     showcase) LIMIT=${HH_SELFTEST_LIMIT:-5400} ;;
     universe) LIMIT=${HH_SELFTEST_LIMIT:-7200} ;;
 esac
+[ -z "$REAL" ] || LIMIT=${HH_SELFTEST_LIMIT:-43200}
 
 [ ! -e "$X4_PATH/extensions/swibh_tests" ] \
     || die "$X4_PATH/extensions/swibh_tests is left over from a killed swibh run; it hijacks the main menu. Remove it (or finish the swibh run) first"
@@ -90,6 +102,8 @@ done
     || die "--checks, but the check helper isn't installed at $X4_PATH/extensions/hh_swi_checks: copy checks/hh_swi_checks/ there first"
 [ -z "$SELFTEST" ] || [ -f "$X4_PATH/extensions/hh_swi_selftest_$SELFTEST/content.xml" ] \
     || die "--selftest=$SELFTEST, but hh_swi_selftest_$SELFTEST isn't installed at $X4_PATH/extensions/: run npm run install-patch first"
+[ -z "$REAL" ] || [ -f "$X4_PATH/extensions/hh_swi_selftest_real_timings/content.xml" ] \
+    || die "--real-timings, but hh_swi_selftest_real_timings isn't installed at $X4_PATH/extensions/: run npm run install-patch first"
 
 write_content_xml() {
     local id
@@ -157,6 +171,7 @@ if [ -z "$SELFTEST" ]; then
     exit "$status"
 fi
 echo "play: self-test run: hh_swi_selftest_$SELFTEST on; X4 is killed if it runs past $LIMIT s" >&2
+[ -z "$REAL" ] || echo "play: real timings: hh_swi_selftest_real_timings on (the helper's timing overrides off)" >&2
 # Why the run must end now, read from this session's log: the player died (X4 then starts a new
 # game, and its autostart would run the whole queue again), or a second game started. A log
 # older than the launch is an earlier session's.

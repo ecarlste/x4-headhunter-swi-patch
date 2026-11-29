@@ -56,6 +56,7 @@ function defaultExtensions() {
         hh_swi_checks: '<content id="hh_swi_checks" name="Head Hunter on SWI check helper" save="0" enabled="0">',
         hh_swi_selftest_showcase: '<content id="hh_swi_selftest_showcase" name="x" save="0" enabled="0">',
         hh_swi_selftest_universe: '<content id="hh_swi_selftest_universe" name="x" save="0" enabled="0">',
+        hh_swi_selftest_real_timings: '<content id="hh_swi_selftest_real_timings" name="x" save="0" enabled="0">',
         apirateslife: '<content id="apirateslife" name="A Pirate\'s Life" version="100">',
         starwars_rsp: '<content id="Reaper\'s Ship Pack (SWI)" enabled="0">',
         mycu_equipment_tooltips: '<content id="EquipmentTooltips">',
@@ -110,6 +111,7 @@ test("writes the profile's content.xml: the play mods on, the other mods off, by
   <extension id="hh_swi_checks" enabled="false" />
   <extension id="hh_swi_selftest_showcase" enabled="false" />
   <extension id="hh_swi_selftest_universe" enabled="false" />
+  <extension id="hh_swi_selftest_real_timings" enabled="false" />
 </content>
 `);
 });
@@ -130,6 +132,7 @@ test('with --checks, switches the check helper on as well', () => {
   <extension id="EquipmentTooltips" enabled="false" />
   <extension id="hh_swi_selftest_showcase" enabled="false" />
   <extension id="hh_swi_selftest_universe" enabled="false" />
+  <extension id="hh_swi_selftest_real_timings" enabled="false" />
 </content>
 `);
     assert.match(r.err, /check helper hh_swi_checks on/);
@@ -150,6 +153,55 @@ for (const [args, on, off] of [
         assert.match(content, new RegExp(`<extension id="${on}" enabled="true" />`));
         assert.match(content, new RegExp(`<extension id="${off}" enabled="false" />`));
         assert.match(r.err, new RegExp(`self-test run: ${on} on`));
+    });
+}
+
+// The full pass (#30): a self-test run with the helper's timing overrides off
+for (const args of [['--selftest=universe', '--real-timings'], ['--real-timings', '--selftest']]) {
+    test(`with ${args.join(' ')}, also switches on hh_swi_selftest_real_timings`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="true" \/>/);
+        assert.match(r.err, /real timings: hh_swi_selftest_real_timings on/);
+    });
+}
+
+test('a self-test run without --real-timings keeps hh_swi_selftest_real_timings off', () => {
+    const w = world();
+    const r = run(w, ['--selftest=universe']);
+    assert.equal(r.code, 0, r.err);
+    assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="false" \/>/);
+});
+
+test('refuses --real-timings without --selftest, without touching anything', () => {
+    for (const args of [['--real-timings'], ['--checks', '--real-timings']]) {
+        const w = world();
+        const r = run(w, args);
+        assert.notEqual(r.code, 0);
+        assert.match(r.err, /--real-timings/);
+        assert.equal(launched(w), false);
+        assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+    }
+});
+
+test('refuses --real-timings while hh_swi_selftest_real_timings is not installed', () => {
+    const ext = defaultExtensions();
+    delete ext.hh_swi_selftest_real_timings;
+    const w = world({ extensions: ext });
+    const r = run(w, ['--selftest=universe', '--real-timings']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /hh_swi_selftest_real_timings/);
+    assert.equal(launched(w), false);
+});
+
+// Head Hunter's own timings make a run hours long: its default limit is longer
+for (const [args, limit] of [[['--selftest'], 5400], [['--selftest=universe'], 7200], [['--selftest', '--real-timings'], 43200], [['--selftest=universe', '--real-timings'], 43200]]) {
+    test(`with ${args.join(' ')}, X4 is killed past ${limit} s by default`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        assert.match(r.err, new RegExp(`X4 is killed if it runs past ${limit} s`));
     });
 }
 

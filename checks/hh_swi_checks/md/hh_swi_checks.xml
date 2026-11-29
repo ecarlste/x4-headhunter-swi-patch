@@ -473,8 +473,8 @@
     <!-- ===== Timing overrides (#24) ===== -->
 
     <!-- The one switch for the helper's timing overrides: the ops under extensions/chillheadhunter/
-         read md.HH_SWI_Checks.Fast.$on. On by default; the full pass switches it off with the
-         "Fast timings on/off" button. $slot and $slot_used are Slow_Clock's ticks, for the
+         read md.HH_SWI_Checks.Fast.$on. On by default; the "Fast timings on/off" button flips it,
+         and a real-timings self-test run (the full pass, #30) starts with it off. $slot and $slot_used are Slow_Clock's ticks, for the
          HunterTimer gate that keeps Head Hunter's 10-minute cadence while it is off. -->
     <cue name="Fast" namespace="this">
       <actions>

@@ -22,6 +22,7 @@ const PAIRS = [
     ['checks/hh_swi_checks', 'hh_swi_checks'],
     ['checks/hh_swi_selftest_showcase', 'hh_swi_selftest_showcase'],
     ['checks/hh_swi_selftest_universe', 'hh_swi_selftest_universe'],
+    ['checks/hh_swi_selftest_real_timings', 'hh_swi_selftest_real_timings'],
 ];
 
 // A fake install with Head Hunter and, optionally, an old copy of the patch and helper
@@ -88,7 +89,7 @@ test('leaves the other extensions alone, and leaves nothing else behind in the i
     const before = fs.readFileSync(path.join(w.x4, 'extensions/chillheadhunter/content.xml'), 'utf8');
     assert.equal(run(w).code, 0);
     assert.equal(fs.readFileSync(path.join(w.x4, 'extensions/chillheadhunter/content.xml'), 'utf8'), before);
-    assert.deepEqual(fs.readdirSync(path.join(w.x4, 'extensions')).sort(), ['chillheadhunter', 'hh_swi_checks', 'hh_swi_patch', 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe']);
+    assert.deepEqual(fs.readdirSync(path.join(w.x4, 'extensions')).sort(), ['chillheadhunter', 'hh_swi_checks', 'hh_swi_patch', 'hh_swi_selftest_real_timings', 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe']);
     // game.queue is the game lock's own line folder, kept between runs
     assert.deepEqual(fs.readdirSync(w.x4).filter((f) => f !== 'game.queue'), ['extensions']);
 });

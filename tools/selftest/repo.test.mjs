@@ -107,3 +107,53 @@ test('the runner keeps the player safe at the start, before each test and on an 
         assert.match(lib, new RegExp(`<${action} `), `Keep_Player_Safe has no <${action}>`);
     }
 });
+
+// The full pass (#30): npm run selftest's --real-timings reaches the game through one extension,
+// hh_swi_selftest_real_timings, whose one cue sets a flag the runner's autostart reads to switch
+// the helper's timing overrides off before the run. A typo in the id or the flag leaves a
+// "real timings" run on fast timings.
+test('the real-timings extension sets the flag the runner reads, and the runner turns fast timings off with it', () => {
+    const id = 'hh_swi_selftest_real_timings';
+    const dir = `checks/${id}`;
+    assert.match(read(`${dir}/content.xml`), new RegExp(`<content id="${id}"[^>]*enabled="0"`));
+    assert.match(read(`${dir}/content.xml`), /<dependency id="hh_swi_checks"/);
+    assert.match(read(`${dir}/md/${id}.xml`), /<set_value name="global\.\$HHSWISelftestRealTimings" exact="true"\/>/);
+    assert.match(play, new RegExp(`ON\\+=\\('${id}'\\)`));
+    assert.match(read('tools/install/install.sh'), new RegExp(`'${dir}:${id}'`));
+    const ready = /<cue name="Autostart_Ready"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
+    assert.match(ready, /<do_if value="@global\.\$HHSWISelftestRealTimings">\s*<set_value name="md\.HH_SWI_Checks\.Fast\.\$on" exact="false"\/>[\s\S]*?<\/do_if>[\s\S]*<signal_cue_instantly cue="Start_Run"/);
+});
+
+// SETA (toggle_timewarp, X4 8.00 common.xsd) speeds up the long waits on Head Hunter's own timer
+// in a real-timings run, and only those: each such wait marks itself with Runner.$wait, and a
+// verdict clears it
+test("in a real-timings run, SETA goes on only while a test waits on Head Hunter's timer or search", () => {
+    const cue = /<cue name="SETA_Waits"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
+    assert.match(cue, /global\.\$HHSWISelftestRealTimings/);
+    assert.match(cue, /Runner\.\$wait and not player\.timewarp\.active and player\.timewarp\.available/);
+    assert.equal((cue.match(/<toggle_timewarp\/>/g) ?? []).length, 2);
+    const report = /<cue name="Report"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
+    assert.match(report, /<set_value name="Runner\.\$wait" exact="false"\/>/);
+    for (const name of ['SD_Empty', 'FX_Empty', 'BK_Hunters', 'HG_GU_Spawned']) {
+        const c = new RegExp(`<cue name="${name}"[\\s\\S]*?</actions>`).exec(tests)?.[0] ?? '';
+        assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
+    }
+});
+
+// npm run check reads every extension this repo ships, the real-timings switch included
+test('the offline check covers every extension folder under checks/ and patch/', async () => {
+    const { DEFAULT_EXTENSIONS, REQUIRES } = await import('../offline-check/paths.mjs');
+    for (const top of ['checks', 'patch']) {
+        for (const name of fs.readdirSync(path.join(REPO, top))) {
+            if (!fs.existsSync(path.join(REPO, top, name, 'content.xml'))) continue;
+            assert.ok(DEFAULT_EXTENSIONS.includes(path.join(REPO, top, name)), `${top}/${name} isn't in DEFAULT_EXTENSIONS`);
+            assert.ok(REQUIRES[name], `${name} has no REQUIRES entry`);
+        }
+    }
+});
+
+test("play.sh's real-timings limit is the one the Self-test runs section names", () => {
+    const [, hours] = /(\d+) h with real timings/.exec(read('docs/verification.md')) ?? [];
+    assert.ok(hours, 'the Self-test runs section names no real-timings limit');
+    assert.match(play, new RegExp(`\\[ -z "\\$REAL" \\] \\|\\| LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${hours * 3600}\\}`));
+});
