@@ -40,6 +40,8 @@
           table[$id = '19+ destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
           table[$id = '19+ changed owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
           table[$id = '19+ bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
+          table[$id = '15a', $row = '15a', $cue = Payout_Voice, $withrep = true, $runs = ['showcase', 'universe']],
+          table[$id = '15b', $row = '15b', $cue = Payout_Voice, $withrep = false, $runs = ['showcase', 'universe']],
         ]"/>
       </actions>
     </cue>
@@ -662,6 +664,226 @@
         </cue>
       </cues>
     </cue>
+
+    <!-- ===== 15a/15b: the payout voice plays once (docs/verification.md rows 15a, 15b) ===== -->
+
+    <!-- Two payouts in a row from one faction: Head Hunter's PayoutEffect, the payout voice every
+         claim signals with the victim's faction (the claims themselves are rows 7 and 8a-c), is
+         signalled twice, 15 s apart. Each Speaky run (the thanks after the computer line) is seen
+         through the helper's Payout_Thanks_Seen list, counted for this faction only. Passes when
+         each payout runs Speaky exactly once (bug fix 7: without it, the first payout's Speaky
+         runs again on the second's computer line), and the representative is there each time
+         ($withrep, 15a: a thanks starts) or never (15b: a trader faction or indibhg, no thanks;
+         the guard means no Speaky or start_script error, which the log reader would fail).
+         15a uses the first of a few factions with a representative, or makes one for the Galactic
+         Empire on a station the test makes (the showcase galaxy may have none); 15b the first
+         trader faction or indibhg with none. $phase: claim1, wait1, gap, wait2, settle, done. -->
+    <cue name="Payout_Voice" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$withrep" exact="event.param.$withrep"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <set_value name="$faction" exact="null"/>
+        <set_value name="$station" exact="null"/>
+        <set_value name="$maderep" exact="false"/>
+        <set_value name="$notify" exact="@global.$HeadHunterPayoutNotify"/>
+        <set_value name="$problem" exact="''"/>
+        <do_if value="$withrep">
+          <do_for_each name="$f" in="[faction.galempire, faction.newrepublic, faction.rebelalliance, faction.hapes]">
+            <do_if value="not $faction and @$f.representative.exists">
+              <set_value name="$faction" exact="$f"/>
+            </do_if>
+          </do_for_each>
+          <do_if value="not $faction">
+            <create_station name="$station" macro="macro.station_gen_factory_base_01_macro" constructionplan="'x4ep1_playerheadquarters_with_dock'" owner="faction.galempire" sector="player.sector" state="componentstate.operational">
+              <position x="0" y="0" z="-25km"/>
+            </create_station>
+            <do_if value="@$station.exists">
+              <create_representative_actor name="$rep" station="$station" faction="faction.galempire"/>
+              <do_if value="@faction.galempire.representative.exists">
+                <set_value name="$faction" exact="faction.galempire"/>
+                <set_value name="$maderep" exact="true"/>
+              </do_if>
+              <do_else>
+                <set_value name="$problem" exact="'no faction has a representative, and creating one for galempire on %s failed'.[$station.knownname]"/>
+              </do_else>
+            </do_if>
+            <do_else>
+              <set_value name="$problem" exact="'no faction has a representative, and creating a galempire station for one failed'"/>
+            </do_else>
+          </do_if>
+          <set_value name="$expected" exact="'two payouts from %s each run Speaky once, its representative there both times (one thanks each)'.[@$faction.id]"/>
+        </do_if>
+        <do_else>
+          <do_for_each name="$f" in="[faction.twinsuns, faction.baobab, faction.tradefederation, faction.tagge, faction.bankingclan, faction.indibhg]">
+            <do_if value="not $faction and not @$f.representative.exists">
+              <set_value name="$faction" exact="$f"/>
+            </do_if>
+          </do_for_each>
+          <do_if value="not $faction">
+            <set_value name="$problem" exact="'every trader faction and indibhg has a representative'"/>
+          </do_if>
+          <set_value name="$expected" exact="'two payouts from %s each run Speaky once, with no representative (no thanks)'.[@$faction.id]"/>
+        </do_else>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: payout faction %s, representative %s (made by the test %s)%s'.[$id, @$faction.id, @$faction.representative.knownname, $maderep, if $problem == '' then '' else '; ' + $problem]"/>
+        <do_if value="$problem != ''">
+          <!-- The showcase galaxy may refuse a representative; the universe run has real ones -->
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $withrep and $kind == 'universe' then 'FAIL' else 'SKIP', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="PV_Clear">
+            <param name="Faction" value="if $maderep then $faction else null"/>
+            <param name="Station" value="$station"/>
+            <param name="Notify" value="$notify"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <!-- PayoutEffect speaks only with "Verbal Payout Notifications" on -->
+          <set_value name="global.$HeadHunterPayoutNotify" exact="true"/>
+          <set_value name="$runs1" exact="null"/>
+          <set_value name="$runs2" exact="null"/>
+          <set_value name="$phase" exact="'claim1'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+          <set_value name="$waiting" exact="table[
+            $wait1 = 'Speaky after the first payout',
+            $wait2 = 'Speaky after the second payout',
+          ]"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="PV_Claim1">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$from1" exact="md.HH_SWI_Checks.Payout_Thanks_Seen.$list.count"/>
+            <set_value name="$phase" exact="'wait1'"/>
+            <signal_cue_instantly cue="md.HeadHunterMD.PayoutEffect" param="[$faction]"/>
+          </actions>
+        </cue>
+
+        <cue name="PV_Heard1" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'wait1' and md.HH_SWI_Checks.Payout_Thanks_Seen.$list.count gt $from1"/>
+          </conditions>
+          <actions>
+            <!-- Let the thanks play out before the next payout -->
+            <set_value name="$phase" exact="'gap'"/>
+            <set_value name="$gapend" exact="player.age + 15s"/>
+          </actions>
+        </cue>
+
+        <cue name="PV_Claim2" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'gap' and player.age ge $gapend"/>
+          </conditions>
+          <actions>
+            <run_actions ref="PV_Count" result="$runs1">
+              <param name="From" value="$from1"/>
+              <param name="Faction" value="$faction"/>
+            </run_actions>
+            <set_value name="$from2" exact="md.HH_SWI_Checks.Payout_Thanks_Seen.$list.count"/>
+            <set_value name="$phase" exact="'wait2'"/>
+            <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+            <signal_cue_instantly cue="md.HeadHunterMD.PayoutEffect" param="[$faction]"/>
+          </actions>
+        </cue>
+
+        <cue name="PV_Heard2" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'wait2' and md.HH_SWI_Checks.Payout_Thanks_Seen.$list.count gt $from2"/>
+          </conditions>
+          <actions>
+            <!-- A left-over Speaky runs on the same computer line; a few seconds catch any late one,
+                 and let the thanks start before a made representative is removed -->
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$settleend" exact="player.age + 10s"/>
+          </actions>
+        </cue>
+
+        <cue name="PV_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $settleend"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'done'"/>
+            <run_actions ref="PV_Count" result="$runs2">
+              <param name="From" value="$from2"/>
+              <param name="Faction" value="$faction"/>
+            </run_actions>
+            <set_value name="$reps" exact="if $withrep then 1 else 0"/>
+            <set_value name="$ok" exact="$runs1.$runs == 1 and $runs2.$runs == 1 and $runs1.$reps == $reps and $runs2.$reps == $reps"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'first payout: Speaky ran %s times, %s with a representative; second payout: %s times, %s with a representative'.[$runs1.$runs, $runs1.$reps, $runs2.$runs, $runs2.$reps]]"/>
+            <run_actions ref="PV_Clear">
+              <param name="Faction" value="if $maderep then $faction else null"/>
+              <param name="Station" value="$station"/>
+              <param name="Notify" value="$notify"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <cue name="PV_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="($phase == 'wait1' or $phase == 'wait2') and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (limit %s; Speaky ran %s times after the first payout)'.[$waiting.{'$' + $phase}, Runner.$timer, @$runs1.$runs]]"/>
+            <run_actions ref="PV_Clear">
+              <param name="Faction" value="if $maderep then $faction else null"/>
+              <param name="Station" value="$station"/>
+              <param name="Notify" value="$notify"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- The Speaky runs for Faction in md.HH_SWI_Checks.Payout_Thanks_Seen.$list after its first
+         From entries: table[$runs, $reps (the runs whose representative existed)] -->
+    <library name="PV_Count" purpose="run_actions">
+      <params>
+        <param name="From"/>
+        <param name="Faction"/>
+      </params>
+      <actions>
+        <set_value name="$runs" exact="0"/>
+        <set_value name="$reps" exact="0"/>
+        <do_for_each name="$s" in="md.HH_SWI_Checks.Payout_Thanks_Seen.$list" counter="$i">
+          <do_if value="$i gt $From and $s.$faction == $Faction">
+            <set_value name="$runs" operation="add"/>
+            <do_if value="@$s.$rep.exists">
+              <set_value name="$reps" operation="add"/>
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <return value="table[$runs = $runs, $reps = $reps]"/>
+      </actions>
+    </library>
+
+    <!-- Clears a Payout_Voice test: "Verbal Payout Notifications" back to Notify, the
+         representative the test made for Faction (null: none made) removed, and Station (the
+         test's, with the representative on it) destroyed -->
+    <library name="PV_Clear" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Station"/>
+        <param name="Notify"/>
+      </params>
+      <actions>
+        <do_if value="$Notify != null">
+          <set_value name="global.$HeadHunterPayoutNotify" exact="$Notify"/>
+        </do_if>
+        <do_if value="$Faction">
+          <remove_representative faction="$Faction"/>
+        </do_if>
+        <do_if value="@$Station.exists">
+          <destroy_object object="$Station"/>
+        </do_if>
+      </actions>
+    </library>
 
     <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->
 

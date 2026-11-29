@@ -121,6 +121,7 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `15a`, `15b` | showcase, universe | the payout voice, Head Hunter's `PayoutEffect`, signalled twice (15 s apart) with one faction, as every claim does with the victim's faction (the claims themselves are rows 7 and 8a-c). `15a`: the first of `galempire`, `newrepublic`, `rebelalliance`, `hapes` with a representative, or a representative the test makes for `galempire` on a station it makes (`create_representative_actor`; removed after). `15b`: the first of `twinsuns`, `baobab`, `tradefederation`, `tagge`, `bankingclan`, `indibhg` with none. "Verbal Payout Notifications" is turned on for the test and restored after | each payout runs `Speaky` exactly once (the helper's `payout thanks:` lines, counted for that faction), with the representative there each time (`15a`: one thanks starts) or never (`15b`: no thanks), and, as for every test, no `Speaky` or `start_script` error in the log. A showcase galaxy that refuses a made representative SKIPs `15a` (the universe run has real ones); no trader faction without a representative SKIPs `15b` |
 
 ## Row format
 
@@ -317,12 +318,19 @@ From #29 (bug fix 7 and the no-representative guard, #17). Row 15 is focused: th
 
 | # | Tier | Action | Expected result | Log line | A | B |
 |---|---|---|---|---|---|---|
-| 15a | F | In one session, claim two wanted bounties (kill the wanted ship with the player's ship) whose last victims were from factions with a representative (e.g. two ships made wanted with the helper button, last victim `galempire`). Let the first payout's voice finish before the second claim | First claim: the computer line, then one thanks. Second claim: the computer line **once** and **exactly one** thanks (before the fix, the second claim brought two). A faction name that is silent after line 279 is recorded in the run's Notes, not failed (SWI ships no voice files for its faction names) | none; and no new `Error in MD cue` naming `HeadHunter*` or `hh_swi_patch` | | |
-| 15b | F | Claim a wanted bounty whose last victim was a trader faction (`twinsuns`, `baobab`, `tradefederation`, `tagge`, `bankingclan`) or `indibhg` (a ship that killed one of their ships; check "Wanted By" on the board) | The computer line plays, no thanks follows, and no new Head Hunter or patch MD error appears | none; and no new `Error in MD cue` naming `HeadHunter*` or `hh_swi_patch` (in particular none from `Speaky` or `start_script`: the guard is `@$FactionRep.exists`, so a null representative reads as false, not an error) | | |
+Each row's state half is proved by its self-test (`15a`, `15b`; see [Self-test runs](#self-test-runs)); the voice itself is the eyes-and-ears half below. The helper logs each `Speaky` run (Head Hunter's thanks cue, after the computer line), with or without the fix.
 
-```
-grep -niE 'Speaky|PayoutEffect' "$LOG" | grep -i error
-```
+| # | Tier | Action | Expected result | Log line | A | B |
+|---|---|---|---|---|---|---|
+| 15a | F | Self-test `15a`: two payouts from a faction with a representative | Each payout runs `Speaky` exactly once, its representative there both times (before the fix, the second payout ran it twice: the first payout's `Speaky` ran again) | `[hh-swi-check] test 15a: PASS: …`, and one `[hh-swi-check] payout thanks: Speaky ran for <faction>, representative … (exists true)` per payout; no new `Error in MD cue` naming `HeadHunter*` or `hh_swi_patch` | | |
+| 15b | F | Self-test `15b`: two payouts from a trader faction (`twinsuns`, `baobab`, `tradefederation`, `tagge`, `bankingclan`) or `indibhg` with no representative | Each payout runs `Speaky` exactly once with no representative, so no thanks starts, and no new Head Hunter or patch MD error appears | `[hh-swi-check] test 15b: PASS: …`, `payout thanks: … (exists false)`; no new `Error in MD cue` naming `HeadHunter*` or `hh_swi_patch` (in particular none from `Speaky` or `start_script`: the guard is `@$FactionRep.exists`, so a null representative reads as false, not an error) | | |
+
+**Eyes-and-ears half** (by hand, once per full pass; a real claim, with "Verbal Payout Notifications" on in "HeadHunter Settings", its default). "The computer line" is `player.computer`'s "Incoming fund transfer from" (line 279) followed by the faction name; "thanks" is the representative's "Good doing business." / "Thanks for your help." / "Here's a little something as thanks.". The helper's "Make the targeted ship wanted" sets the last victim faction to `galempire`, which suits 15a-ear; for 15b-ear, the last victim must be a trader faction or `indibhg` (check "Wanted By" on the board).
+
+| # | Tier | Action | Heard | A | B |
+|---|---|---|---|---|---|
+| 15a-ear | F | Claim two wanted bounties whose last victim faction has a representative; let the first payout's voice finish before the second | Each claim: the computer line once, then exactly one thanks. A faction name that is silent after line 279 is recorded in the run's Notes, not failed (SWI ships no voice files for its faction names) | | |
+| 15b-ear | F | Claim a wanted bounty whose last victim was a trader faction or `indibhg` | The computer line, and no thanks after it | | |
 
 ## Update procedure
 

@@ -671,5 +671,26 @@
       </actions>
     </cue>
 
+    <!-- Payout voice (#29): a Speaky run, signalled from Head Hunter's Speaky (the thanks after
+         the computer line's "Incoming fund transfer from"), first thing in its actions:
+         event.param = table[$faction (the payout's), $rep (its representative, or null)]. Logs
+         it and keeps it in Payout_Thanks_Seen.$list (table[$faction, $rep, $at]), which the
+         15a/15b self-tests count: a list, so two runs in one frame (the pile-up) both count. -->
+    <cue name="Payout_Thanks_Seen" namespace="this">
+      <actions>
+        <set_value name="$list" exact="[]"/>
+      </actions>
+    </cue>
+
+    <cue name="Payout_Thanks" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <append_to_list name="Payout_Thanks_Seen.$list" exact="table[$faction = @event.param.$faction, $rep = @event.param.$rep, $at = player.age]"/>
+        <signal_cue_instantly cue="Log" param="'payout thanks: Speaky ran for %s, representative %s (exists %s)'.[@event.param.$faction.id, @event.param.$rep.knownname, @event.param.$rep.exists == true]"/>
+      </actions>
+    </cue>
+
   </cues>
 </mdscript>
