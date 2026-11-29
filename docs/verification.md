@@ -126,6 +126,16 @@ npm run log -- path/to/debuglog.txt
 
 It applies this rule to the log alone and only reads it (it never writes to the profile folder). It prints every `[hh-swi-check]` line in order with its line number; every `[=ERROR=]` or `Error in MD cue` line naming `HeadHunter`, `chillheadhunter`, `hh_swi_patch` or `hh_swi_checks` (`HH_SWI_Checks`), as `harmless` with its note when it's on the known-harmless list, or as `FAIL` with its `* Expression:` lines; then `N failing`. It exits 1 while any `FAIL` remains (the run fails), and 2 when the log isn't there. The `Failed to verify the file signature … (error: 14)` lines are FileIO notes every loose-file extension gets, not errors, and don't count.
 
+**Keep and watch the log** while X4 runs. X4 starts a new `debuglog.txt` at every launch, so copy it before the next one:
+
+```
+npm run copy-log                  # copies it to .scratch/logs/runN-debuglog.txt (git-ignored), one N per launch, until X4 exits
+npm run watch-log -- --follow     # prints the lines that matter as X4 writes them, until X4 exits
+npm run watch-log -- --until 'test run:'   # ... until a line matches (exit 0), or X4 exits first (exit 1)
+```
+
+Start the copier before a launch, or while a game runs to continue that game's log. Both only read the profile folder.
+
 ### Known-harmless list
 
 The list is [`tools/log-reader/known-harmless.json`](../tools/log-reader/known-harmless.json), its only copy, and the reader uses it. Each entry has `match` (a regular expression tested against the error line), `line`, `where` and `why`. A line joins the list only with a `why` saying why it's harmless.
