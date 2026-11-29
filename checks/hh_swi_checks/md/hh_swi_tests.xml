@@ -2022,7 +2022,7 @@
             <check_value value="($phase == 'wait1' or $phase == 'wait2') and player.age gt $deadline"/>
           </conditions>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (limit %s; first wanted ship operational %s, on the board %s; second operational %s, on the board %s; Speaky ran %s times after the first claim)'.[$waiting.{'$' + $phase}, Runner.$timer, @$v1.isoperational, global.$HeadHunterWantedTracker.{$v1}?, @$v2.isoperational, @global.$HeadHunterWantedTracker.{$v2}?, @$runs1.$runs]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (limit %s; first wanted ship operational %s, on the board %s; second operational %s, on the board %s; Speaky ran %s times after the first claim)'.[$waiting.{'$' + $phase}, Runner.$timer, @$v1.isoperational, global.$HeadHunterWantedTracker.{$v1}?, @$v2.isoperational, global.$HeadHunterWantedTracker.{$v2}?, @$runs1.$runs]]"/>
             <run_actions ref="PV_Clear">
               <param name="Faction" value="if $maderep then $faction else null"/>
               <param name="Station" value="$station"/>

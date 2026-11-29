@@ -282,3 +282,17 @@ test('every fixture ship is made by the one ship factory, Make_Ship', () => {
         assert.ok(!tests.includes(`"${old}"`), `${old} is still in the script`);
     }
 });
+
+// X4 refuses '@x?' at load ("'@' cannot be combined with '?'"), and the log reader fails the run
+// on it (showcase run 14). '?' alone already tolerates a missing value.
+test("no MD expression term combines '@' with '?'", () => {
+    const files = ['checks', 'patch'].flatMap((top) =>
+        fs.readdirSync(path.join(REPO, top), { recursive: true })
+            .filter((f) => /[\\/]md[\\/].*\.xml$/.test(f))
+            .map((f) => `${top}/${f}`));
+    const bad = files.flatMap((f) => read(f).split('\n')
+        .map((line, i) => [i + 1, line.match(/@[^\s,()[\]"=']*\?/g)])
+        .filter(([, m]) => m)
+        .map(([n, m]) => `${f}:${n} ${m.join(' ')}`));
+    assert.deepEqual(bad, []);
+});
