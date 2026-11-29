@@ -1153,8 +1153,13 @@
             <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
             <set_value name="$target" exact="@md.HeadHunterHunted.Init.$playertarget"/>
             <set_value name="$leader" exact="@global.$HHHunters.{1}"/>
+            <!-- HuntersCreated gives the leader HeadHunter as its default order (default="true"),
+                 which .orders (the queue only) leaves out; the queue is read too, in case -->
             <set_value name="$ordertarget" exact="null"/>
-            <set_value name="$found" exact="false"/>
+            <set_value name="$found" exact="@$leader.defaultorder.id == 'HeadHunter'"/>
+            <do_if value="$found">
+              <set_value name="$ordertarget" exact="@$leader.defaultorder.$target"/>
+            </do_if>
             <do_for_each name="$o" in="@$leader.orders">
               <do_if value="not $found and @$o.id == 'HeadHunter'">
                 <set_value name="$found" exact="true"/>
@@ -1314,7 +1319,14 @@
          galempire S fighter, 40 km from the player's ship, gets an Attack order on a Black Sun S
          ship 3 km from it (a baddie, so the kill makes nobody wanted), whose hull is lowered with
          set_object_hull and which is made hostile to the player and to the sector owner (object
-         relation boosts), as row 2 needs. The test sets "General Bounty Multiplier"
+         relation boosts), as row 2 needs. The kill doesn't wait on a dogfight (showcase run 9:
+         a player-owned galempire fighter can come with no engines, and the victim shot it down):
+         the fighter is kept alive (minimum hull 100 %), and its strike (Player_Strike, an
+         attack the engine credits to the fighter, as its out-of-sector combat does) lands a
+         small hit every few seconds until Head Hunter's attack tagger has seen a player-owned
+         hit; a second later a lethal strike kills the victim, or destroy_object if that left it
+         alive (DeathWatcher takes any death of a tagged ship). The Attack order still runs, so
+         a real hit counts too. The test sets "General Bounty Multiplier"
          (event.param.$multiplier) and "Gain reputation from kills" (event.param.$gainrep), and
          restores both, and the sector's owner, after. Head Hunter's DeathWatcher tells the result
          through md.HH_SWI_Checks.General_Bounty (the helper's diff), and the test reads the
@@ -1383,6 +1395,7 @@
               <set_value name="$problem" exact="'creating the ships failed (fighter %s, Black Sun S definition %s, victim %s)'.[$fighter, $def, $victim]"/>
             </do_if>
             <do_else>
+              <set_object_min_hull object="$fighter" exact="100"/>
               <set_object_hull object="$victim" exact="10"/>
               <set_relation_boost object="$victim" faction="faction.player" value="-1.0" decay="0" silent="true"/>
               <set_relation_boost object="$victim" faction="$owner" value="-1.0" decay="0" silent="true"/>
@@ -1390,6 +1403,13 @@
               <set_value name="global.$HeadHunterGainReputation" exact="event.param.$gainrep"/>
               <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: victim %s %s (%s) in %s, hostile to the player %s, its relation to the owner %s %s; multiplier %s, gain reputation %s'.[$id, $victim.idcode, $victim.knownname, $victim.owner.id, $sector.knownname, $victim.ishostileto.{faction.player}, $owner.id, $victim.relationto.{$owner}, global.$HeadHunterBountyMultiplier, global.$HeadHunterGainReputation]"/>
               <set_value name="$limit" exact="Runner.$timer * 5"/>
+              <!-- setup, hit (strikes until a player-owned hit is seen), kill, killed, forced -->
+              <set_value name="$phase" exact="'setup'"/>
+              <set_value name="$strikes" exact="0"/>
+              <set_value name="$hitby" exact="null"/>
+              <set_value name="$hitat" exact="null"/>
+              <set_value name="$forced" exact="false"/>
+              <set_value name="$tagged" exact="null"/>
             </do_else>
           </do_else>
         </do_else>
@@ -1413,6 +1433,65 @@
               <param name="primarytarget" value="$victim"/>
               <param name="pursuetargets" value="true"/>
             </create_order>
+            <set_value name="$phase" exact="'hit'"/>
+          </actions>
+        </cue>
+
+        <!-- A small strike from the fighter every 5 s until a player-owned hit is seen -->
+        <cue name="GB_Strike" instantiate="true" checkinterval="5s">
+          <conditions>
+            <check_value value="$phase == 'hit' and @$victim.exists and @$fighter.exists"/>
+          </conditions>
+          <actions>
+            <set_value name="$strikes" operation="add"/>
+            <run_actions ref="Player_Strike">
+              <param name="Attacker" value="$fighter"/>
+              <param name="Victim" value="$victim"/>
+              <param name="Lethal" value="false"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <!-- The first player-owned hit on the victim (the event Head Hunter's attack tagger
+             takes) -->
+        <cue name="GB_Hit">
+          <conditions>
+            <event_player_owned_attacked_object/>
+            <check_value value="$phase == 'hit' and event.param2 == $victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$hitby" exact="event.param"/>
+            <set_value name="$hitat" exact="player.age"/>
+            <set_value name="$phase" exact="'kill'"/>
+          </actions>
+        </cue>
+
+        <!-- A second after the hit (the tagger has run), the lethal strike; 3 s later, if the
+             victim still lives, destroy_object -->
+        <cue name="GB_Kill" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'kill' and player.age ge $hitat + 1s"/>
+          </conditions>
+          <actions>
+            <set_value name="$tagged" exact="@$victim.pilot.$beenattacked == true"/>
+            <set_value name="$phase" exact="'killed'"/>
+            <set_value name="$killat" exact="player.age"/>
+            <run_actions ref="Player_Strike">
+              <param name="Attacker" value="$fighter"/>
+              <param name="Victim" value="$victim"/>
+              <param name="Lethal" value="true"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="GB_Force" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'killed' and player.age ge $killat + 3s and @$victim.exists"/>
+          </conditions>
+          <actions>
+            <set_value name="$forced" exact="true"/>
+            <set_value name="$phase" exact="'forced'"/>
+            <destroy_object object="$victim" explosion="true"/>
           </actions>
         </cue>
 
@@ -1454,7 +1533,7 @@
             <do_else>
               <set_value name="$ok" exact="$paid and not $gb.$rep and typeof $gb.$payer != datatype.faction"/>
             </do_else>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s killed by %s (the test fighter %s) in %s (the test sector %s): multiplier %s, %s; player money change %s Cr; payer %s; reputation path %s, player relation to %s %s to %s (Head Hunter gain %s)'.[$gb.$victimname, $gb.$attackername, $gb.$attacker == $fighter, @$gb.$sector.knownname, $gb.$sector == $sector, $gb.$multiplier, if $gb.$reward == null then 'nothing paid' else 'base %s Cr, bonus %s Cr, paid %s Cr'.[$base.formatted.default, $bonus.formatted.default, $amount.formatted.default], $delta.formatted.default, $payer, $gb.$rep, $owner.id, $relbefore, $relafter, $gb.$repcalc]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s killed by %s (the test fighter %s) in %s (the test sector %s): multiplier %s, %s; player money change %s Cr; payer %s; reputation path %s, player relation to %s %s to %s (Head Hunter gain %s); first player hit by %s (the fighter %s) after %s strikes, tagged %s, destroy_object needed %s'.[$gb.$victimname, $gb.$attackername, $gb.$attacker == $fighter, @$gb.$sector.knownname, $gb.$sector == $sector, $gb.$multiplier, if $gb.$reward == null then 'nothing paid' else 'base %s Cr, bonus %s Cr, paid %s Cr'.[$base.formatted.default, $bonus.formatted.default, $amount.formatted.default], $delta.formatted.default, $payer, $gb.$rep, $owner.id, $relbefore, $relafter, $gb.$repcalc, @$hitby.idcode, $hitby == $fighter, $strikes, $tagged, $forced]]"/>
             <run_actions ref="General_Bounty_Clear">
               <param name="Saved" value="$saved"/>
               <param name="Ships" value="[$fighter, $victim]"/>
@@ -1497,7 +1576,7 @@
         <cue name="GB_Timeout">
           <delay exact="$limit"/>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the kill (limit %s; victim hull %s%%, fighter order %s)'.[$limit, @$victim.hullpercentage, @$fighter.order.id]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the kill (limit %s; phase %s after %s strikes; victim hull %s%%, fighter order %s)'.[$limit, $phase, $strikes, @$victim.hullpercentage, @$fighter.order.id]]"/>
             <run_actions ref="General_Bounty_Clear">
               <param name="Saved" value="$saved"/>
               <param name="Ships" value="[$fighter, $victim]"/>
@@ -1516,13 +1595,54 @@
         <param name="Ships"/>
       </params>
       <actions>
-        <run_actions ref="Clear_Fixtures">
+        <run_actions ref="Strike_Clear">
           <param name="Ships" value="$Ships"/>
         </run_actions>
         <set_value name="global.$HeadHunterBountyMultiplier" exact="if $Saved.$multiplier != null then $Saved.$multiplier else 1.0"/>
         <set_value name="global.$HeadHunterGainReputation" exact="if $Saved.$gainrep != null then $Saved.$gainrep else true"/>
         <do_if value="@player.sector.trueowner != $Saved.$sectorowner">
           <set_owner object="player.sector" faction="if $Saved.$sectorowner then $Saved.$sectorowner else faction.ownerless"/>
+        </do_if>
+      </actions>
+    </library>
+
+    <!-- Clear_Fixtures for a test whose fighter was kept alive: each of Ships' minimum hull
+         back to 0 first, so destroy_object takes it -->
+    <library name="Strike_Clear" purpose="run_actions">
+      <params>
+        <param name="Ships"/>
+      </params>
+      <actions>
+        <do_for_each name="$s" in="$Ships">
+          <do_if value="@$s.exists">
+            <set_object_min_hull object="$s" exact="0"/>
+          </do_if>
+        </do_for_each>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="$Ships"/>
+        </run_actions>
+      </actions>
+    </library>
+
+    <!-- A strike by Attacker on Victim that doesn't wait on a dogfight: apply_attackstrength,
+         the engine's own damage for an attack (what a ship's out-of-sector combat applies, so
+         the engine credits Attacker with the hit and, if it kills, the kill). Lethal false: a
+         small hit to shield and hull (1 % of the maximum hull); true: twice the maximum hull,
+         to the hull only. Used by the general bounty tests and rows 7 and 8a -->
+    <library name="Player_Strike" purpose="run_actions">
+      <params>
+        <param name="Attacker"/>
+        <param name="Victim"/>
+        <param name="Lethal"/>
+      </params>
+      <actions>
+        <do_if value="@$Victim.exists and @$Attacker.exists">
+          <do_if value="$Lethal">
+            <apply_attackstrength object="$Victim" attacker="$Attacker" hullonly="$Victim.maxhull * 2" hullshield="0" shieldonly="0" hullnoshield="0"/>
+          </do_if>
+          <do_else>
+            <apply_attackstrength object="$Victim" attacker="$Attacker" hullshield="[$Victim.maxhull / 100, 1].max" hullonly="0" shieldonly="0" hullnoshield="0"/>
+          </do_else>
         </do_if>
       </actions>
     </library>
@@ -1811,12 +1931,15 @@
       </actions>
     </library>
 
-    <!-- 7: a player-owned, NPC-piloted fighter kills a wanted NPC S ship (hull 1 %, shield 0, so
-         the first hit kills it before it can turn hostile). Passes when the fighter is the
-         killer, the player's money goes up by exactly 100,000 Cr, the ship leaves the board, and
-         the player's relation to galempire (its last victim faction) goes up (when Head Hunter's
-         reputation option is on). A hit while the victim was hostile tags a general bounty,
-         which would add to the money; the verdict says so. -->
+    <!-- 7: a player-owned, NPC-piloted fighter kills a wanted NPC S ship (hull 1 %, shield 0).
+         The fighter is kept alive (minimum hull 100 %) and has an Attack order; 3 s in, if the
+         ship still lives, the fighter's lethal strike (Player_Strike) kills it, so the kill
+         doesn't wait on a dogfight. Passes when the fighter is the killer, the player's money
+         goes up by exactly 100,000 Cr plus any general bounty Head Hunter paid for the same
+         kill (a hit while the ship was hostile tags one; showcase run 9 paid 1,378 Cr; read
+         from the helper's general bounty report), the ship leaves the board, and the player's
+         relation to galempire (its last victim faction) goes up (when Head Hunter's reputation
+         option is on). -->
     <cue name="Claim_Pays" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -1824,7 +1947,7 @@
       <actions>
         <set_value name="$Test" exact="this"/>
         <set_value name="$id" exact="event.param.$id"/>
-        <set_value name="$expected" exact="'the player-owned fighter kills it; paid 100,000 Cr (board 100,000.57 Cr, rounded down); off the board; relation to galempire up'"/>
+        <set_value name="$expected" exact="'the player-owned fighter kills it; paid 100,000 Cr (board 100,000.57 Cr, rounded down) besides any general bounty for the kill; off the board; relation to galempire up'"/>
         <set_value name="$victim" exact="null"/>
         <set_value name="$attacker" exact="null"/>
         <run_actions ref="Wanted_NPC_Faction" result="$faction">
@@ -1847,18 +1970,21 @@
         </do_if>
         <do_if value="not $victim or not $attacker">
           <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed: owner faction %s, wanted ship %s, fighter %s'.[@$faction.id, $victim, $attacker]]"/>
-          <run_actions ref="Clear_Fixtures">
+          <run_actions ref="Strike_Clear">
             <param name="Ships" value="[$victim, $attacker]"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
         <do_else>
+          <set_object_min_hull object="$attacker" exact="100"/>
           <set_object_shield object="$victim" exact="0"/>
           <set_object_hull object="$victim" exact="1"/>
           <set_value name="$money0" exact="player.money"/>
           <set_value name="$rep0" exact="faction.player.relationto.{faction.galempire}"/>
           <set_value name="$hits" exact="0"/>
           <set_value name="$hostilehits" exact="0"/>
+          <set_value name="$struck" exact="false"/>
+          <set_value name="$bounty" exact="0Cr"/>
           <set_value name="$limit" exact="Runner.$timer * 2"/>
         </do_else>
       </actions>
@@ -1871,6 +1997,32 @@
               <param name="checkrelation" value="false"/>
               <param name="pursuetargets" value="true"/>
             </create_order>
+          </actions>
+        </cue>
+
+        <cue name="C7_Strike">
+          <delay exact="3s"/>
+          <actions>
+            <do_if value="@$victim.exists">
+              <set_value name="$struck" exact="true"/>
+              <run_actions ref="Player_Strike">
+                <param name="Attacker" value="$attacker"/>
+                <param name="Victim" value="$victim"/>
+                <param name="Lethal" value="true"/>
+              </run_actions>
+            </do_if>
+          </actions>
+        </cue>
+
+        <!-- A general bounty Head Hunter's DeathWatcher paid for this kill (signalled during the
+             kill, before the verdict reads the money) -->
+        <cue name="C7_General_Bounty">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.General_Bounty"/>
+            <check_value value="event.param.$victim == $victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$bounty" exact="if event.param.$paid then event.param.$paid else 0Cr"/>
           </actions>
         </cue>
 
@@ -1905,9 +2057,9 @@
                 <set_value name="$repdelta" exact="faction.player.relationto.{faction.galempire} - $rep0"/>
                 <set_value name="$onboard" exact="global.$HeadHunterWantedTracker.{$victim}? or @global.$HHAllWanted.indexof.{$victim} gt 0"/>
                 <set_value name="$repok" exact="$repdelta gt 0 or not @global.$HeadHunterGainReputation"/>
-                <set_value name="$ok" exact="$killer == $attacker and $delta == 100000Cr and not $onboard and $repok"/>
-                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'killed by %s %s (the fighter %s); money %s Cr; on the board %s; relation to galempire %s to %s (reputation option %s); %s hits, %s while hostile%s'.[@$killer.idcode, @$killer.knownname, $killer == $attacker, $delta.formatted.default, $onboard, $rep0, faction.player.relationto.{faction.galempire}, @global.$HeadHunterGainReputation, $hits, $hostilehits, if $hostilehits gt 0 then ' (a general bounty is in the money)' else '']]"/>
-                <run_actions ref="Clear_Fixtures">
+                <set_value name="$ok" exact="$killer == $attacker and $delta - $bounty == 100000Cr and not $onboard and $repok"/>
+                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'killed by %s %s (the fighter %s; by its strike %s); money %s Cr, of it a general bounty %s Cr; on the board %s; relation to galempire %s to %s (reputation option %s); %s hits, %s while hostile'.[@$killer.idcode, @$killer.knownname, $killer == $attacker, $struck, $delta.formatted.default, $bounty.formatted.default, $onboard, $rep0, faction.player.relationto.{faction.galempire}, @global.$HeadHunterGainReputation, $hits, $hostilehits]]"/>
+                <run_actions ref="Strike_Clear">
                   <param name="Ships" value="[$victim, $attacker]"/>
                 </run_actions>
                 <cancel_cue cue="$Test"/>
@@ -1920,7 +2072,7 @@
           <delay exact="$limit"/>
           <actions>
             <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the wanted ship to be destroyed (limit %s, %s player hits, hull %s)'.[$limit, $hits, @$victim.hullpercentage]]"/>
-            <run_actions ref="Clear_Fixtures">
+            <run_actions ref="Strike_Clear">
               <param name="Ships" value="[$victim, $attacker]"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
@@ -1933,7 +2085,10 @@
          force-bail button does). 8a ($hit): a player-owned fighter hits it first, and it bails
          2 s after the first hit; passes when the player is paid exactly 100,000 Cr. 8b: no
          player-owned ship touches it; passes when the player is paid nothing. Both also need the
-         bail seen (event_object_abandoned) and the ship off the board.
+         bail seen (event_object_abandoned) and the ship off the board. 8a's hit doesn't wait on
+         a dogfight (showcase run 9: no hit in 2 min): besides its Attack order, the fighter
+         (kept alive, minimum hull 100 %) strikes every 5 s until its first hit is seen
+         (Player_Strike, a small hit the engine credits to it).
          $phase: hit (8a, waiting for the first hit), bail, verdict. -->
     <cue name="Bail_Pays" instantiate="true" namespace="this">
       <conditions>
@@ -1968,18 +2123,23 @@
         </do_if>
         <do_if value="not $victim or ($hit and not $attacker)">
           <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed: owner faction %s, wanted ship %s, fighter %s'.[@$faction.id, $victim, $attacker]]"/>
-          <run_actions ref="Clear_Fixtures">
+          <run_actions ref="Strike_Clear">
             <param name="Ships" value="[$victim, $attacker]"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
         <do_else>
+          <do_if value="$attacker">
+            <set_object_min_hull object="$attacker" exact="100"/>
+          </do_if>
+          <set_value name="$strikes" exact="0"/>
           <set_value name="$money0" exact="player.money"/>
           <set_value name="$abandoned" exact="false"/>
           <set_value name="$hitat" exact="null"/>
           <set_value name="$stamp" exact="null"/>
           <set_value name="$phase" exact="if $hit then 'hit' else 'bail'"/>
           <set_value name="$bailat" exact="player.age + 2s"/>
+          <set_value name="$strikefrom" exact="player.age + 2s"/>
           <set_value name="$deadline" exact="player.age + Runner.$timer * 2"/>
         </do_else>
       </actions>
@@ -1995,6 +2155,22 @@
               <param name="checkrelation" value="false"/>
               <param name="pursuetargets" value="true"/>
             </create_order>
+          </actions>
+        </cue>
+
+        <!-- 8a: a small strike from the fighter every 5 s, from 2 s in, until its first hit is
+             seen -->
+        <cue name="BP_Strike" instantiate="true" checkinterval="5s">
+          <conditions>
+            <check_value value="$phase == 'hit' and player.age ge $strikefrom and @$victim.exists and @$attacker.exists"/>
+          </conditions>
+          <actions>
+            <set_value name="$strikes" operation="add"/>
+            <run_actions ref="Player_Strike">
+              <param name="Attacker" value="$attacker"/>
+              <param name="Victim" value="$victim"/>
+              <param name="Lethal" value="false"/>
+            </run_actions>
           </actions>
         </cue>
 
@@ -2047,8 +2223,8 @@
             <set_value name="$delta" exact="player.money - $money0"/>
             <set_value name="$onboard" exact="global.$HeadHunterWantedTracker.{$victim}? or @global.$HHAllWanted.indexof.{$victim} gt 0"/>
             <set_value name="$ok" exact="$abandoned and not $onboard and $delta == $pay"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s %s (%s) bailed %s at %s; first player hit at %s, patch stamp %s; money %s Cr; on the board %s'.[@$victim.idcode, @$victim.knownname, $size, $abandoned, $bailedat, $hitat, $stamp, $delta.formatted.default, $onboard]]"/>
-            <run_actions ref="Clear_Fixtures">
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s %s (%s) bailed %s at %s; first player hit at %s (after %s strikes), patch stamp %s; money %s Cr; on the board %s'.[@$victim.idcode, @$victim.knownname, $size, $abandoned, $bailedat, $hitat, $strikes, $stamp, $delta.formatted.default, $onboard]]"/>
+            <run_actions ref="Strike_Clear">
               <param name="Ships" value="[$victim, $attacker]"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
@@ -2060,8 +2236,8 @@
             <check_value value="$phase != 'verdict' and player.age gt $deadline"/>
           </conditions>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s'.[if $phase == 'hit' then 'a player-owned hit on the wanted ship' else 'the bail']]"/>
-            <run_actions ref="Clear_Fixtures">
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s strikes)'.[if $phase == 'hit' then 'a player-owned hit on the wanted ship' else 'the bail', $strikes]]"/>
+            <run_actions ref="Strike_Clear">
               <param name="Ships" value="[$victim, $attacker]"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
@@ -2071,7 +2247,10 @@
     </cue>
 
     <!-- 8c: a wanted NPC L ship becomes the player's by set_owner (what a boarding does,
-         md/boarding.xml). Passes when it leaves the board and the player is paid nothing. -->
+         md/boarding.xml). Passes when it leaves the board and the player is paid nothing. The
+         verdict also says which events the ownership change raised: Head Hunter's L capture
+         handler (LCapturedHandler) listens for event_object_claimed, and showcase run 9 left
+         the ship on the board after set_owner. -->
     <cue name="L_Capture" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -2098,9 +2277,30 @@
         <do_else>
           <set_value name="$money0" exact="player.money"/>
           <set_value name="$phase" exact="'capture'"/>
+          <set_value name="$claimed" exact="false"/>
+          <set_value name="$changed" exact="false"/>
         </do_else>
       </actions>
       <cues>
+        <!-- Listening from the start, as set_owner raises its events at once -->
+        <cue name="LC_Claimed">
+          <conditions>
+            <event_object_claimed claimed="$victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$claimed" exact="true"/>
+          </actions>
+        </cue>
+
+        <cue name="LC_Changed_Owner">
+          <conditions>
+            <event_object_changed_owner object="$victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$changed" exact="true"/>
+          </actions>
+        </cue>
+
         <cue name="LC_Capture">
           <delay exact="2s"/>
           <actions>
@@ -2115,7 +2315,7 @@
                 <set_value name="$delta" exact="player.money - $money0"/>
                 <set_value name="$onboard" exact="global.$HeadHunterWantedTracker.{$victim}? or @global.$HHAllWanted.indexof.{$victim} gt 0"/>
                 <set_value name="$ok" exact="@$victim.isplayerowned and not $onboard and $delta == 0Cr"/>
-                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s %s owner %s; on the board %s; money %s Cr'.[@$victim.idcode, @$victim.knownname, @$victim.owner.id, $onboard, $delta.formatted.default]]"/>
+                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s %s owner %s; on the board %s; money %s Cr; the change raised event_object_changed_owner %s, event_object_claimed %s'.[@$victim.idcode, @$victim.knownname, @$victim.owner.id, $onboard, $delta.formatted.default, $changed, $claimed]]"/>
                 <run_actions ref="Clear_Fixtures">
                   <param name="Ships" value="[$victim]"/>
                 </run_actions>
@@ -2151,7 +2351,11 @@
     </cue>
 
     <!-- A military S ship of Faction's ship library owned by Owner (faction.player: player-owned,
-         NPC-piloted), at X, Z from Near in its sector. Returns the ship, or null -->
+         NPC-piloted), at X, Z from Near in its sector. A player-owned one is made as Faction's and
+         then handed to the player with set_owner: under SWI a level loadout for the player faction
+         has no engines, and run 9's engineless killers never caught their victims. With Armed, a
+         ship with no weapon or turret (such as a probe) is replaced, up to 5 tries. Returns the
+         ship, or null -->
     <library name="BK_Make_Ship" purpose="run_actions">
       <params>
         <param name="Faction"/>
@@ -2159,21 +2363,35 @@
         <param name="Near"/>
         <param name="X"/>
         <param name="Z" default="0m"/>
+        <param name="Armed" default="false"/>
       </params>
       <actions>
         <set_value name="$ship" exact="null"/>
-        <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
-        <do_if value="$def">
-          <create_ship name="$ship" ref="$def" sector="$Near.sector">
-            <owner exact="$Owner" overridenpc="true"/>
-            <pilot>
-              <select faction="$Faction" tags="tag.aipilot"/>
-            </pilot>
-            <loadout>
-              <level exact="0.5"/>
-            </loadout>
-            <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
-          </create_ship>
+        <do_for_each name="$try" in="[1, 2, 3, 4, 5]">
+          <do_if value="not $ship">
+            <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
+            <do_if value="$def">
+              <create_ship name="$made" ref="$def" sector="$Near.sector">
+                <owner exact="$Faction" overridenpc="true"/>
+                <pilot>
+                  <select faction="$Faction" tags="tag.aipilot"/>
+                </pilot>
+                <loadout>
+                  <level exact="if $Armed then 1.0 else 0.5"/>
+                </loadout>
+                <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
+              </create_ship>
+              <do_if value="@$made.exists and $Armed and $made.weapons.all.count + $made.turrets.all.count == 0 and $try lt 5">
+                <destroy_object object="$made"/>
+              </do_if>
+              <do_elseif value="@$made.exists">
+                <set_value name="$ship" exact="$made"/>
+              </do_elseif>
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <do_if value="$ship and $Owner != $Faction">
+          <set_owner object="$ship" faction="$Owner" overridenpc="true"/>
         </do_if>
         <return value="if @$ship.exists then $ship else null"/>
       </actions>
@@ -2196,15 +2414,17 @@
           <param name="Near" value="player.ship"/>
           <param name="X" value="40km + 25km * $col"/>
           <param name="Z" value="25km * ($row - 1)"/>
+          <param name="Armed" value="true"/>
         </run_actions>
-        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.sector.knownname]"/>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s; %s engines, %s weapons, %s turrets) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.engines.all.count, @$ship.weapons.all.count, @$ship.turrets.all.count, @$ship.sector.knownname]"/>
         <return value="$ship"/>
       </actions>
     </library>
 
     <!-- Rows 6/10 and 9, by real kills (spec #42, "Acting for the player"): each step's victim
-         is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, its
-         shield and hull lowered, and the killer ordered to attack it. Kills run one at a time.
+         is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, held
+         still, its shield and hull lowered (held there by Sure_Kill, which finishes the kill once
+         the killer has hit it), and the killer ordered to attack it. Kills run one at a time.
          After each kill, the killer's wanted state is read against the step's $expect:
            'wanted'      on the board (in the player-owned group too when it is player-owned)
            'grows'       its board figure went up with this kill
@@ -2419,12 +2639,20 @@
               <set_value name="$tracked" exact="global.$HHAllShips.indexof.{$victim} gt 0"/>
               <add_to_group groupname="$victims" object="$victim"/>
               <set_relation_boost object="$victim" faction="$k.owner" value="-1.0" decay="0" silent="true"/>
+              <!-- The victim holds still with no shields and 1% hull, held there by Sure_Kill,
+                   which also finishes it once the killer has hit it -->
+              <run_actions ref="Hold_Still">
+                <param name="Ship" value="$victim"/>
+              </run_actions>
               <set_object_shield object="$victim" exact="0"/>
               <set_object_hull object="$victim" exact="1"/>
               <create_order object="$k" id="'Attack'" immediate="true">
                 <param name="primarytarget" value="$victim"/>
                 <param name="pursuetargets" value="true"/>
+                <param name="allowothertargets" value="false"/>
+                <param name="checkrelation" value="false"/>
               </create_order>
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $k, $victim = $victim]"/>
               <set_value name="$waitsaw" exact="'step %s (%s): %s %s still alive'.[$i, $s.$label, $victim.idcode, $victim.knownname]"/>
               <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: step %s, %s %s (%s) attacks %s %s (%s, tracked as a victim %s)'.[$id, $i, $k.idcode, $k.knownname, $k.owner.id, $victim.idcode, $victim.knownname, $victim.owner.id, $tracked]"/>
               <set_value name="$deadline" exact="player.age + Runner.$timer"/>
@@ -3127,7 +3355,8 @@
     </cue>
 
     <!-- H7: a Rebel Alliance spawn (not a baddie) joins Head Hunter's victim group, and a
-         player-owned fighter's kill of it (hull 1%, shields 0, an Attack order) puts the fighter
+         player-owned fighter's kill of it (hull 1%, shields 0, an Attack order; Sure_Kill holds
+         them there and finishes the kill once the fighter has hit it) puts the fighter
          on the board, player wanted, last victim faction rebelalliance. A Black Sun spawn stays out
          of the group, and the fighter's kill of it leaves its value and last victim faction as
          they were. HunterTimer is off meanwhile, so no hunter group goes at the fighter. Limit: 4
@@ -3147,6 +3376,9 @@
         <set_value name="$saw1" exact="''"/>
         <set_value name="$phase" exact="'the Rebel Alliance spawn'"/>
         <set_value name="$limit" exact="Runner.$timer * 4"/>
+        <!-- The kills are heard on a group: an event on $v1 or $v2 would bind to null, as its cue
+             starts listening when its parent's delay starts, before the spawn sets it (run 9) -->
+        <create_group groupname="$H7victims"/>
         <do_if value="not @player.ship.exists or not global.$HeadHunterWantedTracker? or not global.$HHAllShips?">
           <run_actions ref="Finish">
             <param name="Test" value="this"/>
@@ -3203,17 +3435,20 @@
                   </run_actions>
                 </do_if>
                 <do_else>
+                  <add_to_group groupname="$H7victims" object="$v1"/>
                   <run_actions ref="Weaken_And_Attack">
                     <param name="Victim" value="$v1"/>
                     <param name="Killer" value="$killer"/>
                   </run_actions>
+                  <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $v1]"/>
                   <set_value name="$phase" exact="'the fighter to destroy the Rebel Alliance ship'"/>
                 </do_else>
               </actions>
               <cues>
                 <cue name="H7_Rebel_Destroyed">
                   <conditions>
-                    <event_object_destroyed object="$v1"/>
+                    <event_object_destroyed group="$H7victims"/>
+                    <check_value value="event.object == $v1"/>
                   </conditions>
                   <actions>
                     <set_value name="$by1" exact="event.param"/>
@@ -3262,17 +3497,20 @@
                               </run_actions>
                             </do_if>
                             <do_else>
+                              <add_to_group groupname="$H7victims" object="$v2"/>
                               <run_actions ref="Weaken_And_Attack">
                                 <param name="Victim" value="$v2"/>
                                 <param name="Killer" value="$killer"/>
                               </run_actions>
+                              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $v2]"/>
                               <set_value name="$phase" exact="'the fighter to destroy the Black Sun ship'"/>
                             </do_else>
                           </actions>
                           <cues>
                             <cue name="H7_Black_Sun_Destroyed">
                               <conditions>
-                                <event_object_destroyed object="$v2"/>
+                                <event_object_destroyed group="$H7victims"/>
+                                <check_value value="event.object == $v2"/>
                               </conditions>
                               <actions>
                                 <set_value name="$by2" exact="event.param"/>
@@ -3832,7 +4070,8 @@
 
         <cue name="CL_Dead1" checkinterval="1s">
           <conditions>
-            <check_value value="$phase == 'kill1' and not @$W1.exists"/>
+            <!-- Not .exists: a destroyed ship stays a wreck that exists (run 9) -->
+            <check_value value="$phase == 'kill1' and not @$W1.isoperational"/>
           </conditions>
           <!-- The claim cue runs a frame after the death -->
           <delay exact="2s"/>
@@ -3841,7 +4080,7 @@
             <set_value name="$notice1" exact="$notices.indexof.{$W1} gt 0"/>
             <set_value name="$saw1" exact="'Enabled: off the board %s, notice %s'.[$claimed1, $notice1]"/>
             <set_value name="global.$HeadHunterNPCNotify" exact="false"/>
-            <do_if value="@$K.exists">
+            <do_if value="@$K.isoperational">
               <run_actions ref="Smoke_NPC_Ship" result="$W2">
                 <param name="Faction" value="$factions.{1}"/>
                 <param name="Near" value="$K"/>
@@ -3877,7 +4116,7 @@
 
         <cue name="CL_Dead2" checkinterval="1s">
           <conditions>
-            <check_value value="$phase == 'kill2' and not @$W2.exists"/>
+            <check_value value="$phase == 'kill2' and not @$W2.isoperational"/>
           </conditions>
           <delay exact="2s"/>
           <actions>
@@ -3895,14 +4134,15 @@
           </conditions>
           <actions>
             <set_value name="$W" exact="if $phase == 'kill1' then $W1 else $W2"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship there %s, hull %s; killer there %s, order %s); %s'.[$phase, Runner.$timer * 2, @$W.exists, @$W.hullpercentage, @$K.exists, @$K.order.id, $saw1]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship operational %s, wreck %s, hull %s; killer operational %s, order %s); %s'.[$phase, Runner.$timer * 2, @$W.isoperational, @$W.iswreck, @$W.hullpercentage, @$K.isoperational, @$K.order.id, $saw1]]"/>
             <include_actions ref="NPC_Claims_Finish"/>
           </actions>
         </cue>
       </cues>
     </cue>
 
-    <!-- K attacks $W: $W's shields off and hull at 1%, K hostile to $W's faction, an Attack order -->
+    <!-- K attacks $W: $W's shields off and hull at 1% (held there by Sure_Kill, which also
+         finishes it once K has hit it), K hostile to $W's faction, an Attack order -->
     <library name="NPC_Claims_Attack">
       <actions>
         <do_if value="@$W.exists and @$K.exists">
@@ -3914,6 +4154,7 @@
             <param name="checkrelation" value="false"/>
             <param name="pursuetargets" value="true"/>
           </create_order>
+          <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $K, $victim = $W]"/>
           <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s %s attacks wanted %s %s (NPC claim notifications %s)'.[$id, $K.idcode, $K.knownname, $W.idcode, $W.knownname, global.$HeadHunterNPCNotify]"/>
         </do_if>
       </actions>
@@ -5375,7 +5616,8 @@
          off the all-wanted group (as in 20's give-up), so the hunter never has it as a contact
          and keeps the relations it spawned with; its faction is set neutral to the player for
          the test (restored after), so a loss can show. The kill is real: a player-owned,
-         NPC-piloted fighter attacks the hunter, its shield at 0 and hull at 1 percent. Then an
+         NPC-piloted fighter attacks the hunter, its shield held at 0 and hull at 1 percent (Sure_Kill,
+         without its destroy_object finish). Then an
          ordinary L ship of the same faction is killed the same way (the control). Passes when
          the hunter kill, by a player-owned ship, loses no relation with the faction and the
          control kill does (so the check can see a loss). Run in whatever language the game is in:
@@ -5463,12 +5705,19 @@
               </do_if>
             </do_for_each>
             <do_if value="$hunter">
+              <!-- Made as the faction's, then handed to the player: under SWI a level loadout
+                   for the player faction has no engines, and run 9's engineless killer never
+                   caught the hunter -->
               <run_actions ref="HG_Make_Ship" result="$killer">
                 <param name="Faction" value="$fx.$faction"/>
                 <param name="Size" value="class.ship_s"/>
                 <param name="Near" value="$hunter"/>
                 <param name="X" value="3km"/>
+                <param name="Owner" value="$fx.$faction"/>
               </run_actions>
+              <do_if value="$killer">
+                <set_owner object="$killer" faction="faction.player" overridenpc="true"/>
+              </do_if>
             </do_if>
             <do_if value="not $hunter or not $killer">
               <run_actions ref="HG_End">
@@ -5485,7 +5734,7 @@
             </do_if>
             <do_else>
               <set_value name="$r0" exact="$fx.$faction.relationto.{faction.player}"/>
-              <set_value name="$saw" exact="'L hunter %s %s (%s, macro %s)'.[$hunter.idcode, $hunter.knownname, $hunter.owner.id, $hunter.macro.id]"/>
+              <set_value name="$saw" exact="'L hunter %s %s (%s, macro %s); killer %s %s (owner %s, %s engines, %s weapons)'.[$hunter.idcode, $hunter.knownname, $hunter.owner.id, $hunter.macro.id, $killer.idcode, $killer.knownname, $killer.owner.id, $killer.engines.all.count, $killer.weapons.all.count]"/>
               <set_object_shield object="$hunter" exact="0"/>
               <set_object_hull object="$hunter" exact="1"/>
               <create_order object="$killer" id="'Attack'" immediate="true">
@@ -5494,6 +5743,9 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
+              <!-- Shields and hull held down (run 9's hunter repaired to 10 percent); no
+                   destroy_object finish: the check rests on X4's own relation change on a kill -->
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $hunter, $finish = false]"/>
               <set_value name="$phase" exact="'kill'"/>
             </do_else>
           </actions>
@@ -5539,6 +5791,9 @@
               </run_actions>
             </do_if>
             <do_else>
+              <run_actions ref="Hold_Still">
+                <param name="Ship" value="$control"/>
+              </run_actions>
               <set_object_shield object="$control" exact="0"/>
               <set_object_hull object="$control" exact="1"/>
               <create_order object="$killer" id="'Attack'" immediate="true">
@@ -5547,6 +5802,7 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $control, $finish = false]"/>
               <set_value name="$phase" exact="'control'"/>
             </do_else>
           </actions>
@@ -5598,6 +5854,75 @@
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
               <param name="Restore" value="$restore"/>
             </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- ===== Sure kills: a test's kill lands in the showcase too (showcase run 9) ===== -->
+
+    <!-- Signalled with table[$killer, $victim, $finish] once Killer has its Attack order on Victim.
+         Kills left to AI combat missed in run 9: the victim's shields came back and its hull
+         repaired between the attacker's hits. Every second this holds the victim's shields at 0
+         and its hull at 1 percent or less, so the killer's next hull hit kills it, a real kill
+         (event_object_destroyed, killer = the hitting ship). With $finish (the default), 3 s after
+         the killer's first hit (event_object_attacked by it) a victim still alive is destroyed
+         with destroy_object; X4 names the last ship that hit it as the killer (seen in run 9: a
+         fixture victim destroyed by the test's clean-up was reported killed by its attacker). A
+         test whose check rests on X4's own kill handling (a relation loss) passes $finish false.
+         Ends when the victim dies, either ship is gone, or after 10 timer intervals. -->
+    <cue name="Sure_Kill" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+        <check_value value="@event.param.$victim.isoperational and @event.param.$killer.isoperational"/>
+      </conditions>
+      <actions>
+        <set_value name="$Kill" exact="this"/>
+        <set_value name="$killer" exact="event.param.$killer"/>
+        <set_value name="$victim" exact="event.param.$victim"/>
+        <set_value name="$finish" exact="if event.param.$finish? then event.param.$finish else true"/>
+        <set_value name="$hitat" exact="null"/>
+        <set_value name="$done" exact="false"/>
+        <set_value name="$until" exact="player.age + Runner.$timer * 10"/>
+      </actions>
+      <cues>
+        <cue name="SK_Hit">
+          <conditions>
+            <event_object_attacked object="$victim"/>
+            <check_value value="event.param == $killer"/>
+          </conditions>
+          <actions>
+            <set_value name="$hitat" exact="player.age"/>
+          </actions>
+        </cue>
+
+        <cue name="SK_Hold" checkinterval="1s">
+          <conditions>
+            <check_value value="not $done and @$victim.isoperational"/>
+          </conditions>
+          <delay exact="1s"/>
+          <actions>
+            <do_if value="$finish and $hitat and player.age ge $hitat + 3s and @$victim.isoperational">
+              <set_value name="$done" exact="true"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: sure kill: %s %s still alive %ss after the first hit by %s %s; destroyed, X4 names its last attacker'.[$victim.idcode, $victim.knownname, player.age - $hitat, $killer.idcode, $killer.knownname]"/>
+              <destroy_object object="$victim" explosion="true"/>
+            </do_if>
+            <do_elseif value="@$victim.isoperational">
+              <set_object_shield object="$victim" exact="0"/>
+              <do_if value="$victim.hullpercentage gt 1">
+                <set_object_hull object="$victim" exact="1"/>
+              </do_if>
+            </do_elseif>
+            <reset_cue cue="this"/>
+          </actions>
+        </cue>
+
+        <cue name="SK_End" checkinterval="1s">
+          <conditions>
+            <check_value value="not @$victim.isoperational or not @$killer.exists or player.age gt $until"/>
+          </conditions>
+          <actions>
+            <cancel_cue cue="$Kill"/>
           </actions>
         </cue>
       </cues>
