@@ -43,7 +43,7 @@ done
 # The seconds a self-test run may take before X4 is killed: a showcase run loads in a minute or
 # two, a universe run builds the whole galaxy first
 case $SELFTEST in
-    showcase) LIMIT=${HH_SELFTEST_LIMIT:-2700} ;;
+    showcase) LIMIT=${HH_SELFTEST_LIMIT:-5400} ;;
     universe) LIMIT=${HH_SELFTEST_LIMIT:-7200} ;;
 esac
 

@@ -47,3 +47,27 @@ test('every self-test cue that resets itself waits before its actions', () => {
         assert.match(body, /<\/conditions>\s*<delay /, `${name} resets itself with no <delay> after its conditions`);
     }
 });
+
+// Each self-test in the test list runs a cue that exists, and has its row in docs/verification.md's
+// "Self-test runs" table (a test id in backticks in the Test column), so a verdict line always has
+// a row that says what it set up and when it passes.
+test('every self-test runs a cue in the script and has a row in the Self-test runs table', () => {
+    const list = /<cue name="Tests"[\s\S]*?<set_value name="\$list" exact="\[([\s\S]*?)\]"\/>/.exec(tests)[1];
+    const entries = [...list.matchAll(/table\[\$id = '([^']+)'[^\n]*?\$cue = (\w+)/g)];
+    assert.ok(entries.length > 0, 'no entries read from Tests.$list');
+    const doc = read('docs/verification.md');
+    const section = /## Self-test runs([\s\S]*?)\n## /.exec(doc)[1];
+    const ids = new Set(section.split('\n').filter((l) => l.startsWith('| `')).flatMap((l) => [...l.split(' | ')[0].matchAll(/`([^`]+)`/g)].map((m) => m[1])));
+    for (const [, id, cue] of entries) {
+        assert.match(tests, new RegExp(`<cue name="${cue}" instantiate="true"`), `${id}: its cue ${cue} isn't in the script`);
+        assert.ok(ids.has(id), `${id} has no row in the Self-test runs table`);
+    }
+});
+
+// The run limits play.sh kills X4 at are the ones docs/verification.md gives
+test("play.sh's default run limits are the ones the Self-test runs section names", () => {
+    const doc = read('docs/verification.md');
+    const [, showcase, universe] = /its limit \((\d+) min showcase, (\d+) h universe/.exec(doc);
+    assert.match(play, new RegExp(`showcase\\) LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${showcase * 60}\\}`));
+    assert.match(play, new RegExp(`universe\\) LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${universe * 3600}\\}`));
+});

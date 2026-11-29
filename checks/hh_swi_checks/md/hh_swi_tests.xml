@@ -40,6 +40,24 @@
           table[$id = '19+ destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
           table[$id = '19+ changed owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
           table[$id = '19+ bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
+          table[$id = '19 roster', $row = '19', $cue = HG_Spawn_Check, $check = 'roster', $runs = ['showcase', 'universe']],
+          table[$id = '19 no HQ', $row = '19', $cue = HG_No_HQ, $runs = ['showcase']],
+          table[$id = '19 lost sector', $row = '19', $cue = HG_Spawn_Check, $check = 'lost sector', $runs = ['showcase', 'universe']],
+          table[$id = '20 follow', $row = '20', $cue = HG_Follow, $runs = ['universe']],
+          table[$id = '21', $row = '21', $cue = HG_Contact, $runs = ['showcase', 'universe']],
+          table[$id = '22a lone M trader', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [], $far = false, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
+          table[$id = '22b fighters near', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [class.ship_s, class.ship_s, class.ship_m], $far = false, $expect = table[$S = 2, $M = 2, $L = 0], $runs = ['showcase', 'universe']],
+          table[$id = '22c fighters out of range', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [class.ship_s, class.ship_s, class.ship_m], $far = true, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
+          table[$id = '22d lone M fighter', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.military, $fighter = true, $support = [], $far = false, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
+          table[$id = '23 difficulty 1', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 100000Cr, $difficulty = 1, $runs = ['showcase', 'universe']],
+          table[$id = '23 difficulty 2', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 1500000Cr, $difficulty = 2, $runs = ['showcase', 'universe']],
+          table[$id = '23 difficulty 3', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 6000000Cr, $difficulty = 3, $runs = ['showcase', 'universe']],
+          table[$id = 'carrier', $row = 'carrier', $cue = HG_Spawn_Check, $check = 'carrier', $runs = ['showcase', 'universe']],
+          table[$id = '24', $row = '24', $cue = HG_Payoff, $runs = ['showcase', 'universe']],
+          table[$id = '25 enabled', $row = '25', $cue = HG_Capturable, $capturable = true, $runs = ['showcase', 'universe']],
+          table[$id = '25 disabled', $row = '25', $cue = HG_Capturable, $capturable = false, $runs = ['showcase', 'universe']],
+          table[$id = '26 en', $row = '26 en', $cue = HG_Hunter_Kill, $runs = ['showcase', 'universe']],
+          table[$id = '20 give-up', $row = '20', $cue = HG_Give_Up, $runs = ['showcase', 'universe']],
         ]"/>
       </actions>
     </cue>
@@ -658,6 +676,1577 @@
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- ===== Hunter group rows passed by hand (#48): 19, 20, 21, 22, 23, carrier, 24, 25, 26 en ===== -->
+
+    <!-- A ship for a hunter group test: a military (or Tags) ship of Faction's ship library, of
+         class Size, owned by Owner (the player by default), NPC-piloted, at X/Z from Near in its
+         sector, or at the centre of Sector when Near is null. A faction with no such ship is
+         replaced by the first roster faction that has one. Returns the ship, or null -->
+    <library name="HG_Make_Ship" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Size"/>
+        <param name="Tags" default="tag.military"/>
+        <param name="Near" default="null"/>
+        <param name="Sector" default="null"/>
+        <param name="X" default="0"/>
+        <param name="Z" default="0"/>
+        <param name="Owner" default="faction.player"/>
+      </params>
+      <actions>
+        <set_value name="$ship" exact="null"/>
+        <set_value name="$from" exact="$Faction"/>
+        <get_ship_definition reference="$def" faction="$Faction" size="$Size" tags="$Tags"/>
+        <do_if value="not $def">
+          <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
+            <do_if value="not $def">
+              <get_ship_definition reference="$def" faction="$f" size="$Size" tags="$Tags"/>
+              <set_value name="$from" exact="$f"/>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="$def and $Near">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Owner" overridenpc="true"/>
+            <pilot>
+              <select faction="$from" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
+          </create_ship>
+        </do_if>
+        <do_elseif value="$def and $Sector">
+          <create_ship name="$ship" ref="$def" sector="$Sector">
+            <owner exact="$Owner" overridenpc="true"/>
+            <pilot>
+              <select faction="$from" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos value="position.[0, 0, 0]" allowyaxis="false"/>
+          </create_ship>
+        </do_elseif>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: ship %s %s (%s, %s ship, owner %s, %s, purpose %s) in %s'.[@$ship.idcode, @$ship.knownname, @$from.id, $Size, @$ship.owner.id, @$ship.class, @$ship.primarypurpose, @$ship.sector.knownname]"/>
+        <return value="if @$ship.exists then $ship else null"/>
+      </actions>
+    </library>
+
+    <!-- The HQ for a hunter group test (Kind = the run kind): Hunt_Fixture's, or with LostSector
+         a roster faction whose HQ is in a sector it doesn't own (showcase: the made Hapes HQ, if
+         Hapes doesn't own the showcase sector; universe: the first such active faction). Returns
+         Hunt_Fixture's table and $skip (true when the run has no such HQ) -->
+    <library name="HG_Fixture" purpose="run_actions">
+      <params>
+        <param name="Kind"/>
+        <param name="LostSector" default="false"/>
+      </params>
+      <actions>
+        <do_if value="$LostSector and $Kind == 'universe'">
+          <set_value name="$faction" exact="null"/>
+          <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
+            <do_if value="not $faction and $f.isactive and @$f.headquarters.exists and @$f.headquarters.sector.owner != $f">
+              <set_value name="$faction" exact="$f"/>
+            </do_if>
+          </do_for_each>
+          <set_value name="$fx" exact="table[$faction = $faction, $hq = @$faction.headquarters, $sector = @$faction.headquarters.sector, $made = false, $problem = if $faction then '' else 'no roster faction is active with an HQ in a sector it does not own', $skip = not $faction]"/>
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: HQ fixture %s, HQ %s %s in %s (sector owner %s)'.[@$faction.id, @$fx.$hq.idcode, @$fx.$hq.knownname, @$fx.$sector.knownname, @$fx.$sector.owner.id]"/>
+        </do_if>
+        <do_else>
+          <run_actions ref="Hunt_Fixture" result="$fx">
+            <param name="Kind" value="$Kind"/>
+          </run_actions>
+          <set_value name="$fx.$skip" exact="false"/>
+          <do_if value="$LostSector and $fx.$problem == '' and @$fx.$sector.owner == $fx.$faction">
+            <set_value name="$fx.$problem" exact="'%s owns the HQ sector %s, so its HQ is not in a lost sector'.[$fx.$faction.id, $fx.$sector.knownname]"/>
+            <set_value name="$fx.$skip" exact="true"/>
+          </do_if>
+        </do_else>
+        <return value="$fx"/>
+      </actions>
+    </library>
+
+    <!-- Ends a hunter group test: its one verdict (Report), then its fixtures cleared (each of
+         Hunters, which may have left the group, then Clear_Fixtures with Ships and Station), the
+         state it changed restored from Restore (table[$relfaction, $relation]: that faction's
+         relation to the player; $board: Head Hunter's Capturable Head Hunters option; $money: the
+         player's money), and Test cancelled, with its listening cues -->
+    <library name="HG_End" purpose="run_actions">
+      <params>
+        <param name="Test"/>
+        <param name="Id"/>
+        <param name="Verdict"/>
+        <param name="Expected"/>
+        <param name="Saw"/>
+        <param name="Ships"/>
+        <param name="Hunters" default="[]"/>
+        <param name="Station" default="null"/>
+        <param name="Restore" default="table[]"/>
+      </params>
+      <actions>
+        <signal_cue_instantly cue="Report" param="table[$id = $Id, $verdict = $Verdict, $expected = $Expected, $saw = $Saw]"/>
+        <do_for_each name="$h" in="$Hunters">
+          <do_if value="@$h.exists">
+            <destroy_object object="$h"/>
+          </do_if>
+        </do_for_each>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="$Ships"/>
+          <param name="Station" value="$Station"/>
+        </run_actions>
+        <do_if value="$Restore.$relfaction?">
+          <set_faction_relation faction="$Restore.$relfaction" otherfaction="faction.player" value="$Restore.$relation"/>
+        </do_if>
+        <do_if value="$Restore.$board?">
+          <set_value name="global.$HeadHunterBoardHunters" exact="$Restore.$board"/>
+        </do_if>
+        <do_if value="$Restore.$money?">
+          <do_if value="player.money lt $Restore.$money">
+            <reward_player money="$Restore.$money - player.money"/>
+          </do_if>
+          <do_elseif value="player.money gt $Restore.$money">
+            <transfer_money from="faction.player" to="faction.civilian" amount="player.money - $Restore.$money"/>
+          </do_elseif>
+        </do_if>
+        <cancel_cue cue="$Test"/>
+      </actions>
+    </library>
+
+    <!-- One hunt, checked once its hunter group has spawned (event.param.$check):
+         'roster' (19): no pin; the pick's eligible list is exactly the roster factions that are
+           active with an HQ, the pick is one of them, and a hunter spawns in its HQ sector.
+         'lost sector' (19): a roster faction whose HQ is in a sector it doesn't own is eligible,
+           picked (pinned) and its hunter spawns there.
+         'fleet' (22): a target of $size/$tags ($fighter: a fight ship or not) with $support (the
+           player's fight ships, classes) beside it, or out of its radar range ($far); the fleet
+           size is $expect, the target counted once.
+         'difficulty' (23): a lone S target at board value $value; the fleet's difficulty is
+           $difficulty and every hunter carries that difficulty's mods and the radar mod.
+         'carrier': a lone L target; an L hunter spawns and every hunter has its hunter line.
+         The fleet tests' target is 80 km from the HQ, out of the player's own ship's radar range,
+         so only the test's ships count. -->
+    <cue name="HG_Spawn_Check" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$t" exact="event.param"/>
+        <set_value name="$id" exact="$t.$id"/>
+        <set_value name="$check" exact="$t.$check"/>
+        <set_value name="$target" exact="null"/>
+        <set_value name="$ships" exact="[]"/>
+        <set_value name="$problem" exact="''"/>
+        <set_value name="$pick" exact="null"/>
+        <set_value name="$pickok" exact="true"/>
+        <set_value name="$picksaw" exact="'no pick seen'"/>
+        <set_value name="$fleet" exact="null"/>
+        <set_value name="$lines" exact="[]"/>
+        <set_value name="$phase" exact="'send'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="HG_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+          <param name="LostSector" value="$check == 'lost sector'"/>
+        </run_actions>
+        <set_value name="$far" exact="$check == 'fleet' or $check == 'difficulty' or $check == 'carrier'"/>
+        <set_value name="$size" exact="class.ship_s"/>
+        <set_value name="$tags" exact="tag.military"/>
+        <do_if value="$check == 'roster'">
+          <set_value name="$expected" exact="'the pick eligible list is the roster factions active with an HQ, the pick is one of them, and a hunter spawns in its HQ sector'"/>
+        </do_if>
+        <do_elseif value="$check == 'lost sector'">
+          <set_value name="$expected" exact="'%s, its HQ in %s owned by %s, is eligible and picked, and its hunter spawns there'.[@$fx.$faction.id, @$fx.$sector.knownname, @$fx.$sector.owner.id]"/>
+        </do_elseif>
+        <do_elseif value="$check == 'fleet'">
+          <set_value name="$size" exact="$t.$size"/>
+          <set_value name="$tags" exact="$t.$tags"/>
+          <set_value name="$expected" exact="'fleet S %s, M %s, L %s with the target counted once, and a hunter per counted ship'.[$t.$expect.$S, $t.$expect.$M, $t.$expect.$L]"/>
+        </do_elseif>
+        <do_elseif value="$check == 'difficulty'">
+          <set_value name="$expected" exact="'difficulty %s at %s Cr; every hunter has the radar mod (defined and installed), the engine mod, its difficulty weapon or shield mod and no other difficulty one'.[$t.$difficulty, $t.$value.formatted.default]"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$size" exact="class.ship_l"/>
+          <set_value name="$expected" exact="'an L hunter spawns, and every hunter has its hunter line with macro, class and type'"/>
+        </do_else>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$target">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="$size"/>
+            <param name="Tags" value="$tags"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="if $far then 0 else 10km"/>
+            <param name="Z" value="if $far then 80km else 0"/>
+          </run_actions>
+          <append_to_list name="$ships" exact="$target"/>
+          <do_if value="not $target">
+            <set_value name="$problem" exact="'creating the target ship failed'"/>
+          </do_if>
+          <do_elseif value="$far and @player.ship.sector == $target.sector and player.ship.distanceto.{$target} le $target.currentradarrange">
+            <set_value name="$problem" exact="'your own ship is in the target radar range (%s of %s)'.[player.ship.distanceto.{$target}, $target.currentradarrange]"/>
+          </do_elseif>
+          <do_elseif value="$check == 'fleet' and ($target.primarypurpose == purpose.fight) != $t.$fighter">
+            <set_value name="$problem" exact="'the target %s has purpose %s, not the one the test needs'.[$target.knownname, $target.primarypurpose]"/>
+          </do_elseif>
+          <do_if value="$check == 'fleet' and $problem == ''">
+            <do_all exact="$t.$support.count" counter="$i">
+              <run_actions ref="HG_Make_Ship" result="$s">
+                <param name="Faction" value="$fx.$faction"/>
+                <param name="Size" value="$t.$support.{$i}"/>
+                <param name="Near" value="if $t.$far then $fx.$hq else $target"/>
+                <param name="X" value="if $t.$far then -10km - 2km * $i else 1km * $i"/>
+              </run_actions>
+              <append_to_list name="$ships" exact="$s"/>
+              <do_if value="not $s">
+                <set_value name="$problem" exact="'creating support ship %s failed'.[$i]"/>
+              </do_if>
+              <do_elseif value="$s.primarypurpose != purpose.fight">
+                <set_value name="$problem" exact="'support ship %s has purpose %s, not fight'.[$s.knownname, $s.primarypurpose]"/>
+              </do_elseif>
+              <do_elseif value="($s.distanceto.{$target} le $target.currentradarrange) == $t.$far">
+                <set_value name="$problem" exact="'support ship %s is %s from the target, radar range %s'.[$s.knownname, $s.distanceto.{$target}, $target.currentradarrange]"/>
+              </do_elseif>
+            </do_all>
+          </do_if>
+        </do_if>
+        <do_if value="$fx.$problem != '' or $problem != ''">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $fx.$skip or ($kind == 'universe' and $fx.$problem != '') then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else $problem"/>
+            <param name="Ships" value="$ships"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$target"/>
+            <param name="Value" value="if $t.$value? then $t.$value else 100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="if $check == 'roster' then null else $fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$limit" exact="Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_SC_Send">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$phase" exact="'spawn'"/>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$target"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_SC_Pick">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
+            <check_value value="event.param.$target == $target"/>
+          </conditions>
+          <actions>
+            <set_value name="$eligible" exact="if typeof event.param.$eligible == datatype.list then event.param.$eligible else []"/>
+            <set_value name="$pick" exact="event.param.$faction"/>
+            <set_value name="$bad" exact="''"/>
+            <do_for_each name="$f" in="$eligible">
+              <do_if value="not md.HH_SWI_Checks.Roster.$factions.indexof.{$f}">
+                <set_value name="$bad" exact="$bad + ' %s eligible, not in the roster;'.[$f.id]"/>
+              </do_if>
+              <do_elseif value="not $f.isactive or not @$f.headquarters.exists">
+                <set_value name="$bad" exact="$bad + ' %s eligible though inactive or with no HQ;'.[$f.id]"/>
+              </do_elseif>
+            </do_for_each>
+            <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
+              <do_if value="not $eligible.indexof.{$f} and $f.isactive and @$f.headquarters.exists">
+                <set_value name="$bad" exact="$bad + ' %s skipped though active with an HQ;'.[$f.id]"/>
+              </do_if>
+            </do_for_each>
+            <do_if value="not $eligible.indexof.{$pick}">
+              <set_value name="$bad" exact="$bad + ' picked %s, not eligible;'.[@$pick.id]"/>
+            </do_if>
+            <do_if value="$check == 'lost sector' and $pick != $fx.$faction">
+              <set_value name="$bad" exact="$bad + ' %s not picked;'.[$fx.$faction.id]"/>
+            </do_if>
+            <set_value name="$pickok" exact="$bad == ''"/>
+            <set_value name="$picksaw" exact="'picked %s; %s of %s roster factions eligible%s'.[@$pick.id, $eligible.count, md.HH_SWI_Checks.Roster.$factions.count, if $bad == '' then '' else ';' + $bad]"/>
+            <do_if value="not $pickok and ($check == 'roster' or $check == 'lost sector')">
+              <run_actions ref="HG_End">
+                <param name="Test" value="$Test"/>
+                <param name="Id" value="$id"/>
+                <param name="Verdict" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="$picksaw"/>
+                <param name="Ships" value="$ships"/>
+                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              </run_actions>
+            </do_if>
+          </actions>
+        </cue>
+
+        <cue name="HG_SC_Fleet">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Fleet_Size"/>
+            <check_value value="event.param.$target == $target"/>
+          </conditions>
+          <actions>
+            <set_value name="$fleet" exact="event.param"/>
+          </actions>
+        </cue>
+
+        <!-- Every hunter the helper writes a hunter line for (the carrier check) -->
+        <cue name="HG_SC_Line" instantiate="true">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Spawned"/>
+          </conditions>
+          <actions>
+            <append_to_list name="$lines" exact="event.param.$hunter"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_SC_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <!-- The other sizes spawn a moment after the first -->
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$settle" exact="player.age + 5s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_SC_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $settle"/>
+          </conditions>
+          <actions>
+            <set_value name="$hunters" exact="global.$HHHunters.list"/>
+            <set_value name="$ok" exact="false"/>
+            <set_value name="$classes" exact="table[$S = 0, $M = 0, $L = 0]"/>
+            <do_for_each name="$h" in="$hunters">
+              <do_if value="$h.isclass.ship_s">
+                <set_value name="$classes.$S" operation="add"/>
+              </do_if>
+              <do_elseif value="$h.isclass.ship_m">
+                <set_value name="$classes.$M" operation="add"/>
+              </do_elseif>
+              <do_elseif value="$h.isclass.ship_l">
+                <set_value name="$classes.$L" operation="add"/>
+              </do_elseif>
+            </do_for_each>
+            <set_value name="$hunterssaw" exact="'%s hunters (S %s, M %s, L %s)'.[$hunters.count, $classes.$S, $classes.$M, $classes.$L]"/>
+            <do_if value="$check == 'roster' or $check == 'lost sector'">
+              <set_value name="$where" exact="@$hunters.{1}.sector"/>
+              <set_value name="$ok" exact="$pickok and $where == @$pick.headquarters.sector"/>
+              <set_value name="$saw" exact="'%s; %s, the first in %s (the HQ sector %s)'.[$picksaw, $hunterssaw, @$where.knownname, @$pick.headquarters.sector.knownname]"/>
+            </do_if>
+            <do_elseif value="$check == 'fleet'">
+              <set_value name="$once" exact="0"/>
+              <do_for_each name="$s" in="if typeof @$fleet.$near == datatype.list then $fleet.$near else []">
+                <do_if value="$s == $target">
+                  <set_value name="$once" operation="add"/>
+                </do_if>
+              </do_for_each>
+              <set_value name="$total" exact="@$fleet.$S + @$fleet.$M + @$fleet.$L"/>
+              <set_value name="$ok" exact="$fleet != null and $fleet.$S == $t.$expect.$S and $fleet.$M == $t.$expect.$M and $fleet.$L == $t.$expect.$L and $once == 1 and $hunters.count gt 0 and $hunters.count le $total"/>
+              <set_value name="$saw" exact="'fleet S %s, M %s, L %s; the target counted %s times among %s ships near it; %s'.[@$fleet.$S, @$fleet.$M, @$fleet.$L, $once, if typeof @$fleet.$near == datatype.list then $fleet.$near.count else 0, $hunterssaw]"/>
+            </do_elseif>
+            <do_elseif value="$check == 'difficulty'">
+              <set_value name="$radar" exact="ware.mod_ship_radarrange_01_mk1_headhunter"/>
+              <set_value name="$sets" exact="[[ware.mod_shield_rechargedelay_01_mk1, ware.mod_weapon_damage_01_mk1], [ware.mod_shield_capacity_01_mk2, ware.mod_weapon_damage_04_mk2], [ware.mod_shield_capacity_02_mk3, ware.mod_weapon_damage_02_mk3]]"/>
+              <set_value name="$bad" exact="''"/>
+              <set_value name="$modsaw" exact="''"/>
+              <do_for_each name="$h" in="$hunters">
+                <set_value name="$own" exact="false"/>
+                <set_value name="$other" exact="''"/>
+                <do_all exact="3" counter="$d">
+                  <do_for_each name="$w" in="$sets.{$d}">
+                    <do_if value="($w.isweaponmod and @$h.hasweaponmod.{$w}) or ($w.isshieldmod and @$h.hasshieldmod.{$w})">
+                      <do_if value="$d == $t.$difficulty">
+                        <set_value name="$own" exact="true"/>
+                      </do_if>
+                      <do_else>
+                        <set_value name="$other" exact="$other + ' ' + $w.id"/>
+                      </do_else>
+                    </do_if>
+                  </do_for_each>
+                </do_all>
+                <set_value name="$hasradar" exact="@$h.hasshipmod.{$radar} == true"/>
+                <set_value name="$hasengine" exact="@$h.hasenginemod.{ware.mod_engine_travelthrust_01_mk3} == true"/>
+                <do_if value="not $hasradar or not $hasengine or not $own or $other != ''">
+                  <set_value name="$bad" exact="$bad + ' %s radar %s, engine %s, own %s, others:%s;'.[$h.idcode, $hasradar, $hasengine, $own, if $other == '' then ' none' else $other]"/>
+                </do_if>
+                <set_value name="$modsaw" exact="$modsaw + ' %s %s;'.[$h.idcode, $h.class]"/>
+              </do_for_each>
+              <set_value name="$ok" exact="@$fleet.$difficulty == $t.$difficulty and $radar.isequipmentmod and $hunters.count gt 0 and $bad == ''"/>
+              <set_value name="$saw" exact="'difficulty %s; radar mod defined %s; %s:%s%s'.[@$fleet.$difficulty, $radar.isequipmentmod, $hunterssaw, $modsaw, if $bad == '' then ' each with its mods' else '; wrong:' + $bad]"/>
+            </do_elseif>
+            <do_else>
+              <set_value name="$bad" exact="''"/>
+              <set_value name="$listsaw" exact="''"/>
+              <do_for_each name="$h" in="$hunters">
+                <do_if value="not $lines.indexof.{$h} or not @$h.macro.id or not @$h.class or not @$h.type">
+                  <set_value name="$bad" exact="$bad + ' ' + $h.idcode"/>
+                </do_if>
+                <set_value name="$listsaw" exact="$listsaw + ' %s %s macro %s, class %s, type %s%s;'.[$h.idcode, $h.knownname, @$h.macro.id, @$h.class, @$h.type, if @$h.type == shiptype.carrier then ' CARRIER' else '']"/>
+              </do_for_each>
+              <set_value name="$ok" exact="$classes.$L gt 0 and $bad == ''"/>
+              <set_value name="$saw" exact="'fleet L %s; %s:%s%s'.[@$fleet.$L, $hunterssaw, $listsaw, if $bad == '' then ' each with its hunter line' else '; no hunter line or no macro, class or type:' + $bad]"/>
+            </do_else>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="$saw"/>
+              <param name="Ships" value="$ships"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_SC_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for the hunter group (limit %s); %s'.[$limit, $picksaw]"/>
+              <param name="Ships" value="$ships"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 19, an HQ destroyed: showcase only (the universe run's HQs are real). The made Hapes HQ
+         is destroyed, then hunters (pinned to Hapes) are sent. Passes when Hapes is skipped in
+         the pick (no HQ) and not picked; when no roster faction is left eligible, when no hunter
+         group spawns either (the pick line says none) -->
+    <cue name="HG_No_HQ" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$target" exact="null"/>
+        <set_value name="$phase" exact="'destroy'"/>
+        <set_value name="$hqgone" exact="null"/>
+        <set_value name="$saw" exact="'no pick seen'"/>
+        <set_value name="$noneat" exact="0s"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="'showcase'"/>
+        </run_actions>
+        <set_value name="$expected" exact="'%s, its HQ destroyed, is skipped in the pick (no HQ) and not picked; with no faction eligible no hunter group spawns'.[@$fx.$faction.id]"/>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$target">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $target">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+            <param name="Ships" value="[$target]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$target"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$limit" exact="Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_NH_Destroy">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: destroying the %s HQ %s %s'.[$id, $fx.$faction.id, @$fx.$hq.idcode, @$fx.$hq.knownname]"/>
+            <destroy_object object="$fx.$hq" explosion="true"/>
+          </actions>
+        </cue>
+
+        <!-- A few seconds later: destroy_object takes effect a frame on -->
+        <cue name="HG_NH_Send">
+          <delay exact="4s"/>
+          <actions>
+            <set_value name="$hqgone" exact="not @$fx.$faction.headquarters.exists"/>
+            <set_value name="$phase" exact="'pick'"/>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$target"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_NH_Pick">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
+            <check_value value="event.param.$target == $target"/>
+          </conditions>
+          <actions>
+            <set_value name="$eligible" exact="if typeof event.param.$eligible == datatype.list then event.param.$eligible else []"/>
+            <set_value name="$saw" exact="'HQ gone %s; %s eligible; picked %s'.[$hqgone, $eligible.count, @event.param.$faction.id]"/>
+            <set_value name="$noneat" exact="player.age"/>
+            <do_if value="$eligible.indexof.{$fx.$faction}">
+              <set_value name="$phase" exact="'eligible'"/>
+            </do_if>
+            <do_elseif value="$eligible.count == 0">
+              <set_value name="$phase" exact="'none'"/>
+            </do_elseif>
+            <do_else>
+              <set_value name="$phase" exact="if event.param.$faction == $fx.$faction then 'eligible' else 'other'"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="HG_NH_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'eligible' or ($phase == 'none' and player.age ge $noneat + 10s) or ($phase == 'other' and @global.$HHHunters.count gt 0)"/>
+          </conditions>
+          <actions>
+            <set_value name="$ok" exact="$phase == 'other' or ($phase == 'none' and not @global.$HHHunters.count)"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; %s hunters out%s'.[$saw, @global.$HHHunters.count, if $phase == 'eligible' then '; the faction with no HQ was still eligible or picked' else '']"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Station" value="$fx.$hq"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_NH_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for the pick (limit %s); %s'.[$limit, $saw]"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Station" value="$fx.$hq"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 20, the give-up: a lone S target 80 km from the HQ, in the HQ's sector, taken off the
+         board's all-wanted group (global.$HHAllWanted), which the hunters' radar handler reads,
+         so no hunter ever has it as a contact: it is off their radar, though still the hunt
+         target. Passes when the leader searches the sector for the search time its order was
+         given (3 min fast, 20 min off) before it gets MoveDie, and the hunter group empties by
+         the lifetime plus two timer ticks after the spawn (HunterTimer back on for its orphan
+         check, as in play). -->
+    <cue name="HG_Give_Up" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$target" exact="null"/>
+        <set_value name="$hunters" exact="[]"/>
+        <set_value name="$search" exact="if @md.HH_SWI_Checks.Fast.$on then 3min else 20min"/>
+        <set_value name="$camp" exact="null"/>
+        <set_value name="$gaveup" exact="null"/>
+        <set_value name="$emptyafter" exact="null"/>
+        <set_value name="$repick" exact="false"/>
+        <set_value name="$leaderorder" exact="'none yet'"/>
+        <set_value name="$expected" exact="'with the hunt target off the hunters radar, the leader searches for its search time (%s) before MoveDie, and the hunter group empties within the lifetime (%s) plus two timer ticks of the spawn'.[$search, Runner.$lifetime]"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$target">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="Z" value="80km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $target">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+            <param name="Ships" value="[$target]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$target"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <remove_from_group group="global.$HHAllWanted" object="$target"/>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'send'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_GU_Send">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$phase" exact="'spawn'"/>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$target"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_GU_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <set_value name="$spawnat" exact="player.age"/>
+            <set_value name="$leader" exact="global.$HHHunters.{1}"/>
+            <set_value name="$hunters" exact="global.$HHHunters.list"/>
+            <set_value name="$phase" exact="'search'"/>
+            <set_value name="$deadline" exact="player.age + Runner.$lifetime"/>
+          </actions>
+        </cue>
+
+        <!-- The leader's order, each second until it is MoveDie (the delay: a cue that resets
+             itself with its conditions true fires again in the same frame) -->
+        <cue name="HG_GU_Search" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'search'"/>
+          </conditions>
+          <delay exact="1s"/>
+          <actions>
+            <do_if value="not $camp">
+              <set_value name="$camp" exact="@$leader.defaultorder.$timetocamp"/>
+            </do_if>
+            <set_value name="$leaderorder" exact="'%s %s on %s'.[@$leader.idcode, @$leader.knownname, @$leader.order.id]"/>
+            <do_if value="@$leader.order.id == 'MoveDie'">
+              <set_value name="$gaveup" exact="player.age - $spawnat"/>
+              <set_value name="$phase" exact="'empty'"/>
+              <set_value name="$deadline" exact="$spawnat + Runner.$lifetime + Runner.$timer * 2"/>
+              <!-- HunterTimer back on, for its orphan check -->
+              <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
+            </do_if>
+            <do_else>
+              <reset_cue cue="this"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="HG_GU_Empty" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'empty' and not @global.$HHHunters.count"/>
+          </conditions>
+          <actions>
+            <set_value name="$emptyafter" exact="player.age - $spawnat"/>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+            <set_value name="$endat" exact="player.age"/>
+            <set_value name="$phase" exact="'end'"/>
+          </actions>
+        </cue>
+
+        <!-- HunterTimer can clear the group and pick again in one tick, before HG_GU_Empty sees
+             it empty; the new pick goes to the same target, which is still wanted -->
+        <cue name="HG_GU_Pick">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
+            <check_value value="$phase == 'empty'"/>
+          </conditions>
+          <actions>
+            <set_value name="$emptyafter" exact="player.age - $spawnat"/>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+            <set_value name="$repick" exact="true"/>
+            <set_value name="$endat" exact="player.age"/>
+            <set_value name="$phase" exact="'end'"/>
+          </actions>
+        </cue>
+
+        <!-- Once a new pick's hunters (if any) have spawned, so none spawns after the clear -->
+        <cue name="HG_GU_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'end' and (not $repick or (@global.$HHHunters.count gt 0 and player.age gt $endat + 5s) or player.age gt $endat + 30s)"/>
+          </conditions>
+          <actions>
+            <set_value name="$ok" exact="$camp == $search and $gaveup ge $camp"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s hunters; the leader order search time %s; MoveDie %s after the spawn; the group empty %s after the spawn'.[$hunters.count, $camp, $gaveup, $emptyafter]"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_GU_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase != 'end' and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for %s; the leader %s; search time %s; hunters out %s'.[if $phase == 'search' then 'the leader to give up' else if $phase == 'empty' then 'the hunter group to empty' else 'the hunter group to spawn', $leaderorder, $camp, @global.$HHHunters.count]"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 20, travel and follow: universe only (the showcase has one sector). The target is in a
+         sector other than the HQ's; then it is warped to a third sector. Passes when the hunters
+         spawn in the HQ sector with the leader sent to the target's sector, and the leader's
+         destination follows the target to the third (Head Hunter's own changed-sector handler) -->
+    <cue name="HG_Follow" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$target" exact="null"/>
+        <set_value name="$s1" exact="null"/>
+        <set_value name="$s2" exact="null"/>
+        <set_value name="$saw" exact="'no hunter group yet'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <do_if value="$fx.$problem == ''">
+          <do_if value="player.sector != $fx.$sector">
+            <set_value name="$s1" exact="player.sector"/>
+          </do_if>
+          <find_sector name="$sectors" space="player.galaxy" multiple="true"/>
+          <do_for_each name="$s" in="$sectors">
+            <do_if value="$s != $fx.$sector and $s != $s1">
+              <do_if value="not $s1">
+                <set_value name="$s1" exact="$s"/>
+              </do_if>
+              <do_elseif value="not $s2">
+                <set_value name="$s2" exact="$s"/>
+              </do_elseif>
+            </do_if>
+          </do_for_each>
+          <do_if value="$s1 and $s2">
+            <run_actions ref="HG_Make_Ship" result="$target">
+              <param name="Faction" value="$fx.$faction"/>
+              <param name="Size" value="class.ship_s"/>
+              <param name="Sector" value="$s1"/>
+            </run_actions>
+          </do_if>
+        </do_if>
+        <set_value name="$expected" exact="'the hunters spawn in the HQ sector %s with the leader sent to the target sector %s; when the target moves to %s the leader destination follows'.[@$fx.$sector.knownname, @$s1.knownname, @$s2.knownname]"/>
+        <do_if value="$fx.$problem != '' or not $target">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed (sectors %s, %s)'.[@$s1.knownname, @$s2.knownname]"/>
+            <param name="Ships" value="[$target]"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$target"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'send'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_FO_Send">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$phase" exact="'spawn'"/>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$target"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_FO_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <!-- Its order's handlers start a moment after the order -->
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$settle" exact="player.age + 5s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_FO_Move" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $settle"/>
+          </conditions>
+          <actions>
+            <set_value name="$leader" exact="global.$HHHunters.{1}"/>
+            <set_value name="$saw" exact="'leader %s %s spawned in %s, sent to %s'.[$leader.idcode, $leader.knownname, @$leader.sector.knownname, @$leader.defaultorder.$destination.knownname]"/>
+            <do_if value="@$leader.sector != $fx.$sector or @$leader.defaultorder.$destination != $s1">
+              <run_actions ref="HG_End">
+                <param name="Test" value="$Test"/>
+                <param name="Id" value="$id"/>
+                <param name="Verdict" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="$saw"/>
+                <param name="Ships" value="[$target]"/>
+              </run_actions>
+            </do_if>
+            <do_else>
+              <warp object="$target" sector="$s2">
+                <safepos value="position.[0, 0, 0]" allowyaxis="false"/>
+              </warp>
+              <set_value name="$phase" exact="'follow'"/>
+              <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="HG_FO_Follow" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'follow' and @$leader.defaultorder.$destination == $s2"/>
+          </conditions>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'PASS'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; then sent to %s'.[$saw, $s2.knownname]"/>
+              <param name="Ships" value="[$target]"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_FO_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="($phase == 'spawn' or $phase == 'follow') and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for %s; %s; the target in %s, the leader sent to %s'.[if $phase == 'spawn' then 'the hunter group' else 'the leader to follow', $saw, @$target.sector.knownname, @$leader.defaultorder.$destination.knownname]"/>
+              <param name="Ships" value="[$target]"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 21: a hunter before and after it has the target on radar. Its faction is set neutral to
+         the player for the test (restored after), so "not hostile before contact" is the hunter's
+         own state, not the faction's relation. Passes when, at spawn, the hunter has its
+         ordinary name and isn't hostile to the player, and after contact its name is that name
+         plus " Head Hunter", it is hostile, and its ID code is the same -->
+    <cue name="HG_Contact" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$target" exact="null"/>
+        <set_value name="$h" exact="null"/>
+        <set_value name="$restore" exact="table[]"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <set_value name="$expected" exact="'before contact a %s hunter has its ordinary name and is not hostile to the player; after contact its name ends Head Hunter, it is hostile, its ID code unchanged'.[@$fx.$faction.id]"/>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$target">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $target">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+            <param name="Ships" value="[$target]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <set_value name="$restore" exact="table[$relfaction = $fx.$faction, $relation = $fx.$faction.relationto.{faction.player}]"/>
+          <set_faction_relation faction="$fx.$faction" otherfaction="faction.player" value="0"/>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$target"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'spawn'"/>
+          <set_value name="$limit" exact="Runner.$timer * 3"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_CT_Send">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$target"/>
+          </actions>
+        </cue>
+
+        <!-- The first hunter, as HuntersCreated hands it over: before its hunt order, so before
+             any contact -->
+        <cue name="HG_CT_First">
+          <conditions>
+            <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Spawned"/>
+          </conditions>
+          <actions>
+            <set_value name="$h" exact="event.param.$hunter"/>
+            <set_value name="$name0" exact="$h.knownname"/>
+            <set_value name="$code0" exact="$h.idcode"/>
+            <set_value name="$hostile0" exact="$h.ishostileto.{faction.player}"/>
+            <set_value name="$phase" exact="'contact'"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_CT_Contact" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'contact' and @$h.exists and $h.knownname == $name0 + ' Head Hunter'"/>
+          </conditions>
+          <actions>
+            <set_value name="$hostile1" exact="$h.ishostileto.{faction.player}"/>
+            <set_value name="$ok" exact="not $hostile0 and $hostile1 and $h.idcode == $code0"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'at spawn %s %s (%s), hostile %s; after contact %s %s, hostile %s'.[$code0, $name0, $h.owner.id, $hostile0, $h.idcode, $h.knownname, $hostile1]"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_CT_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out waiting for %s (limit %s); the hunter %s %s, hostile %s'.[if $phase == 'contact' then 'contact' else 'the hunter group', $limit, @$h.idcode, @$h.knownname, @$h.ishostileto.{faction.player}]"/>
+              <param name="Ships" value="[$target]"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 24, the payoff: Head Hunter's own PayoffBounty, signalled through the helper's stand-in
+         for the conversation choice (extensions/chillheadhunter/md/headhunterhunted.xml), with
+         $PayoffAmount set to 10x the board figure as StartTalk sets it for the choice. The
+         leader's hunt order target stands in for "the choice names A". Passes when the leader
+         hunts A; with less money than the payoff nothing changes (money, the board, the hunters'
+         orders); with enough, the payoff leaves the account, A leaves the board and every hunter
+         gets MoveDie. The player's money is restored after. -->
+    <cue name="HG_Payoff" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$A" exact="null"/>
+        <set_value name="$restore" exact="table[$money = player.money]"/>
+        <set_value name="$saw" exact="'no hunter group yet'"/>
+        <set_value name="$expected" exact="'the leader hunts A; without the money the payoff changes nothing; with it the payoff (10x the board value) leaves the account, A leaves the board, every hunter gets MoveDie'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$A">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $A">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+            <param name="Ships" value="[$A]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$A"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'spawn'"/>
+          <set_value name="$limit" exact="Runner.$timer + 30s"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_PO_Send">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$A"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_PO_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$at" exact="player.age + 5s"/>
+          </actions>
+        </cue>
+
+        <!-- Too little money; PayoffBounty reset now, seconds before its signal (a reset cue
+             misses events in its own frame), so it listens to this leader's pilot -->
+        <cue name="HG_PO_Arm" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$leader" exact="global.$HHHunters.{1}"/>
+            <set_value name="$named" exact="@$leader.defaultorder.$target == $A"/>
+            <set_value name="$pay" exact="global.$HeadHunterWantedTracker.{$A}.$value * 10"/>
+            <set_value name="md.HeadHunterHunted.Init.$PayoffAmount" exact="$pay"/>
+            <do_if value="player.money ge $pay">
+              <transfer_money from="faction.player" to="faction.civilian" amount="player.money - $pay + 1000Cr"/>
+            </do_if>
+            <set_value name="$money1" exact="player.money"/>
+            <reset_cue cue="md.HeadHunterHunted.PayoffBounty"/>
+            <set_value name="$phase" exact="'refuse'"/>
+            <set_value name="$at" exact="player.age + 2s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_PO_Refuse" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'refuse' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <signal_objects object="$leader.pilot" param="'hhswi_payoff'"/>
+            <set_value name="$phase" exact="'refused'"/>
+            <set_value name="$at" exact="player.age + 3s"/>
+          </actions>
+        </cue>
+
+        <!-- The refusal checked; then enough money, and the choice again -->
+        <cue name="HG_PO_Pay" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'refused' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$movedie" exact="0"/>
+            <do_for_each name="$h" in="global.$HHHunters">
+              <do_if value="@$h.order.id == 'MoveDie'">
+                <set_value name="$movedie" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <set_value name="$refuseok" exact="player.money == $money1 and global.$HeadHunterWantedTracker.{$A}? and @global.$HHAllPlayerWanted.indexof.{$A} gt 0 and $movedie == 0"/>
+            <set_value name="$saw" exact="'leader %s %s hunting %s; payoff %s Cr; without the money: %s Cr moved, A on the board %s, %s hunters on MoveDie'.[@$leader.idcode, @$leader.knownname, @$leader.defaultorder.$target.knownname, $pay.formatted.default, ($money1 - player.money).formatted.default, global.$HeadHunterWantedTracker.{$A}?, $movedie]"/>
+            <do_if value="player.money lt $pay">
+              <reward_player money="$pay - player.money + 1000Cr"/>
+            </do_if>
+            <set_value name="$money2" exact="player.money"/>
+            <signal_objects object="$leader.pilot" param="'hhswi_payoff'"/>
+            <set_value name="$phase" exact="'paid'"/>
+            <set_value name="$at" exact="player.age + 3s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_PO_Paid" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'paid' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$moving" exact="0"/>
+            <set_value name="$there" exact="0"/>
+            <do_for_each name="$h" in="global.$HHHunters">
+              <set_value name="$there" operation="add"/>
+              <do_if value="@$h.order.id == 'MoveDie'">
+                <set_value name="$moving" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <set_value name="$moved" exact="$money2 - player.money"/>
+            <set_value name="$onboard" exact="global.$HeadHunterWantedTracker.{$A}? or @global.$HHAllPlayerWanted.indexof.{$A} gt 0 or @global.$HHAllWanted.indexof.{$A} gt 0"/>
+            <set_value name="$ok" exact="$named and $refuseok and $moved == $pay and not $onboard and $there gt 0 and $moving == $there"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; with it: %s Cr moved, A on the board %s, %s of %s hunters on MoveDie'.[$saw, $moved.formatted.default, $onboard, $moving, $there]"/>
+              <param name="Ships" value="[$A]"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_PO_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out in phase %s (limit %s); %s'.[$phase, $limit, $saw]"/>
+              <param name="Ships" value="[$A]"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 25: "Capturable Head Hunters" (global.$HeadHunterBoardHunters) set to event.param
+         $capturable for the hunt (restored after). Two player-owned S ships, the wanted target
+         and a fighter beside it, so the group has two hunters at least. Passes when every hunter
+         is capturable as the option says; with it on, a hunter taken by the player (set_owner,
+         the stand-in for a boarding or a claimed bail) leaves the hunter group and the leader
+         stays in it, still hunting -->
+    <cue name="HG_Capturable" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$on" exact="event.param.$capturable"/>
+        <set_value name="$A" exact="null"/>
+        <set_value name="$F" exact="null"/>
+        <set_value name="$hunters" exact="[]"/>
+        <set_value name="$restore" exact="table[$board = @global.$HeadHunterBoardHunters]"/>
+        <set_value name="$expected" exact="if $on then 'with Capturable Head Hunters on every hunter is capturable, and one taken by the player leaves the hunter group while the leader keeps hunting' else 'with Capturable Head Hunters off no hunter is capturable'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$A">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+          </run_actions>
+          <do_if value="$A">
+            <run_actions ref="HG_Make_Ship" result="$F">
+              <param name="Faction" value="$fx.$faction"/>
+              <param name="Size" value="class.ship_s"/>
+              <param name="Near" value="$A"/>
+              <param name="X" value="1km"/>
+            </run_actions>
+          </do_if>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $A or not $F">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the ships failed (target %s, fighter %s)'.[$A, $F]"/>
+            <param name="Ships" value="[$A, $F]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <set_value name="global.$HeadHunterBoardHunters" exact="$on"/>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$A"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'spawn'"/>
+          <set_value name="$limit" exact="Runner.$timer + 30s"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_CP_Send">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$A"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_CP_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$at" exact="player.age + 5s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_CP_Check" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$hunters" exact="global.$HHHunters.list"/>
+            <set_value name="$leader" exact="global.$HHHunters.{1}"/>
+            <set_value name="$as" exact="0"/>
+            <do_for_each name="$h" in="$hunters">
+              <do_if value="$h.iscapturable == $on">
+                <set_value name="$as" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <set_value name="$saw" exact="'%s of %s hunters capturable %s'.[$as, $hunters.count, $on]"/>
+            <do_if value="not $on or $hunters.count lt 2 or $as != $hunters.count">
+              <run_actions ref="HG_End">
+                <param name="Test" value="$Test"/>
+                <param name="Id" value="$id"/>
+                <param name="Verdict" value="if $as == $hunters.count and $hunters.count gt 0 and not $on then 'PASS' else 'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="$saw + (if $on and $hunters.count lt 2 then '; two hunters needed to take one' else '')"/>
+                <param name="Ships" value="[$A, $F]"/>
+                <param name="Hunters" value="$hunters"/>
+                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                <param name="Restore" value="$restore"/>
+              </run_actions>
+            </do_if>
+            <do_else>
+              <set_value name="$taken" exact="$hunters.{$hunters.count}"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: the player takes hunter %s %s'.[$id, $taken.idcode, $taken.knownname]"/>
+              <set_owner object="$taken" faction="faction.player"/>
+              <set_value name="$phase" exact="'taken'"/>
+              <set_value name="$at" exact="player.age + 2s"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="HG_CP_Taken" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'taken' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$left" exact="not global.$HHHunters.indexof.{$taken} and $taken.isplayerowned"/>
+            <set_value name="$stays" exact="global.$HHHunters.indexof.{$leader} gt 0 and @$leader.order.id != 'MoveDie'"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $left and $stays then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; taken %s: player-owned %s, in the group %s; leader %s in the group %s, on %s; %s hunters left in the group'.[$saw, $taken.idcode, $taken.isplayerowned, global.$HHHunters.indexof.{$taken} gt 0, $leader.idcode, global.$HHHunters.indexof.{$leader} gt 0, @$leader.order.id, global.$HHHunters.count]"/>
+              <param name="Ships" value="[$A, $F]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_CP_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out in phase %s (limit %s)'.[$phase, $limit]"/>
+              <param name="Ships" value="[$A, $F]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 26 en: an L hunter killed by a player-owned ship. The target, a wanted L ship, is taken
+         off the all-wanted group (as in 20's give-up), so the hunter never has it as a contact
+         and keeps the relations it spawned with; its faction is set neutral to the player for
+         the test (restored after), so a loss can show. The kill is real: a player-owned,
+         NPC-piloted fighter attacks the hunter, its shield at 0 and hull at 1 percent. Then an
+         ordinary L ship of the same faction is killed the same way (the control). Passes when
+         the hunter kill, by a player-owned ship, loses no relation with the faction and the
+         control kill does (so the check can see a loss). Run in whatever language the game is in:
+         English for the user's runs. -->
+    <cue name="HG_Hunter_Kill" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$A" exact="null"/>
+        <set_value name="$killer" exact="null"/>
+        <set_value name="$control" exact="null"/>
+        <set_value name="$hunter" exact="null"/>
+        <set_value name="$hunters" exact="[]"/>
+        <set_value name="$restore" exact="table[]"/>
+        <set_value name="$saw" exact="'no hunter group yet'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <set_value name="$expected" exact="'a player-owned ship kills a %s L hunter: no relation lost with %s; it kills an ordinary %s L ship: a loss'.[@$fx.$faction.id, @$fx.$faction.id, @$fx.$faction.id]"/>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="HG_Make_Ship" result="$A">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_l"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+          </run_actions>
+        </do_if>
+        <do_if value="$fx.$problem != '' or not $A">
+          <run_actions ref="HG_End">
+            <param name="Test" value="this"/>
+            <param name="Id" value="$id"/>
+            <param name="Verdict" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+            <param name="Ships" value="[$A]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+        </do_if>
+        <do_else>
+          <set_value name="$restore" exact="table[$relfaction = $fx.$faction, $relation = $fx.$faction.relationto.{faction.player}]"/>
+          <set_faction_relation faction="$fx.$faction" otherfaction="faction.player" value="0"/>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$A"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <remove_from_group group="global.$HHAllWanted" object="$A"/>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'spawn'"/>
+          <set_value name="$limit" exact="Runner.$timer * 4"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="HG_HK_Send">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$A"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_HK_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$at" exact="player.age + 5s"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_HK_Arm" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$hunters" exact="global.$HHHunters.list"/>
+            <do_for_each name="$h" in="$hunters">
+              <do_if value="not $hunter and $h.isclass.ship_l">
+                <set_value name="$hunter" exact="$h"/>
+              </do_if>
+            </do_for_each>
+            <do_if value="$hunter">
+              <run_actions ref="HG_Make_Ship" result="$killer">
+                <param name="Faction" value="$fx.$faction"/>
+                <param name="Size" value="class.ship_s"/>
+                <param name="Near" value="$hunter"/>
+                <param name="X" value="3km"/>
+              </run_actions>
+            </do_if>
+            <do_if value="not $hunter or not $killer">
+              <run_actions ref="HG_End">
+                <param name="Test" value="$Test"/>
+                <param name="Id" value="$id"/>
+                <param name="Verdict" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="'%s hunters, L hunter %s, killer %s'.[$hunters.count, @$hunter.knownname, @$killer.knownname]"/>
+                <param name="Ships" value="[$A, $killer]"/>
+                <param name="Hunters" value="$hunters"/>
+                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                <param name="Restore" value="$restore"/>
+              </run_actions>
+            </do_if>
+            <do_else>
+              <set_value name="$r0" exact="$fx.$faction.relationto.{faction.player}"/>
+              <set_value name="$saw" exact="'L hunter %s %s (%s, macro %s)'.[$hunter.idcode, $hunter.knownname, $hunter.owner.id, $hunter.macro.id]"/>
+              <set_object_shield object="$hunter" exact="0"/>
+              <set_object_hull object="$hunter" exact="1"/>
+              <create_order object="$killer" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="$hunter"/>
+                <param name="pursuetargets" value="true"/>
+                <param name="allowothertargets" value="false"/>
+                <param name="checkrelation" value="false"/>
+              </create_order>
+              <set_value name="$phase" exact="'kill'"/>
+            </do_else>
+          </actions>
+          <cues>
+            <cue name="HG_HK_Killed">
+              <conditions>
+                <event_object_destroyed object="$hunter"/>
+              </conditions>
+              <actions>
+                <set_value name="$killedby" exact="event.param"/>
+                <set_value name="$phase" exact="'killed'"/>
+                <set_value name="$at" exact="player.age + 3s"/>
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+
+        <!-- The control: an ordinary L ship of the same faction, killed the same way -->
+        <cue name="HG_HK_Control" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'killed' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$r1" exact="$fx.$faction.relationto.{faction.player}"/>
+            <run_actions ref="HG_Make_Ship" result="$control">
+              <param name="Faction" value="$fx.$faction"/>
+              <param name="Size" value="class.ship_l"/>
+              <param name="Near" value="$killer"/>
+              <param name="X" value="3km"/>
+              <param name="Owner" value="$fx.$faction"/>
+            </run_actions>
+            <do_if value="not $control">
+              <run_actions ref="HG_End">
+                <param name="Test" value="$Test"/>
+                <param name="Id" value="$id"/>
+                <param name="Verdict" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="'%s; creating the control ship failed'.[$saw]"/>
+                <param name="Ships" value="[$A, $killer]"/>
+                <param name="Hunters" value="$hunters"/>
+                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                <param name="Restore" value="$restore"/>
+              </run_actions>
+            </do_if>
+            <do_else>
+              <set_object_shield object="$control" exact="0"/>
+              <set_object_hull object="$control" exact="1"/>
+              <create_order object="$killer" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="$control"/>
+                <param name="pursuetargets" value="true"/>
+                <param name="allowothertargets" value="false"/>
+                <param name="checkrelation" value="false"/>
+              </create_order>
+              <set_value name="$phase" exact="'control'"/>
+            </do_else>
+          </actions>
+          <cues>
+            <cue name="HG_HK_Control_Killed">
+              <conditions>
+                <event_object_destroyed object="$control"/>
+              </conditions>
+              <actions>
+                <set_value name="$phase" exact="'controlled'"/>
+                <set_value name="$at" exact="player.age + 3s"/>
+              </actions>
+            </cue>
+          </cues>
+        </cue>
+
+        <cue name="HG_HK_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'controlled' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$r2" exact="$fx.$faction.relationto.{faction.player}"/>
+            <set_value name="$ok" exact="@$killedby.isplayerowned and $r1 ge $r0 - 0.0001 and $r2 lt $r1 - 0.0001"/>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s killed by %s %s (player-owned %s); relation %s before, %s after the hunter kill, %s after the control kill'.[$saw, @$killedby.idcode, @$killedby.knownname, @$killedby.isplayerowned, $r0, $r1, $r2]"/>
+              <param name="Ships" value="[$A, $killer, $control]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <cue name="HG_HK_Timeout">
+          <delay exact="$limit"/>
+          <actions>
+            <run_actions ref="HG_End">
+              <param name="Test" value="$Test"/>
+              <param name="Id" value="$id"/>
+              <param name="Verdict" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'timed out in phase %s (limit %s); %s; the hunter hull %s, the control hull %s'.[$phase, $limit, $saw, @$hunter.hullpercentage, @$control.hullpercentage]"/>
+              <param name="Ships" value="[$A, $killer, $control]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
+            </run_actions>
           </actions>
         </cue>
       </cues>
