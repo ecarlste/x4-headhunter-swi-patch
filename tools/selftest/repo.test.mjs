@@ -37,3 +37,13 @@ test("the showcase run is on SWI's one-sector showcase galaxy with god and jobs 
     assert.match(universe, /<location galaxy="swi_galaxy_macro"/);
     assert.doesNotMatch(universe, /enabled="false"/);
 });
+
+// A cue that resets itself while its conditions still hold fires again in the same frame, so
+// game time never moves on and X4 freezes (the first showcase run, 2026-11-28). Each one waits.
+test('every self-test cue that resets itself waits before its actions', () => {
+    const cues = [...tests.matchAll(/<cue name="([^"]+)"[\s\S]*?<\/cue>/g)];
+    const resetting = cues.filter(([body]) => /<reset_cue cue="this"\/>/.test(body));
+    for (const [body, name] of resetting) {
+        assert.match(body, /<\/conditions>\s*<delay /, `${name} resets itself with no <delay> after its conditions`);
+    }
+});

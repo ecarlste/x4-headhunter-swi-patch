@@ -552,11 +552,14 @@
           </actions>
         </cue>
 
-        <!-- Every hunter still there is under MoveDie; checked each second until it is -->
+        <!-- Every hunter still there is under MoveDie; checked each second until it is. The delay
+             matters: a cue that resets itself with its conditions still true fires again in the
+             same frame, so without one game time never moves on and X4 freezes -->
         <cue name="SD_Orders" checkinterval="1s">
           <conditions>
             <check_value value="$phase == 'orders'"/>
           </conditions>
+          <delay exact="1s"/>
           <actions>
             <set_value name="$there" exact="0"/>
             <set_value name="$moving" exact="0"/>
