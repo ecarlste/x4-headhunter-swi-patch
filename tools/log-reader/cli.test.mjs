@@ -125,3 +125,14 @@ test('a log with no self-tests in it prints no self-test summary', () => {
     const r = run([fixture('clean.txt')]);
     assert.doesNotMatch(r.out, /self-tests:/);
 });
+
+// Showcase run 9: the player died in a space suit mid-run. A run that loses the player's ship
+// (the runner's guard logs the ejection) or the player fails, whatever its verdicts.
+test("the player's ejection and the player's death each fail the log", () => {
+    const r = run([fixture('selftest-player-lost.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: .*the player was ejected into a space suit during test hq-spike/m);
+    assert.match(r.out, /^FAIL 7: .*Game Over - Player has died/m);
+    assert.match(r.out, /^FAIL 6: test 20 give-up started and has no verdict$/m);
+    assert.match(r.out, /^4 failing$/m);
+});

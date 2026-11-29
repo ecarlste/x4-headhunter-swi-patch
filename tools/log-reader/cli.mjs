@@ -3,8 +3,8 @@
 // a play or check session's debuglog.txt. It prints the [hh-swi-check] lines in order, and every
 // MD cue or patch error naming Head Hunter, the patch or the helper: known-harmless ones (see
 // known-harmless.json) with their note, the rest as FAIL. Self-test verdicts (spec #42) are listed
-// at the end; a FAIL verdict, a test with no verdict and a run with no closing "test run:" line
-// each count as failing (docs/verification.md, "Self-test runs"). Exits 1 when any FAIL remains, 2 when
+// at the end; a FAIL verdict, a test with no verdict, a run with no closing "test run:" line and
+// the player ejected or dead each count as failing (docs/verification.md, "Self-test runs"). Exits 1 when any FAIL remains, 2 when
 // the log can't be read. Read-only: it never writes to the profile folder.
 // Run: node tools/log-reader/cli.mjs [debuglog.txt]   (npm run log)
 // With no path it reads profile 90000401's log under X4_PROFILE_ROOT (see paths.mjs).
@@ -26,6 +26,9 @@ const namesHeadHunterPatchOrHelper = /headhunter|hh_swi_/i;
 // "test run: N passed, M failed, K skipped"
 const testRunLine = /\[hh-swi-check\] test run: \d+ passed, \d+ failed, \d+ skipped/;
 const testLine = /\[hh-swi-check\] test (.+?): (start|PASS|FAIL|SKIP)(?:: (.*))?$/;
+// The player lost mid-run (showcase run 9 died in a space suit): the runner's guard logs an
+// ejection, X4 logs a death. Either fails the log, whatever the verdicts.
+const playerLost = /\[hh-swi-check\] self-tests: the player was ejected|Game Over - Player has died/;
 
 // The known-harmless list: its one copy, each entry with its note. match is a regular expression
 // tested against the error line.
@@ -57,6 +60,11 @@ const noVerdict = (id, at) => {
 };
 lines.forEach((line, i) => {
     const at = i + 1;
+    if (playerLost.test(line)) {
+        failing++;
+        console.log(`FAIL ${at}: ${line}`);
+        return;
+    }
     if (line.includes('[hh-swi-check]')) {
         const t = testLine.exec(line);
         if (testRunLine.test(line)) {

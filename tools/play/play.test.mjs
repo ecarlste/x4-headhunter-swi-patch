@@ -201,6 +201,50 @@ test('a self-test run that quits in time is not killed, and passes on the exit c
     assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
 
+// The stub game writes the session's log in the profile, as X4 does with -logfile, then hangs
+function loggingGame(w, lines) {
+    const env = hangingGame(w);
+    const log = path.join(w.profile, 'debuglog.txt');
+    fs.writeFileSync(env.X4_LAUNCH, `#!/usr/bin/env bash\necho $$ > "${w.root}/game-pid"\nprintf '%s\\n' ${lines.map((l) => JSON.stringify(l)).join(' ')} > "${log}"\nexec sleep 60\n`, { mode: 0o755 });
+    return { ...env, HH_SELFTEST_LIMIT: '30' };
+}
+
+// Showcase run 9: the player died mid-run, X4 started a new game and its autostart ran the whole
+// queue again until the limit. A death ends the run there instead.
+test('kills X4 when the player dies mid-run, and fails', () => {
+    const w = world();
+    const started = Date.now();
+    const r = run(w, ['--selftest'], loggingGame(w, [
+        "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)",
+        '[General] 4134.98 Game Over - Player has died (killmethod=suffocated) at 01:08:54 (4135.0s)',
+    ]));
+    assert.notEqual(r.code, 0);
+    assert.ok(Date.now() - started < 20000, 'it waited for the limit instead');
+    assert.match(r.err, /the player died during the self-test run: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+});
+
+test('kills X4 when a second game starts mid-run, and fails', () => {
+    const w = world();
+    const start = "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)";
+    const r = run(w, ['--selftest'], loggingGame(w, [start, '[Scripts] 5.01 *** test hq-spike: start', start]));
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /a new game started during the self-test run: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+});
+
+test("a dead player in an earlier session's log doesn't end the run", () => {
+    const w = world();
+    const log = path.join(w.profile, 'debuglog.txt');
+    fs.writeFileSync(log, '[General] 9.00 Game Over - Player has died (killmethod=suffocated)\n');
+    fs.utimesSync(log, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    const env = hangingGame(w);
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
+    const r = run(w, ['--selftest'], { ...env, HH_SELFTEST_LIMIT: '30' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
+});
+
 test('a play session (no --selftest) is never killed', () => {
     const w = world();
     const env = hangingGame(w);
