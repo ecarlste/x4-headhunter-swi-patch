@@ -359,3 +359,45 @@ test('--only: the global play.sh writes is the one the runner reads, in a gamest
     assert.ok(tests.includes("'self-tests: partial run (--only): "));
     assert.ok(reader.includes('self-tests: partial run \\(--only\\)'));
 });
+
+// Real-timings run 1 (#30): 9 Classic Baddies' step 4 victim sat at 1 percent hull for its whole
+// 600 s limit. Sure_Kill's finish waited a quarter of Runner.$timer with no hit heard, 150 s on
+// Head Hunter's own timer (15 s on fast timings), and the khaak killer was lost by then. A kill
+// has nothing to do with HunterTimer, so its limits are the same on either timing
+test("Sure_Kill's finish and end limits are fixed, not scaled with HunterTimer's interval", () => {
+    const sk = cueBody('Sure_Kill');
+    const own = sk.slice(0, sk.indexOf('<cues>'));
+    assert.doesNotMatch(own, /Runner\.\$timer/);
+    assert.match(own, /<set_value name="\$nohit" exact="15s"\/>/);
+    assert.match(own, /<set_value name="\$until" exact="player\.age \+ 10min"\/>/);
+});
+
+// Real-timings run 1 (#30): 20 give-up's target, an S probe, was destroyed 26 s after the spawn,
+// and TargetClaimed's MoveDie (rightly) ended the leader's 20-minute search: no give-up to see.
+// The target has a hull floor for the search, and a lost one is named in the verdict
+test("20 give-up keeps its target alive through the search, and names a target lost all the same", () => {
+    const gu = cueBody('HG_Give_Up');
+    const own = gu.slice(0, gu.indexOf('<cues>'));
+    assert.match(own, /<set_object_min_hull object="\$target" exact="100"\/>[\s\S]*<set_value name="\$phase" exact="'send'"\/>/);
+    const lost = cueBody('HG_GU_Target_Lost');
+    assert.match(lost, /<event_object_destroyed object="\$target"\/>/);
+    assert.match(lost, /<set_value name="\$targetlost"/);
+    assert.match(cueBody('HG_GU_Verdict'), /\$targetlost == ''[\s\S]*\$targetlost/);
+});
+
+// Real-timings run 1 (#30): 19+ destroyed waited 12 HunterTimer ticks for the next pick and saw
+// none: the pick is the patch's (every tick with no hunters out), the spawn after it Head
+// Hunter's 25 percent roll. So 19+ and fix also take the pick from the first tick after the
+// group empties (the helper's HunterTimer op stamps Fast.$slot_used on each tick), with or
+// without a spawn
+test("19+ and fix read the next hunt target from HunterTimer's first tick after the group empties, spawn or not", () => {
+    const helper = read('checks/hh_swi_checks/extensions/chillheadhunter/md/headhunterhunted.xml');
+    assert.match(helper, /<add sel="\/\/cue\[@name='HunterTimer'\]\/actions" pos="prepend">\s*<set_value name="md\.HH_SWI_Checks\.Fast\.\$slot_used"/);
+    for (const [p, empty] of [['SD', 'SD_Empty'], ['FX', 'FX_Empty']]) {
+        assert.match(cueBody(empty), /<set_value name="\$tick0" exact="@md\.HH_SWI_Checks\.Fast\.\$slot_used"\/>/);
+        const tick = cueBody(`${p}_Tick`);
+        assert.match(tick, /\$phase == 'pick' and @md\.HH_SWI_Checks\.Fast\.\$slot_used gt \$tick0/);
+        assert.match(tick, /<set_value name="\$next" exact="@md\.HeadHunterHunted\.Init\.\$playertarget"\/>/);
+        assert.match(tick, /<set_value name="\$phase" exact="'cleanup'"\/>/);
+    }
+});

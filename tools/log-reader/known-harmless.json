@@ -34,5 +34,11 @@
         "line": "Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime (its * $enemy.pilot == null), then Failed to remove null.$beenattacked and Failed to remove null.$attackedtime (remove_value, lines 115, 116)",
         "where": "WatcherExpire, the 10-minute expiry of the general-bounty watch HHAttackTagger starts on a ship the player attacks (md/headhuntermd.xml:106-118); the note it keeps is on the ship's pilot",
         "why": "Upstream Head Hunter, not touched by the patch: once the attacked ship's crew bails it has no pilot, so the check reads a null note, passes, fails to erase it, and cancels the watch as it would anyway. Only that ship's general bounty is lost, and a bailed ship is ownerless, which the bounty never pays for. Seen when a Hapes hunter bailed in row 25, 2026-11-27 (#26, run A)."
+    },
+    {
+        "match": "Error in MD cue md\\.HeadHunterHunted\\.TargetClaimed(<inst:[0-9a-f]+>)?: Non-existing voice text on page 0, text ID (1008|10038|12206) \\(list element #[123]\\)$",
+        "line": "Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1), and the same for 10038 (#2) and 12206 (#3) (its * Action: <speak>, line 329)",
+        "where": "the speak by the leader's pilot (global.$HHHunters.{1}.pilot, line=\"[1008,10038,12206]\") at the end of TargetClaimed (md/headhunterhunted.xml:329), upstream Head Hunter, not touched by the patch",
+        "why": "Only the leader's spoken stand-down line is lost: the speak comes after every hunter has its MoveDie (the do_for_each before it), so the stand-down is done. X4 finds no voice text on page 0 for that pilot: seen once per TargetClaimed instance when the lone hunter, and so the leader, was an SWI IMP Probe droid (imp_probe_droid_macro); the same speak raised nothing in the run's other stand-downs. Seen in real-timings run 1, 2026-11-29 (#30)."
     }
 ]

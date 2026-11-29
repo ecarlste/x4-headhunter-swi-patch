@@ -42,3 +42,13 @@
 * Expression: ware.mod_weapon_damage_01_mk1
 * Action: <add_equipment_mods>, line 199
 [General] 800.00 ======================================
+[General] 900.00 ======================================
+[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1)
+* Expression: [1008, 10038, 12206]
+* Action: <speak>, line 329
+[General] 900.00 ======================================
+[General] 900.00 ======================================
+[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 (list element #3)
+* Expression: [1008, 10038, 12206]
+* Action: <speak>, line 329
+[General] 900.00 ======================================

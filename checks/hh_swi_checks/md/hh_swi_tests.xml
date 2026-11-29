@@ -964,8 +964,26 @@
           <actions>
             <set_value name="$emptyafter" exact="player.age - $endedat"/>
             <set_value name="$phase" exact="'pick'"/>
+            <set_value name="$tick0" exact="@md.HH_SWI_Checks.Fast.$slot_used"/>
             <set_value name="$deadline" exact="player.age + Runner.$timer * (if @md.HH_SWI_Checks.Fast.$on then 3 else 12)"/>
             <set_value name="Runner.$wait" exact="true"/>
+          </actions>
+        </cue>
+
+        <!-- The next pick from HunterTimer's first tick after the group emptied, spawn or not:
+             each tick with no hunters out sets the hunt target (the patch's pick) before Head
+             Hunter's 25 percent spawn roll, which real-timings run 1 lost 12 times in a row. The
+             helper's HunterTimer op stamps each tick in Fast.$slot_used (a tick in the same frame
+             as the clear went before $tick0, so the next one counts) -->
+        <cue name="SD_Tick" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'pick' and @md.HH_SWI_Checks.Fast.$slot_used gt $tick0"/>
+          </conditions>
+          <actions>
+            <set_value name="$next" exact="@md.HeadHunterHunted.Init.$playertarget"/>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+            <set_value name="$pickedat" exact="player.age"/>
+            <set_value name="$phase" exact="'cleanup'"/>
           </actions>
         </cue>
 
@@ -1009,7 +1027,7 @@
             <check_value value="$phase != 'cleanup' and player.age gt $deadline"/>
           </conditions>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s)'.[$waiting.{'$' + $phase}, if $phase == 'orders' then $ordersaw else 'hunters out: %s'.[@global.$HHHunters.count]]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s)'.[$waiting.{'$' + $phase}, if $phase == 'orders' then $ordersaw else 'hunters out: %s; player-wanted group %s; last HunterTimer tick at %s'.[@global.$HHHunters.count, @global.$HHAllPlayerWanted.count, @md.HH_SWI_Checks.Fast.$slot_used]]]"/>
             <run_actions ref="Clear_Fixtures">
               <param name="Ships" value="[$A, $B]"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
@@ -1485,8 +1503,22 @@
           <actions>
             <set_value name="$emptyafter" exact="player.age - $endedat"/>
             <set_value name="$phase" exact="'pick'"/>
+            <set_value name="$tick0" exact="@md.HH_SWI_Checks.Fast.$slot_used"/>
             <set_value name="$deadline" exact="player.age + Runner.$timer * (if @md.HH_SWI_Checks.Fast.$on then 3 else 12)"/>
             <set_value name="Runner.$wait" exact="true"/>
+          </actions>
+        </cue>
+
+        <!-- As SD_Tick: the next pick from HunterTimer's first tick after the group emptied -->
+        <cue name="FX_Tick" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'pick' and @md.HH_SWI_Checks.Fast.$slot_used gt $tick0"/>
+          </conditions>
+          <actions>
+            <set_value name="$next" exact="@md.HeadHunterHunted.Init.$playertarget"/>
+            <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+            <set_value name="$pickedat" exact="player.age"/>
+            <set_value name="$phase" exact="'cleanup'"/>
           </actions>
         </cue>
 
@@ -1528,7 +1560,7 @@
             <check_value value="$phase != 'cleanup' and player.age gt $deadline"/>
           </conditions>
           <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s)'.[$waiting.{'$' + $phase}, if $phase == 'orders' then $ordersaw else 'hunters out: %s'.[@global.$HHHunters.count]]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s)'.[$waiting.{'$' + $phase}, if $phase == 'orders' then $ordersaw else 'hunters out: %s; player-wanted group %s; last HunterTimer tick at %s'.[@global.$HHHunters.count, @global.$HHAllPlayerWanted.count, @md.HH_SWI_Checks.Fast.$slot_used]]]"/>
             <run_actions ref="Clear_Fixtures">
               <param name="Ships" value="[$A, $B]"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
@@ -5146,6 +5178,7 @@
         <set_value name="$probe" exact="'no sample yet'"/>
         <set_value name="$how" exact="null"/>
         <set_value name="$killed" exact="''"/>
+        <set_value name="$targetlost" exact="''"/>
         <set_value name="$nextlog" exact="0s"/>
         <set_value name="$expected" exact="'with the hunt target off the hunters radar, the leader searches for its search time (%s) before MoveDie, and the hunter group empties within the lifetime (%s) plus two timer ticks of the spawn'.[$search, Runner.$lifetime]"/>
         <run_actions ref="Run_Kind" result="$kind"/>
@@ -5181,6 +5214,10 @@
             <param name="VictimFaction" value="faction.galempire"/>
           </run_actions>
           <remove_from_group group="global.$HHAllWanted" object="$target"/>
+          <!-- Alive through the search (real-timings run 1: an S probe target was destroyed 26 s
+               after the spawn, and TargetClaimed's MoveDie ended the search). HG_End lifts the
+               floor before it clears the ship -->
+          <set_object_min_hull object="$target" exact="100"/>
           <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
           <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
           <set_value name="$phase" exact="'send'"/>
@@ -5292,6 +5329,18 @@
           </actions>
         </cue>
 
+        <!-- The target lost before the leader gave up: TargetClaimed's MoveDie then ends the
+             search, which is no give-up; the verdict names it -->
+        <cue name="HG_GU_Target_Lost">
+          <conditions>
+            <event_object_destroyed object="$target"/>
+            <check_value value="$phase == 'spawn' or $phase == 'search'"/>
+          </conditions>
+          <actions>
+            <set_value name="$targetlost" exact="'; the target was destroyed %s s after the spawn, before the give-up (killer %s %s, method %s)'.[if $phase == 'search' then player.age - $spawnat else 0, @event.param.idcode, @event.param.knownname, event.param2]"/>
+          </actions>
+        </cue>
+
         <cue name="HG_GU_Empty" checkinterval="1s">
           <conditions>
             <check_value value="$phase == 'empty' and not @global.$HHHunters.count"/>
@@ -5326,13 +5375,13 @@
             <check_value value="$phase == 'end' and (not $repick or (@global.$HHHunters.count gt 0 and player.age gt $endat + 5s) or player.age gt $endat + 30s)"/>
           </conditions>
           <actions>
-            <set_value name="$ok" exact="$camp == $search and $gaveup ge $camp and $killed == ''"/>
+            <set_value name="$ok" exact="$camp == $search and $gaveup ge $camp and $killed == '' and $targetlost == ''"/>
             <run_actions ref="HG_End">
               <param name="Test" value="$Test"/>
               <param name="Id" value="$id"/>
               <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
               <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'%s hunters; the leader order search time %s; MoveDie %s after the spawn (%s)%s; the group empty %s after the spawn'.[$hunters.count, $camp, $gaveup, $how, $killed, $emptyafter]"/>
+              <param name="Saw" value="'%s hunters; the leader order search time %s; MoveDie %s after the spawn (%s)%s%s; the group empty %s after the spawn'.[$hunters.count, $camp, $gaveup, $how, $killed, $targetlost, $emptyafter]"/>
               <param name="Ships" value="[$target]"/>
               <param name="Hunters" value="$hunters"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
@@ -5350,7 +5399,7 @@
               <param name="Id" value="$id"/>
               <param name="Verdict" value="'FAIL'"/>
               <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'timed out waiting for %s; the leader %s; search time %s; hunters out %s; the leader %s'.[if $phase == 'search' then 'the leader to give up' else if $phase == 'empty' then 'the hunter group to empty' else 'the hunter group to spawn', $leaderorder, $camp, @global.$HHHunters.count, $probe]"/>
+              <param name="Saw" value="'timed out waiting for %s; the leader %s; search time %s; hunters out %s; the leader %s'.[if $phase == 'search' then 'the leader to give up' else if $phase == 'empty' then 'the hunter group to empty' else 'the hunter group to spawn', $leaderorder, $camp, @global.$HHHunters.count, $probe] + $targetlost"/>
               <param name="Ships" value="[$target]"/>
               <param name="Hunters" value="$hunters"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
@@ -6275,14 +6324,17 @@
          repaired between the attacker's hits. Every second this holds the victim's shields at 0
          and its hull at 1 percent or less, so the killer's next hull hit kills it, a real kill
          (event_object_destroyed, killer = the hitting ship). With $finish (the default), 3 s after
-         the killer's first hit (event_object_attacked by it), or a quarter timer interval (at
-         least 10 s) after the attack began with no hit heard, a victim still alive gets the
+         the killer's first hit (event_object_attacked by it), or 15 s after the attack began with
+         no hit heard, a victim still alive gets the
          killer's lethal strike (Player_Strike: apply_attackstrength with the killer as attacker,
          so the engine always credits the kill to it; run 11's destroy_object finish left the
          killer null when no hit had landed). A
          test whose check rests on X4's own kill handling (a relation loss) passes $finish false.
-         Ends when the victim dies, either ship is no longer operational, or after 10 timer
-         intervals; a start or an end with the victim alive is logged with the reason. -->
+         Ends when the victim dies, either ship is no longer operational, or after 10 min; a start
+         or an end with the victim alive is logged with the reason. Both limits are fixed, the
+         same on fast and real timings: a kill doesn't wait on HunterTimer (real-timings run 1:
+         a finish at a quarter of the 10-minute interval, 150 s, came after 9 Classic Baddies'
+         khaak killer was lost, and the step timed out). -->
     <cue name="Sure_Kill" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -6294,10 +6346,10 @@
         <set_value name="$finish" exact="if event.param.$finish? then event.param.$finish else true"/>
         <set_value name="$hitat" exact="null"/>
         <set_value name="$done" exact="false"/>
-        <set_value name="$until" exact="player.age + Runner.$timer * 10"/>
+        <set_value name="$until" exact="player.age + 10min"/>
         <set_value name="$start" exact="player.age"/>
         <!-- No hit heard by then (an NPC's hit may not name it): finish anyway -->
-        <set_value name="$nohit" exact="[Runner.$timer / 4, 10s].max"/>
+        <set_value name="$nohit" exact="15s"/>
         <do_if value="not @$victim.isoperational or not @$killer.isoperational">
           <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: sure kill: not started: killer %s %s operational %s, victim %s %s operational %s'.[@$killer.idcode, @$killer.knownname, @$killer.isoperational, @$victim.idcode, @$victim.knownname, @$victim.isoperational]"/>
           <cancel_cue cue="this"/>
