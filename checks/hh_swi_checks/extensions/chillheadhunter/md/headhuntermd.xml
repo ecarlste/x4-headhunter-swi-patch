@@ -17,4 +17,28 @@
     <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'capture: %s %s bailed, board %s Cr, reward %s Cr, last player hit at %s (now %s), paid %s'.[event.object.idcode, event.object.knownname, @$hhswichecksBoard.formatted.default, @$rewardCr.formatted.default, @$hhswiPlayerHit, player.age, @$hhswiPaid]"/>
   </add>
   <!-- /Log lines (#28) -->
+
+  <!-- Log lines (#47): the board and language smoke rows' self-tests (11-14) listen here -->
+  <!-- A map label (rows 11, 12): every wanted ship MapTagger labels; no log line, as the map
+       raises its UI events often -->
+  <add sel="//cue[@name='MapTagger']/actions/do_for_each[@name='$found']/do_if/add_holomap_text" pos="after">
+    <signal_cue_instantly cue="md.HH_SWI_Tests.Map_Label" param="$found"/>
+  </add>
+  <!-- A proximity alert (row 13), at most once a minute: "Wanted Ship Nearby!" (the player's own
+       ship saw it) or "Wanted Ship Spotted in <sector>" -->
+  <add sel="//cue[@name='WantedPlayerProximity']/actions/do_for_each/do_if/do_if/show_notification" pos="after">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'proximity alert: wanted ship nearby, %s %s (board %s Cr) seen by %s %s'.[$contact.idcode, $contact.knownname, global.$HeadHunterWantedTracker.{$contact}.$value.formatted.default, event.object.idcode, event.object.knownname]"/>
+    <signal_cue_instantly cue="md.HH_SWI_Tests.Proximity_Alert" param="table[$contact = $contact, $scanner = event.object, $kind = 'nearby']"/>
+  </add>
+  <add sel="//cue[@name='WantedPlayerProximity']/actions/do_for_each/do_if/do_elseif/show_notification" pos="after">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'proximity alert: wanted ship spotted in %s, %s %s (board %s Cr) seen by %s %s'.[$contact.sector.knownname, $contact.idcode, $contact.knownname, global.$HeadHunterWantedTracker.{$contact}.$value.formatted.default, event.object.idcode, event.object.knownname]"/>
+    <signal_cue_instantly cue="md.HH_SWI_Tests.Proximity_Alert" param="table[$contact = $contact, $scanner = event.object, $kind = 'spotted']"/>
+  </add>
+  <!-- An NPC claim's notification and logbook entry (row 14), only with "NPC Wanted Claim
+       Notifications" Enabled -->
+  <add sel="//cue[@name='WantedClaimTracker']/actions/do_if/write_to_logbook" pos="after">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'npc claim notice: %s %s destroyed by %s %s, board %s Cr'.[$wantedship.idcode, $wantedship.knownname, @$wantedclaimer.idcode, @$wantedclaimer.knownname, global.$HeadHunterWantedTracker.{$wantedship}.$value.formatted.default]"/>
+    <signal_cue_instantly cue="md.HH_SWI_Tests.NPC_Claim_Notice" param="table[$wanted = $wantedship, $claimer = $wantedclaimer]"/>
+  </add>
+  <!-- /Log lines (#47) -->
 </diff>

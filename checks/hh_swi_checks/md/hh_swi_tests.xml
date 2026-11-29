@@ -40,6 +40,11 @@
           table[$id = '19+ destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
           table[$id = '19+ changed owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
           table[$id = '19+ bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
+          table[$id = '11, 12', $row = '11, 12', $cue = Map_Labels, $runs = ['showcase', 'universe']],
+          table[$id = '13', $row = '13', $cue = Proximity, $runs = ['showcase', 'universe']],
+          table[$id = '14', $row = '14', $cue = NPC_Claims, $runs = ['showcase', 'universe']],
+          table[$id = '16, 17', $row = '16, 17', $cue = Board, $runs = ['showcase', 'universe']],
+          table[$id = '18', $row = '18', $cue = Board_Text, $runs = ['showcase', 'universe']],
         ]"/>
       </actions>
     </cue>
@@ -662,6 +667,712 @@
         </cue>
       </cues>
     </cue>
+
+    <!-- ===== Wanted board and language smoke rows: 11-14, 16-18 (#47) ===== -->
+
+    <!-- Head Hunter's side of these rows, signalled from the helper's diff of its MapTagger,
+         WantedPlayerProximity and WantedClaimTracker (extensions/chillheadhunter/md/headhuntermd.xml,
+         "Log lines (#47)"); the tests' own cues listen to them. -->
+    <!-- A ship MapTagger labelled on the map: event.param = the ship -->
+    <cue name="Map_Label" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$ship" exact="event.param"/>
+      </actions>
+    </cue>
+    <!-- A proximity alert: event.param = table[$contact, $scanner, $kind ('nearby' or 'spotted')] -->
+    <cue name="Proximity_Alert" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$contact" exact="event.param.$contact"/>
+      </actions>
+    </cue>
+    <!-- An NPC claim's notification and logbook entry: event.param = table[$wanted, $claimer] -->
+    <cue name="NPC_Claim_Notice" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$wanted" exact="event.param.$wanted"/>
+      </actions>
+    </cue>
+
+    <!-- Up to two roster factions with a military S ship in their ship library, for NPC fixtures:
+         the player's sector owner first (its stations leave its own ships alone), then those not
+         hostile to the player, then the rest. Returns the list -->
+    <library name="Smoke_Factions" purpose="run_actions">
+      <actions>
+        <set_value name="$order" exact="[]"/>
+        <do_if value="@player.sector.owner and md.HH_SWI_Checks.Roster.$factions.indexof.{player.sector.owner}">
+          <append_to_list name="$order" exact="player.sector.owner"/>
+        </do_if>
+        <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
+          <do_if value="not $order.indexof.{$f} and not $f.ishostileto.{faction.player}">
+            <append_to_list name="$order" exact="$f"/>
+          </do_if>
+        </do_for_each>
+        <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
+          <do_if value="not $order.indexof.{$f}">
+            <append_to_list name="$order" exact="$f"/>
+          </do_if>
+        </do_for_each>
+        <set_value name="$found" exact="[]"/>
+        <do_for_each name="$f" in="$order">
+          <do_if value="$found.count lt 2">
+            <set_value name="$def" exact="null"/>
+            <get_ship_definition reference="$def" faction="$f" size="class.ship_s" tags="tag.military"/>
+            <do_if value="$def">
+              <append_to_list name="$found" exact="$f"/>
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <return value="$found"/>
+      </actions>
+    </library>
+
+    <!-- An NPC military S ship of Faction, Offset from Near (an object) in its sector; with no
+         pilot unless Pilot, so it neither fights nor flies off. Returns the ship, or null -->
+    <library name="Smoke_NPC_Ship" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Near"/>
+        <param name="Offset"/>
+        <param name="Pilot" default="false"/>
+      </params>
+      <actions>
+        <set_value name="$ship" exact="null"/>
+        <set_value name="$def" exact="null"/>
+        <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
+        <do_if value="$def and $Pilot">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Faction" overridenpc="true"/>
+            <pilot>
+              <select faction="$Faction" tags="tag.aipilot"/>
+            </pilot>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$Offset" allowyaxis="false"/>
+          </create_ship>
+        </do_if>
+        <do_elseif value="$def">
+          <create_ship name="$ship" ref="$def" sector="$Near.sector">
+            <owner exact="$Faction" overridenpc="true"/>
+            <loadout>
+              <level exact="0.5"/>
+            </loadout>
+            <safepos object="$Near" space="$Near.sector" x="$Offset" allowyaxis="false"/>
+          </create_ship>
+        </do_elseif>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: NPC ship %s %s (%s, pilot %s) in %s'.[@$ship.idcode, @$ship.knownname, @$ship.owner.id, @$ship.pilot.exists, @$ship.sector.knownname]"/>
+        <return value="if @$ship.exists then $ship else null"/>
+      </actions>
+    </library>
+
+    <!-- ===== 11, 12: wanted ships' map labels and "Player Wanted Ship Map Markers" ===== -->
+
+    <!-- Near the player's ship: P, a player-owned wanted ship, and N, a wanted NPC ship. With the
+         option off, the test opens the map (Head Hunter's MapTagger labels the wanted ships in live
+         view on a map UI event) and has the helper's Lua raise one more map UI event; then with it
+         on, one more. Passes when off labels N and not P, and on labels both. The labels' look
+         ("(192 k)" under the icon) and their growth are the eyes-and-ears half.
+         $phase: setup, open, off, on -->
+    <cue name="Map_Labels" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'with player map markers off, the map labels the wanted NPC ship and not the wanted player-owned one; on, both'"/>
+        <set_value name="$P" exact="null"/>
+        <set_value name="$N" exact="null"/>
+        <set_value name="$off" exact="[]"/>
+        <set_value name="$on" exact="[]"/>
+        <set_value name="$savedtag" exact="@global.$HeadHunterPlayerMapTag"/>
+        <set_value name="$problem" exact="''"/>
+        <run_actions ref="Smoke_Factions" result="$factions"/>
+        <do_if value="not @player.ship.exists">
+          <set_value name="$problem" exact="'the player is in no ship, so nothing is in live view near them'"/>
+        </do_if>
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <set_value name="$problem" exact="'Head Hunter has no wanted table yet'"/>
+        </do_elseif>
+        <do_elseif value="$factions.count == 0">
+          <set_value name="$problem" exact="'no roster faction has a military S ship'"/>
+        </do_elseif>
+        <do_else>
+          <run_actions ref="Make_Target" result="$P">
+            <param name="Faction" value="$factions.{1}"/>
+            <param name="Size" value="class.ship_s"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="3km"/>
+          </run_actions>
+          <run_actions ref="Smoke_NPC_Ship" result="$N">
+            <param name="Faction" value="$factions.{1}"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="-3km"/>
+          </run_actions>
+          <do_if value="not $P or not $N">
+            <set_value name="$problem" exact="'creating the wanted ships failed (player-owned %s, NPC %s)'.[$P, $N]"/>
+          </do_if>
+        </do_else>
+        <do_if value="$problem != ''">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$P, $N]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$P"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$N"/>
+            <param name="Value" value="200000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <!-- "Player Wanted Ship Map Markers" off, as its toggle sets it -->
+          <set_value name="global.$HeadHunterPlayerMapTag" exact="false"/>
+          <set_value name="$phase" exact="'setup'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="ML_Open">
+          <delay exact="1s"/>
+          <actions>
+            <set_value name="$phase" exact="'open'"/>
+            <!-- The map with its object list open: opening it raises map UI events at once -->
+            <open_menu menu="MapMenu" param="[0, 0, true, null, null, 'infomode', ['objectlist']]"/>
+          </actions>
+        </cue>
+
+        <!-- Every label on the two fixtures, by the option's state when it was made -->
+        <cue name="ML_Label" instantiate="true">
+          <conditions>
+            <event_cue_signalled cue="Map_Label"/>
+            <check_value value="event.param == $P or event.param == $N"/>
+          </conditions>
+          <actions>
+            <do_if value="$phase == 'on'">
+              <do_if value="not $on.indexof.{event.param}">
+                <append_to_list name="$on" exact="event.param"/>
+              </do_if>
+            </do_if>
+            <do_elseif value="$phase == 'open' or $phase == 'off'">
+              <do_if value="not $off.indexof.{event.param}">
+                <append_to_list name="$off" exact="event.param"/>
+              </do_if>
+            </do_elseif>
+          </actions>
+        </cue>
+
+        <cue name="ML_Off" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'open' and player.holomap.isopen"/>
+          </conditions>
+          <!-- Let the map finish opening -->
+          <delay exact="2s"/>
+          <actions>
+            <set_value name="$phase" exact="'off'"/>
+            <set_value name="$offat" exact="player.age"/>
+            <raise_lua_event name="'hh_swi_checks.map'" param="'event'"/>
+          </actions>
+        </cue>
+
+        <cue name="ML_On" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'off' and player.age ge $offat + 3s"/>
+          </conditions>
+          <actions>
+            <set_value name="global.$HeadHunterPlayerMapTag" exact="true"/>
+            <set_value name="$phase" exact="'on'"/>
+            <set_value name="$onat" exact="player.age"/>
+            <raise_lua_event name="'hh_swi_checks.map'" param="'event'"/>
+          </actions>
+        </cue>
+
+        <cue name="ML_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'on' and player.age ge $onat + 3s"/>
+          </conditions>
+          <actions>
+            <set_value name="$ok" exact="$off.indexof.{$N} and not $off.indexof.{$P} and $on.indexof.{$N} and $on.indexof.{$P}"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'markers off: NPC %s %s labelled %s, player-owned %s %s labelled %s; on: NPC labelled %s, player-owned labelled %s'.[$N.idcode, $N.knownname, $off.indexof.{$N} gt 0, $P.idcode, $P.knownname, $off.indexof.{$P} gt 0, $on.indexof.{$N} gt 0, $on.indexof.{$P} gt 0]]"/>
+            <include_actions ref="Map_Labels_Finish"/>
+          </actions>
+        </cue>
+
+        <cue name="ML_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase != 'on' and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the map to open (limit %s, map open %s)'.[Runner.$timer, player.holomap.isopen]]"/>
+            <include_actions ref="Map_Labels_Finish"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- Map_Labels' clean-up, in its context: the option back, the map closed, the fixtures gone -->
+    <library name="Map_Labels_Finish">
+      <actions>
+        <set_value name="global.$HeadHunterPlayerMapTag" exact="$savedtag"/>
+        <raise_lua_event name="'hh_swi_checks.map'" param="'close'"/>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="[$P, $N]"/>
+        </run_actions>
+        <cancel_cue cue="$Test"/>
+      </actions>
+    </library>
+
+    <!-- ===== 13: "Proximity Notify Value Threshold" ===== -->
+
+    <!-- N, a wanted NPC ship worth 100,000 Cr on the board, near the player's ship (in Head
+         Hunter's player-owned group, whose gravidar scans its WantedPlayerProximity reads), its
+         "Last Spotted" cleared. Threshold 50,000,000 (the slider's top, above N's value) until a
+         scan sees N; then 0. Each threshold starts with Head Hunter's once-a-minute throttle open,
+         so only the threshold can stop an alert. Passes when the scan above the value updates
+         "Last Spotted" to this sector with no alert, and one below brings an alert. The
+         notification's text and colour (and the computer's voice) are the eyes-and-ears half.
+         $phase: above, hold, below -->
+    <cue name="Proximity" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'threshold above the value: a scan updates Last Spotted to this sector and no alert; below: an alert'"/>
+        <set_value name="$N" exact="null"/>
+        <set_value name="$added" exact="false"/>
+        <set_value name="$alerts" exact="table[$above = '', $below = '']"/>
+        <set_value name="$savedthreshold" exact="@global.$HeadHunterProximityThreshold"/>
+        <set_value name="$savednotify" exact="@global.$HeadHunterProximityNotify"/>
+        <set_value name="$problem" exact="''"/>
+        <run_actions ref="Smoke_Factions" result="$factions"/>
+        <do_if value="not @player.ship.exists">
+          <set_value name="$problem" exact="'the player is in no ship to scan with'"/>
+        </do_if>
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted? or not global.$HHAllPlayerOwnedShips?">
+          <set_value name="$problem" exact="'Head Hunter has no wanted table or player-owned group yet'"/>
+        </do_elseif>
+        <do_elseif value="$factions.count == 0">
+          <set_value name="$problem" exact="'no roster faction has a military S ship'"/>
+        </do_elseif>
+        <do_else>
+          <run_actions ref="Smoke_NPC_Ship" result="$N">
+            <param name="Faction" value="$factions.{1}"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="4km"/>
+          </run_actions>
+          <do_if value="not $N">
+            <set_value name="$problem" exact="'creating the wanted NPC ship failed'"/>
+          </do_if>
+        </do_else>
+        <do_if value="$problem != ''">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$N]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <!-- The player's ship scans for Head Hunter once it is in its player-owned group, as a
+               ship the player builds joins it -->
+          <do_if value="not global.$HHAllPlayerOwnedShips.indexof.{player.ship}">
+            <add_to_group groupname="global.$HHAllPlayerOwnedShips" object="player.ship"/>
+            <set_value name="$added" exact="true"/>
+          </do_if>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$N"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="global.$HeadHunterWantedTracker.{$N}.$lastseen" exact="null"/>
+          <set_value name="global.$HeadHunterProximityNotify" exact="true"/>
+          <set_value name="global.$HeadHunterProximityThreshold" exact="50000000"/>
+          <set_value name="global.$HHThrottled" exact="false"/>
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: scanner %s %s (in the player-owned group already %s), threshold 50000000'.[$id, player.ship.idcode, player.ship.knownname, not $added]"/>
+          <set_value name="$since" exact="player.age"/>
+          <set_value name="$phase" exact="'above'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="PX_Alert" instantiate="true">
+          <conditions>
+            <event_cue_signalled cue="Proximity_Alert"/>
+            <check_value value="event.param.$contact == $N"/>
+          </conditions>
+          <actions>
+            <do_if value="$phase == 'below'">
+              <set_value name="$alerts.$below" exact="$alerts.$below + ' ' + event.param.$kind"/>
+            </do_if>
+            <do_else>
+              <set_value name="$alerts.$above" exact="$alerts.$above + ' ' + event.param.$kind"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <!-- A scan has seen N (its "Last Spotted" time moved on) -->
+        <cue name="PX_Seen" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'above' and @global.$HeadHunterWantedTracker.{$N}.$lastseentime gt $since"/>
+          </conditions>
+          <actions>
+            <set_value name="$seen" exact="@global.$HeadHunterWantedTracker.{$N}.$lastseen"/>
+            <set_value name="$phase" exact="'hold'"/>
+            <set_value name="$holduntil" exact="player.age + 3s"/>
+          </actions>
+        </cue>
+
+        <cue name="PX_Below" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'hold' and player.age ge $holduntil"/>
+          </conditions>
+          <actions>
+            <set_value name="global.$HeadHunterProximityThreshold" exact="0"/>
+            <set_value name="global.$HHThrottled" exact="false"/>
+            <set_value name="$phase" exact="'below'"/>
+            <set_value name="$deadline" exact="player.age + Runner.$timer"/>
+          </actions>
+        </cue>
+
+        <cue name="PX_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'below' and $alerts.$below != ''"/>
+          </conditions>
+          <actions>
+            <set_value name="$ok" exact="$alerts.$above == '' and $seen == $N.sector"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'above: Last Spotted %s (N in %s), alerts:%s; below: alerts:%s'.[@$seen.knownname, $N.sector.knownname, if $alerts.$above == '' then ' none' else $alerts.$above, $alerts.$below]]"/>
+            <include_actions ref="Proximity_Finish"/>
+          </actions>
+        </cue>
+
+        <cue name="PX_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="($phase == 'above' or $phase == 'below') and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (limit %s; alerts above:%s)'.[if $phase == 'above' then 'a gravidar scan to see the wanted ship' else 'an alert below the threshold', Runner.$timer, if $alerts.$above == '' then ' none' else $alerts.$above]]"/>
+            <include_actions ref="Proximity_Finish"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <library name="Proximity_Finish">
+      <actions>
+        <set_value name="global.$HeadHunterProximityThreshold" exact="$savedthreshold"/>
+        <set_value name="global.$HeadHunterProximityNotify" exact="$savednotify"/>
+        <do_if value="$added and @player.ship.exists">
+          <remove_from_group group="global.$HHAllPlayerOwnedShips" object="player.ship"/>
+        </do_if>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="[$N]"/>
+        </run_actions>
+        <cancel_cue cue="$Test"/>
+      </actions>
+    </library>
+
+    <!-- ===== 14: "NPC Wanted Claim Notifications" ===== -->
+
+    <!-- Two real NPC claims near the player's ship: K, an NPC fighter of another roster faction,
+         attacks W1 and then W2, wanted NPC ships with no pilot, shields at 0 and hull at 1%.
+         W1 dies with the option Enabled, W2 with it Disabled. Passes when both claims take the
+         ship off the board and only W1's brings Head Hunter's notification and logbook entry (the
+         helper's line after its write_to_logbook). The notification and the logbook text are the
+         eyes-and-ears half. $phase: kill1, kill2 -->
+    <cue name="NPC_Claims" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'an NPC claim takes the ship off the board with a notice when Enabled, and with none when Disabled'"/>
+        <set_value name="$W1" exact="null"/>
+        <set_value name="$W2" exact="null"/>
+        <set_value name="$K" exact="null"/>
+        <set_value name="$notices" exact="[]"/>
+        <set_value name="$saw1" exact="'not reached'"/>
+        <set_value name="$savednotify" exact="@global.$HeadHunterNPCNotify"/>
+        <set_value name="$problem" exact="''"/>
+        <run_actions ref="Smoke_Factions" result="$factions"/>
+        <do_if value="not @player.ship.exists">
+          <set_value name="$problem" exact="'the player is in no ship to set the fight near'"/>
+        </do_if>
+        <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <set_value name="$problem" exact="'Head Hunter has no wanted table yet'"/>
+        </do_elseif>
+        <do_elseif value="$factions.count lt 2">
+          <set_value name="$problem" exact="'fewer than two roster factions have a military S ship'"/>
+        </do_elseif>
+        <do_else>
+          <run_actions ref="Smoke_NPC_Ship" result="$W1">
+            <param name="Faction" value="$factions.{1}"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="6km"/>
+          </run_actions>
+          <run_actions ref="Smoke_NPC_Ship" result="$K">
+            <param name="Faction" value="$factions.{2}"/>
+            <param name="Near" value="player.ship"/>
+            <param name="Offset" value="7km"/>
+            <param name="Pilot" value="true"/>
+          </run_actions>
+          <do_if value="not $W1 or not $K">
+            <set_value name="$problem" exact="'creating the ships failed (wanted %s, killer %s)'.[$W1, $K]"/>
+          </do_if>
+        </do_else>
+        <do_if value="$problem != ''">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$W1, $K]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$W1"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <set_value name="global.$HeadHunterNPCNotify" exact="true"/>
+          <!-- What Head Hunter's 30 s watcher refresh does, done here seconds before the kill so
+               its claim cue watches the live wanted group -->
+          <reset_cue cue="md.HeadHunterMD.WantedClaimTracker"/>
+          <set_value name="$phase" exact="'kill1'"/>
+          <set_value name="$deadline" exact="player.age + Runner.$timer * 2"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="CL_Notice" instantiate="true">
+          <conditions>
+            <event_cue_signalled cue="NPC_Claim_Notice"/>
+          </conditions>
+          <actions>
+            <append_to_list name="$notices" exact="event.param.$wanted"/>
+          </actions>
+        </cue>
+
+        <cue name="CL_Attack1">
+          <delay exact="2s"/>
+          <actions>
+            <set_value name="$W" exact="$W1"/>
+            <include_actions ref="NPC_Claims_Attack"/>
+          </actions>
+        </cue>
+
+        <cue name="CL_Dead1" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'kill1' and not @$W1.exists"/>
+          </conditions>
+          <!-- The claim cue runs a frame after the death -->
+          <delay exact="2s"/>
+          <actions>
+            <set_value name="$claimed1" exact="not global.$HeadHunterWantedTracker.{$W1}? and not global.$HHAllWanted.indexof.{$W1}"/>
+            <set_value name="$notice1" exact="$notices.indexof.{$W1} gt 0"/>
+            <set_value name="$saw1" exact="'Enabled: off the board %s, notice %s'.[$claimed1, $notice1]"/>
+            <set_value name="global.$HeadHunterNPCNotify" exact="false"/>
+            <do_if value="@$K.exists">
+              <run_actions ref="Smoke_NPC_Ship" result="$W2">
+                <param name="Faction" value="$factions.{1}"/>
+                <param name="Near" value="$K"/>
+                <param name="Offset" value="1km"/>
+              </run_actions>
+            </do_if>
+            <do_if value="not $W2">
+              <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = '%s; the second wanted ship could not be made (killer there %s)'.[$saw1, @$K.exists]]"/>
+              <include_actions ref="NPC_Claims_Finish"/>
+            </do_if>
+            <do_else>
+              <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+                <param name="Ship" value="$W2"/>
+                <param name="Value" value="100000Cr"/>
+                <param name="VictimFaction" value="faction.galempire"/>
+              </run_actions>
+              <set_value name="$phase" exact="'kill2'"/>
+              <set_value name="$deadline" exact="player.age + Runner.$timer * 2"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="CL_Attack2" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'kill2'"/>
+          </conditions>
+          <delay exact="2s"/>
+          <actions>
+            <set_value name="$W" exact="$W2"/>
+            <include_actions ref="NPC_Claims_Attack"/>
+          </actions>
+        </cue>
+
+        <cue name="CL_Dead2" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'kill2' and not @$W2.exists"/>
+          </conditions>
+          <delay exact="2s"/>
+          <actions>
+            <set_value name="$claimed2" exact="not global.$HeadHunterWantedTracker.{$W2}? and not global.$HHAllWanted.indexof.{$W2}"/>
+            <set_value name="$notice2" exact="$notices.indexof.{$W2} gt 0"/>
+            <set_value name="$ok" exact="$claimed1 and $notice1 and $claimed2 and not $notice2"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s; Disabled: off the board %s, notice %s (claimer %s %s)'.[$saw1, $claimed2, $notice2, @$K.idcode, @$K.knownname]]"/>
+            <include_actions ref="NPC_Claims_Finish"/>
+          </actions>
+        </cue>
+
+        <cue name="CL_Timeout" checkinterval="1s">
+          <conditions>
+            <check_value value="($phase == 'kill1' or $phase == 'kill2') and player.age gt $deadline"/>
+          </conditions>
+          <actions>
+            <set_value name="$W" exact="if $phase == 'kill1' then $W1 else $W2"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship there %s, hull %s; killer there %s, order %s); %s'.[$phase, Runner.$timer * 2, @$W.exists, @$W.hullpercentage, @$K.exists, @$K.order.id, $saw1]]"/>
+            <include_actions ref="NPC_Claims_Finish"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- K attacks $W: $W's shields off and hull at 1%, K hostile to $W's faction, an Attack order -->
+    <library name="NPC_Claims_Attack">
+      <actions>
+        <do_if value="@$W.exists and @$K.exists">
+          <set_object_shield object="$W" exact="0"/>
+          <set_object_hull object="$W" exact="1"/>
+          <set_relation_boost object="$K" faction="$W.owner" value="-1.0" decay="0" silent="true"/>
+          <create_order object="$K" id="'Attack'" immediate="true">
+            <param name="primarytarget" value="$W"/>
+            <param name="pursuetargets" value="true"/>
+          </create_order>
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s %s attacks wanted %s %s (NPC claim notifications %s)'.[$id, $K.idcode, $K.knownname, $W.idcode, $W.knownname, global.$HeadHunterNPCNotify]"/>
+        </do_if>
+      </actions>
+    </library>
+
+    <library name="NPC_Claims_Finish">
+      <actions>
+        <set_value name="global.$HeadHunterNPCNotify" exact="$savednotify"/>
+        <run_actions ref="Clear_Fixtures">
+          <param name="Ships" value="[$W1, $W2, $K]"/>
+        </run_actions>
+        <cancel_cue cue="$Test"/>
+      </actions>
+    </library>
+
+    <!-- ===== 16, 17: the wanted board's sort and RESET ===== -->
+
+    <!-- With a wanted NPC ship on the board (near the player's ship, when there is one): presses
+         the board's sort button three times (Head Hunter's HHToggleSort), then "HeadHunter
+         Settings"' RESET (its ClearWantedBoard), and puts the board back as it was. Passes when
+         the sort goes through By Value, By Distance and By Latest Intel (2, 3, 4) back to where it
+         started, and RESET empties the wanted table and the board. The board's columns, SWI
+         faction names, the filter and each sort's row order, and Print's lines in Head Hunter's
+         wanted.txt are the eyes-and-ears half. -->
+    <cue name="Board" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'the sort cycles 2, 3, 4 back to its start; RESET empties the wanted table and the board'"/>
+        <set_value name="$B" exact="null"/>
+        <do_if value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted? or not global.$HHAllShips?">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'Head Hunter has no wanted table yet']"/>
+        </do_if>
+        <do_else>
+          <run_actions ref="Smoke_Factions" result="$factions"/>
+          <do_if value="@player.ship.exists and $factions.count gt 0">
+            <run_actions ref="Smoke_NPC_Ship" result="$B">
+              <param name="Faction" value="$factions.{1}"/>
+              <param name="Near" value="player.ship"/>
+              <param name="Offset" value="5km"/>
+            </run_actions>
+            <do_if value="$B">
+              <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+                <param name="Ship" value="$B"/>
+                <param name="Value" value="100000Cr"/>
+                <param name="VictimFaction" value="faction.galempire"/>
+              </run_actions>
+            </do_if>
+          </do_if>
+
+          <!-- The sort button, three presses -->
+          <set_value name="$sort0" exact="@global.$HHSortValue"/>
+          <set_value name="$sorts" exact="[]"/>
+          <do_all exact="3">
+            <signal_cue_instantly cue="md.HeadHunterBoard.HHToggleSort"/>
+            <append_to_list name="$sorts" exact="@global.$HHSortValue"/>
+          </do_all>
+          <set_value name="$sortok" exact="$sorts.indexof.{2} and $sorts.indexof.{3} and $sorts.indexof.{4} and $sorts.{3} == $sort0"/>
+
+          <!-- RESET, then the board put back: the wanted table (a copy of its entries) and the
+               two groups ClearWantedBoard clears -->
+          <set_value name="$table" exact="global.$HeadHunterWantedTracker.clone"/>
+          <set_value name="$wanted" exact="global.$HHAllWanted.list"/>
+          <set_value name="$all" exact="global.$HHAllShips.list"/>
+          <set_value name="$before" exact="$table.keys.count"/>
+          <set_value name="$beforeboard" exact="$wanted.count"/>
+          <signal_cue_instantly cue="md.ChillHeadHunter.ClearWantedBoard"/>
+          <set_value name="$after" exact="global.$HeadHunterWantedTracker.keys.count"/>
+          <set_value name="$afterboard" exact="global.$HHAllWanted.count"/>
+          <do_for_each name="$k" valuename="$v" in="$table">
+            <set_value name="global.$HeadHunterWantedTracker.{$k}" exact="$v"/>
+          </do_for_each>
+          <add_to_group groupname="global.$HHAllWanted" list="$wanted"/>
+          <add_to_group groupname="global.$HHAllShips" list="$all"/>
+          <set_value name="$restored" exact="global.$HeadHunterWantedTracker.keys.count == $before and global.$HHAllWanted.count == $beforeboard"/>
+
+          <set_value name="$ok" exact="$sortok and $before gt 0 and $after == 0 and $afterboard == 0 and $restored"/>
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'sort from %s went %s; RESET: wanted table %s to %s entries, board %s to %s ships; put back %s (fixture %s %s)'.[$sort0, $sorts, $before, $after, $beforeboard, $afterboard, $restored, @$B.idcode, @$B.knownname]]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$B]"/>
+          </run_actions>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== 18: Head Hunter's text in the game's language ===== -->
+
+    <!-- Every text the options, the board and the notifications use (page 8008574, ids 100-141)
+         resolves in the game's language. A missing text is told apart by what an id Head Hunter
+         doesn't have (99999) reads, which must be one of the forms checked, so the check can't
+         pass blind. Logs the board's texts, so a German game shows "Headhunter-Gesucht-Board".
+         Restarting in German and reading the menus is the eyes-and-ears half. -->
+    <cue name="Board_Text" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'Head Hunter texts 100-141 (page 8008574) all resolve in the game language'"/>
+        <set_value name="$none" exact="readtext.{8008574}.{99999}"/>
+        <set_value name="$calibrated" exact="$none == '' or $none == 'ReadText8008574-99999' or $none == '=ReadText8008574-99999='"/>
+        <set_value name="$missing" exact="''"/>
+        <do_all exact="42" counter="$k">
+          <set_value name="$t" exact="99 + $k"/>
+          <set_value name="$text" exact="readtext.{8008574}.{$t}"/>
+          <do_if value="$text == '' or $text == 'ReadText8008574-%s'.[$t] or $text == '=ReadText8008574-%s='.[$t]">
+            <set_value name="$missing" exact="$missing + ' %s'.[$t]"/>
+          </do_if>
+        </do_all>
+        <set_value name="$ok" exact="$calibrated and $missing == ''"/>
+        <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'missing:%s; a missing id reads \'%s\'%s; board title \'%s\', \'%s\', \'%s\', \'%s\''.[if $missing == '' then ' none' else $missing, $none, if $calibrated then '' else ' (not a form the test knows, so it cannot tell)', {8008574,104}, {8008574,123}, {8008574,124}, {8008574,125}]]"/>
+      </actions>
+    </cue>
+
+    <!-- ===== /Wanted board and language smoke rows (#47) ===== -->
 
     <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->
 

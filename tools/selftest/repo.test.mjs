@@ -47,3 +47,20 @@ test('every self-test cue that resets itself waits before its actions', () => {
         assert.match(body, /<\/conditions>\s*<delay /, `${name} resets itself with no <delay> after its conditions`);
     }
 });
+
+// Rows 11, 12's self-test (#47) opens the map in MD, then asks the helper's Lua to raise a map UI
+// event (Head Hunter's MapTagger fires on one) and to close the map, which MD can't do. A typo in
+// the event name or the file list leaves the test waiting for labels that never come.
+test("the map self-test's Lua requests reach the helper's Lua, which ui.xml loads", () => {
+    const ui = read('checks/hh_swi_checks/ui.xml');
+    assert.match(ui, /<addon name="hh_swi_checks"/);
+    assert.match(ui, /<environment type="menus">\s*<file name="ui\/hh_swi_checks\.lua"\/>/);
+    const lua = read('checks/hh_swi_checks/ui/hh_swi_checks.lua');
+    const raised = [...tests.matchAll(/<raise_lua_event name="'([^']+)'" param="'([^']+)'"\/>/g)];
+    assert.ok(raised.length >= 2, 'the self-tests raise no Lua events');
+    for (const [, name, param] of raised) {
+        assert.match(lua, new RegExp(`RegisterEvent\\("${name.replace(/\./g, '\\.')}"`), `no Lua handler for ${name}`);
+        assert.match(lua, new RegExp(`param == "${param}"`), `the Lua handler for ${name} ignores '${param}'`);
+    }
+    for (const param of ['event', 'close']) assert.ok(raised.some(([, , p]) => p === param), `no '${param}' request`);
+});
