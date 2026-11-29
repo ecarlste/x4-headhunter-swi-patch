@@ -47,3 +47,15 @@ test('every self-test cue that resets itself waits before its actions', () => {
         assert.match(body, /<\/conditions>\s*<delay /, `${name} resets itself with no <delay> after its conditions`);
     }
 });
+
+// Each self-test in Tests.$list has its line in docs/verification.md's "Self-test runs" table, so
+// a verdict line always has a "Sets up / Passes when" to be read against (#45).
+test("every self-test in the test list has a line in the verification doc's self-test table", () => {
+    const doc = read('docs/verification.md');
+    const section = doc.slice(doc.indexOf('## Self-test runs'), doc.indexOf('## Row format'));
+    const ids = [...tests.matchAll(/table\[\$id = '([^']+)'/g)].map(([, id]) => id);
+    assert.ok(ids.length > 0);
+    for (const id of ids) {
+        assert.ok(section.includes(`\`${id}\``), `test ${id} has no line in "Self-test runs"`);
+    }
+});

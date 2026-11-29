@@ -121,6 +121,17 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `C2`, `H1`, `H3` | showcase, universe | nothing: they read the state once the run starts | `C2`: Head Hunter's `PapaCue` is complete, its wanted table and board groups exist, and the patch's script (`HH_SWI_Patch`) is loaded. `H1`: the helper's state cues (`Roster` with its 13 factions, `Fast`, `Value`, `Spawn`) are complete. `H3`: the helper registered its options menu with SirNukes' Simple Menu API: id `hh_swi_checks`, title "HH SWI checks", 2 columns, opened by `Fill_Menu`. Their other half, no `Error` line naming Head Hunter, the patch or the helper, is the log reader's failure rule on the run's whole log. Not patch fixes: no seen-to-fail run |
+| `H4` | showcase, universe | a Hapes S ship 3 km from the player's ship, targeted (`set_player_target`); "Make the targeted ship wanted" pressed, pressed again, then pressed with no target (`clear_player_target`) | first press: the ship is on the board at 100,000 Cr, not player wanted, one entry more. Second: the helper logs `already wanted` and the value and entry count are unchanged. No target: it logs `no ship targeted` and adds nothing |
+| `H5` | showcase, universe | a Hapes S ship near the player made wanted at 100,000 Cr (`Add_Wanted`); "Print the wanted table" pressed | the count line, then that ship's line (100,000 Cr, on the board true) are logged |
+| `H6` | showcase, universe | Black Sun chosen in the spawn dropdown; "Spawn S", then "Spawn M"; each spawn destroyed seconds later | each press made one Black Sun ship of that class under 6 km from the player's ship, hostile to the player, under an `Attack` order. SKIP when the player isn't in a ship. The "not in a ship" message isn't tested (a test can't take the player out of the ship), nor is the general bounty for killing it (rows 1-5's self-tests) |
+| `H7` | showcase | "Spawn S" with Rebel Alliance chosen; a player-owned, NPC-piloted Imperial S fighter (made as `galempire`'s, then `set_owner` to the player, so it's armed) attacks it at 1% hull and no shields; then the same with a Black Sun spawn. Hunters off meanwhile; four timing-switch intervals for both | the Rebel spawn is in Head Hunter's victim group (`global.$HHAllShips`), its kill by the fighter puts the fighter on the board, player wanted, last victim `rebelalliance`; the Black Sun spawn isn't in the group and its kill leaves the fighter's value and last victim faction unchanged. Showcase only: in the full galaxy other ships could make the kill |
+
+### Eyes-and-ears checks
+
+What a self-test can't see: the screen and the speakers. Run once per full pass, by hand; each item passes only when the user saw or heard it.
+
+- **H3 (the helper's menu, #45):** with the helper on, Options > Extension Options has an "HH SWI checks" entry, and it opens a menu with its rows, "Make the targeted ship wanted", "Print the wanted table" and "Force-bail the targeted ship" among them. The registration is self-test `H3`; drawing the menu is SirNukes' Lua. Dropped as restating the self-tests: C2's and H1's log lines (the log reader reads them), H4's and H5's board entries and table lines (`H4`, `H5`), H6's red marker for a hostile ship (`H6` checks it's hostile to the player) and H7's table lines (`H7`). Seeing H4's ship on Head Hunter's wanted board is left to the board's own smoke rows (16, 17), which draw from the same table.
 
 ## Row format
 
@@ -173,6 +184,8 @@ The list is [`tools/log-reader/known-harmless.json`](../tools/log-reader/known-h
 | C1 | F | **Canary.** Install the patch with the canary op in place, launch with `tools/play/play.sh` and start a **new** SWI game (the canary is in Head Hunter's `Init` cue, which runs only when a new game's universe is generated; loading a save won't show it). | The canary line is in the log: the patch reaches Head Hunter's loose files at `extensions/chillheadhunter/...`. Then remove the canary (below). | `[hh-swi-patch] canary: the patch reached chillheadhunter/md/headhunterhunted.xml` | pass | |
 | C2 | F | **Load.** Same launch and new game as C1. | Head Hunter's papa cue starts, and there are no parse or patch errors from `chillheadhunter` or the patch (and, once it exists, the helper). | `HeadHunter PapaCue Activated`; and no `Error` lines naming `chillheadhunter`, `HeadHunter`, `hh_swi_patch` or `hh_swi_checks` other than the known-harmless list | pass | |
 
+C2 is proved by the self-test `C2` and the log reader's failure rule on that run's log ([Self-test runs](#self-test-runs)).
+
 To read C1 and C2 from WSL:
 
 ```
@@ -186,7 +199,7 @@ npm run log                       # the failure rule: 0 failing
 
 ### Check helper checks
 
-From the check helper (#22). They need a real launch by the user.
+From the check helper (#22). They need a real launch by the user. H1 and H3-H7 are proved by the self-tests `H1`, `H3`-`H7` ([Self-test runs](#self-test-runs)); H3's menu on screen is on the [eyes-and-ears list](#eyes-and-ears-checks). H2 is a play setup check, outside the full pass.
 
 | # | Tier | Action | Expected result | Log line | A | B |
 |---|---|---|---|---|---|---|
