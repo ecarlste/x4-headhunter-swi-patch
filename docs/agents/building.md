@@ -20,6 +20,7 @@ Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says h
 
 - `npm run install-patch` (when the user asks), then `npm run selftest` (showcase run) or `npm run selftest -- --universe`. It launches X4, which runs the tests and quits; then it copies the log to `.scratch/logs/runN-debuglog.txt` and ends with `npm run log`'s result. Run it as a background command: a showcase run takes minutes, a universe run much longer.
 - Read the end of the reader's output: `self-tests: N passed, M failed, K skipped`, one line per verdict (`<expected> / <saw>`), then `N failing`. Exit 0 is a pass; a `FAIL`, a test with no verdict, a missing `test run:` line or a failing error line is not.
+- To retry a few tests after a fix, `npm run selftest -- [--universe] --only="<id>,<id>"` runs only those in one launch (ids from `Tests.$list`). A partial run is never a verdict: the final commit needs full runs.
 - A new run kind or self-test gamestart is a new extension id: it goes in `play.sh`'s lists (below), `install.sh`'s `FOLDERS`, and `REQUIRES` and `DEFAULT_EXTENSIONS` in `tools/offline-check/paths.mjs`.
 - Head Hunter's cue, variable and order names a test relies on come from the installed Head Hunter (`HH_PATH`), and every MD element and attribute from X4 8.00's `md.xsd`/`common.xsd` (`X4_XSD_PATH`); `npm run check` checks element names only, so read the attributes there.
 

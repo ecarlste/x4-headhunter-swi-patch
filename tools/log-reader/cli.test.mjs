@@ -126,6 +126,26 @@ test('a log with no self-tests in it prints no self-test summary', () => {
     assert.doesNotMatch(r.out, /self-tests:/);
 });
 
+// A partial run (npm run selftest --only): the tests not named log SKIP "not in --only"; they
+// are expected, not failing, and the last line says the run is partial, so never a verdict
+test("a partial run's not-in-only skips don't fail it, are counted not listed, and its last line says it is partial", () => {
+    const r = run([fixture('selftest-partial.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^self-tests: 1 passed, 0 failed, 3 skipped$/m);
+    assert.match(r.out, /^ {2}PASS 6\/10 baddie victims \(line 8\): a \/ b$/m);
+    assert.match(r.out, /^ {2}SKIP 9 Classic Baddies \(line 10\): an eligible baddie \/ none in this game$/m);
+    assert.doesNotMatch(r.out, /^ {2}SKIP 19\+ destroyed/m);
+    assert.match(r.out, /^ {2}2 not in --only \(skipped, not listed\)$/m);
+    assert.equal(r.out.trimEnd().split('\n').at(-1), '0 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
+});
+
+test('a FAIL in a partial run still fails it', () => {
+    const r = run([fixture('selftest-partial-fail.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 10: .*test 9 Classic Baddies: FAIL: c \/ d$/m);
+    assert.equal(r.out.trimEnd().split('\n').at(-1), '1 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
+});
+
 // Showcase run 9: the player died in a space suit mid-run. A run that loses the player's ship
 // (the runner's guard logs the ejection) or the player fails, whatever its verdicts.
 test("the player's ejection and the player's death each fail the log", () => {

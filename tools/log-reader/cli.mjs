@@ -4,7 +4,8 @@
 // MD cue or patch error naming Head Hunter, the patch or the helper: known-harmless ones (see
 // known-harmless.json) with their note, the rest as FAIL. Self-test verdicts (spec #42) are listed
 // at the end; a FAIL verdict, a test with no verdict, a run with no closing "test run:" line and
-// the player ejected or dead each count as failing (docs/verification.md, "Self-test runs"). Exits 1 when any FAIL remains, 2 when
+// the player ejected or dead each count as failing (docs/verification.md, "Self-test runs"); in a
+// partial run (--only) the tests not named are expected skips, and the last line says it's partial. Exits 1 when any FAIL remains, 2 when
 // the log can't be read. Read-only: it never writes to the profile folder.
 // Run: node tools/log-reader/cli.mjs [debuglog.txt]   (npm run log)
 // With no path it reads profile 90000401's log under X4_PROFILE_ROOT (see paths.mjs).
@@ -28,7 +29,11 @@ const testRunLine = /\[hh-swi-check\] test run: \d+ passed, \d+ failed, \d+ skip
 const testLine = /\[hh-swi-check\] test (.+?): (start|PASS|FAIL|SKIP)(?:: (.*))?$/;
 // The player lost mid-run (showcase run 9 died in a space suit): the runner's guard logs an
 // ejection, X4 logs a death. Either fails the log, whatever the verdicts.
-const playerLost = /\[hh-swi-check\] self-tests: the player was ejected|Game Over - Player has died/;
+// A partial run (npm run selftest --only): the runner logs this line, and a SKIP "not in --only"
+// for each test not named. Those skips are expected; the last line says the run is partial.
+const partialRun = /\[hh-swi-check\] self-tests: partial run \(--only\)/;
+const notInOnly = /^not in --only\b/;
+const playerLost =/\[hh-swi-check\] self-tests: the player was ejected|Game Over - Player has died/;
 
 // The known-harmless list: its one copy, each entry with its note. match is a regular expression
 // tested against the error line.
@@ -107,7 +112,10 @@ if (runOpen) {
 if (verdicts.length) {
     const count = (v) => verdicts.filter((x) => x.verdict === v).length;
     console.log(`self-tests: ${count('PASS')} passed, ${count('FAIL')} failed, ${count('SKIP')} skipped`);
-    for (const v of verdicts) console.log(`  ${v.verdict} ${v.id} (line ${v.at}): ${v.text}`);
+    const unnamed = verdicts.filter((v) => v.verdict === 'SKIP' && notInOnly.test(v.text));
+    for (const v of verdicts) if (!unnamed.includes(v)) console.log(`  ${v.verdict} ${v.id} (line ${v.at}): ${v.text}`);
+    if (unnamed.length) console.log(`  ${unnamed.length} not in --only (skipped, not listed)`);
 }
-console.log(`${failing} failing`);
+const partial = lines.some((line) => partialRun.test(line));
+console.log(`${failing} failing${partial ? ', in a partial run (--only): not a verdict; the final commit needs full runs' : ''}`);
 process.exit(failing ? 1 : 0);

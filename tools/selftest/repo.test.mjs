@@ -296,3 +296,33 @@ test("no MD expression term combines '@' with '?'", () => {
         .map(([n, m]) => `${f}:${n} ${m.join(' ')}`));
     assert.deepEqual(bad, []);
 });
+
+// --only (a partial run): npm run selftest reads the ids from Tests.$list, play.sh writes them in
+// one generated MD script in the installed helper's md/, the runner reads that global, and the
+// log reader knows the runner's partial-run lines
+test('--only: every Tests.$list entry is read with its runs, ids unique and safe for the generated script', async () => {
+    const { readTestList } = await import('./test-list.mjs');
+    const list = readTestList(tests);
+    const entries = /<cue name="Tests"[\s\S]*?<\/cue>/.exec(tests)[0].match(/table\[\$id = /g);
+    assert.equal(list.length, entries.length);
+    assert.equal(new Set(list.map((t) => t.id)).size, list.length, 'duplicate test ids');
+    for (const { id, runs } of list) {
+        assert.ok(runs.length > 0 && runs.every((r) => r === 'showcase' || r === 'universe'), `${id}: runs ${runs}`);
+        assert.doesNotMatch(id, /['"<>&\\\n\r]/, `${id}: play.sh refuses it`);
+    }
+});
+
+test('--only: the global play.sh writes is the one the runner reads, in a gamestart run only, from the helper md/ play.sh writes to', () => {
+    const reader = read('tools/log-reader/cli.mjs');
+    assert.ok(play.includes('<set_value name="global.\\$HHSWISelftestOnly" exact="[$list]"/>'));
+    assert.ok(tests.includes('<do_if value="event.param.$quit and @global.$HHSWISelftestOnly.count gt 0">'));
+    assert.ok(tests.includes('global.$HHSWISelftestOnly.indexof.{$t.$id}'));
+    assert.ok(play.includes('ONLY_MD="$X4_PATH/extensions/hh_swi_checks/md/hh_swi_selftest_only.xml"'));
+    assert.ok(fs.statSync(path.join(REPO, 'checks/hh_swi_checks/md')).isDirectory());
+    assert.equal(fs.existsSync(path.join(REPO, 'checks/hh_swi_checks/md/hh_swi_selftest_only.xml')), false);
+    assert.doesNotMatch(read('checks/hh_swi_checks/md/hh_swi_checks.xml') + tests, /mdscript name="HH_SWI_Selftest_Only"/);
+    assert.ok(tests.includes("'test %s: SKIP: not in --only / "));
+    assert.ok(reader.includes('const notInOnly = /^not in --only\\b/;'));
+    assert.ok(tests.includes("'self-tests: partial run (--only): "));
+    assert.ok(reader.includes('self-tests: partial run \\(--only\\)'));
+});

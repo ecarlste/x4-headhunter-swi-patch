@@ -110,3 +110,57 @@ test('npm run selftest runs this script, and the logs folder is git-ignored', ()
     assert.equal(pkg.scripts.selftest, 'node tools/selftest/cli.mjs');
     assert.match(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /^\.scratch\/$/m);
 });
+
+// --only: a partial run of the named tests (ids as in Tests.$list in hh_swi_tests.xml), in one X4
+// launch; each id reaches play.sh as its own --only=<id>, in the test list's order
+test('with --only, passes each named test to play.sh in test-list order, ids with spaces, commas, / and +', () => {
+    const w = world();
+    const r = run(w, ['--universe', '--only=11, 12,9 Classic Baddies,19+ bailed,6/10 baddie victims']);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.deepEqual(playArgs(w), ['--checks', '--selftest=universe',
+        '--only=19+ bailed', '--only=6/10 baddie victims', '--only=9 Classic Baddies', '--only=11, 12']);
+});
+
+test('--only takes ids that contain ", " whole, and its spacing round the commas is free', () => {
+    const w = world();
+    const r = run(w, ['--only= 1, 4 ,hq-spike,11, 12']);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.deepEqual(playArgs(w), ['--checks', '--selftest', '--only=hq-spike', '--only=1, 4', '--only=11, 12']);
+});
+
+test('--only with --real-timings passes both on', () => {
+    const w = world();
+    const r = run(w, ['--real-timings', '--only=27']);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.deepEqual(playArgs(w), ['--checks', '--selftest', '--real-timings', '--only=27']);
+});
+
+test("an unknown --only id fails before X4 starts, listing the run's valid ids", () => {
+    const w = world();
+    const r = run(w, ['--only=27,no such test']);
+    assert.equal(r.code, 2);
+    assert.match(r.err, /no such test/);
+    assert.match(r.err, /valid ids for the showcase run/);
+    assert.match(r.err, /^ {2}hq-spike$/m);
+    assert.match(r.err, /^ {2}19\+ bailed$/m);
+    assert.equal(fs.existsSync(path.join(w.root, 'play-args')), false);
+});
+
+test("an id of the other run kind is not valid for this run: 28 is universe-only, hq-spike showcase-only", () => {
+    for (const [args, id] of [[['--only=28'], '28'], [['--universe', '--only=hq-spike'], 'hq-spike']]) {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 2, `${args}: ${r.err}`);
+        assert.match(r.err, new RegExp(`unknown test id ${id.replace('+', '\\+')}`));
+        assert.equal(fs.existsSync(path.join(w.root, 'play-args')), false);
+    }
+});
+
+test('an empty --only fails before X4 starts', () => {
+    for (const arg of ['--only=', '--only= , ', '--only']) {
+        const w = world();
+        const r = run(w, [arg]);
+        assert.equal(r.code, 2, `${arg}: ${r.err}`);
+        assert.equal(fs.existsSync(path.join(w.root, 'play-args')), false);
+    }
+});

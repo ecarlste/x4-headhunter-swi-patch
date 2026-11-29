@@ -200,6 +200,27 @@
           <set_value name="Runner.$passed" exact="0"/>
           <set_value name="Runner.$failed" exact="0"/>
           <set_value name="Runner.$skipped" exact="0"/>
+          <!-- A partial run (npm run selftest with its only option): in a run from a self-test
+               gamestart, global.$HHSWISelftestOnly (the ids, set by hh_swi_selftest_only.xml,
+               which tools/play/play.sh writes in the installed helper for that run only) keeps
+               the named tests in the queue, in the list's order; each other one logs SKIP -->
+          <do_if value="event.param.$quit and @global.$HHSWISelftestOnly.count gt 0">
+            <set_value name="$named" exact="[]"/>
+            <set_value name="$names" exact="''"/>
+            <do_for_each name="$t" in="$queue">
+              <do_if value="global.$HHSWISelftestOnly.indexof.{$t.$id}">
+                <append_to_list name="$named" exact="$t"/>
+                <set_value name="$names" exact="$names + (if $names == '' then '' else ', ') + $t.$id"/>
+              </do_if>
+              <do_else>
+                <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test %s: SKIP: not in --only / not run (a partial run)'.[$t.$id]"/>
+                <set_value name="Runner.$skipped" operation="add"/>
+              </do_else>
+            </do_for_each>
+            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: partial run (--only): %s of %s tests run, %s skipped as not in --only'.[$named.count, $queue.count, $queue.count - $named.count]"/>
+            <set_value name="$queue" exact="$named"/>
+          </do_if>
+          <set_value name="Runner.$queue" exact="$queue"/>
           <set_value name="Runner.$quit" exact="event.param.$quit"/>
           <set_value name="Runner.$running" exact="true"/>
           <set_value name="Runner.$saved" exact="table[$pin = @md.HH_SWI_Checks.Roster.$pin, $fast = @md.HH_SWI_Checks.Fast.$on, $hunters = @global.$HeadHunterHuntersEnabled, $shipmacro = if @player.ship.isclass.spacesuit then null else @player.ship.macro]"/>
