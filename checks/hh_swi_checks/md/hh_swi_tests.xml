@@ -2563,7 +2563,7 @@
               </run_actions>
               <do_if value="$K">
                 <append_to_list name="$ships" exact="$K"/>
-                <append_to_list name="$steps" exact="table[$label = $f.id + ' kills galempire', $killer = $K, $make = faction.galempire, $expect = 'wanted', $clear = true]"/>
+                <append_to_list name="$steps" exact="table[$label = $f.id + ' kills galempire', $killer = $K, $kfaction = $f, $kindex = $n + 2, $make = faction.galempire, $expect = 'wanted', $clear = true]"/>
               </do_if>
               <do_else>
                 <set_value name="$problem" exact="$problem + 'creating a %s killer failed; '.[$f.id]"/>
@@ -2611,7 +2611,20 @@
             <set_value name="$k" exact="$s.$killer"/>
             <set_value name="$victim" exact="null"/>
             <set_value name="$killedby" exact="null"/>
-            <do_if value="@$k.exists">
+            <!-- A one-kill baddie killer lost while it waited for its step (run 11: a wreck) is
+                 made again; P, N and L carry figures across steps, so they are not -->
+            <do_if value="not @$k.isoperational and $s.$kfaction?">
+              <run_actions ref="BK_Make_Killer" result="$k">
+                <param name="Faction" value="$s.$kfaction"/>
+                <param name="Owner" value="$s.$kfaction"/>
+                <param name="Index" value="$s.$kindex"/>
+              </run_actions>
+              <do_if value="$k">
+                <append_to_list name="$ships" exact="$k"/>
+                <set_value name="$s.$killer" exact="$k"/>
+              </do_if>
+            </do_if>
+            <do_if value="@$k.isoperational">
               <do_if value="$s.$make?">
                 <run_actions ref="BK_Make_Ship" result="$victim">
                   <param name="Faction" value="$s.$make"/>
@@ -2624,7 +2637,7 @@
                   <add_to_group groupname="global.$HHAllShips" object="$victim"/>
                 </do_if>
               </do_if>
-              <do_elseif value="@$s.$victim.exists">
+              <do_elseif value="@$s.$victim.isoperational">
                 <set_value name="$victim" exact="$s.$victim"/>
                 <cancel_all_orders object="$victim"/>
                 <warp object="$victim" sector="$k.sector">
@@ -2635,7 +2648,7 @@
             <do_if value="not $victim">
               <!-- The timeout reports it -->
               <set_value name="$deadline" exact="player.age"/>
-              <set_value name="$waitsaw" exact="'step %s (%s): %s'.[$i, $s.$label, if not @$k.exists then 'the killer is gone' else 'no victim (made or found)']"/>
+              <set_value name="$waitsaw" exact="'step %s (%s): %s'.[$i, $s.$label, if not @$k.isoperational then 'the killer is gone' else 'no victim (made or found)']"/>
             </do_if>
             <do_else>
               <set_value name="$tracked" exact="global.$HHAllShips.indexof.{$victim} gt 0"/>
@@ -5935,9 +5948,10 @@
          and its hull at 1 percent or less, so the killer's next hull hit kills it, a real kill
          (event_object_destroyed, killer = the hitting ship). With $finish (the default), 3 s after
          the killer's first hit (event_object_attacked by it), or a quarter timer interval (at
-         least 10 s) after the attack began with no hit heard, a victim still alive is destroyed
-         with destroy_object; X4 names the last ship that hit it as the killer (seen in run 9: a
-         fixture victim destroyed by the test's clean-up was reported killed by its attacker). A
+         least 10 s) after the attack began with no hit heard, a victim still alive gets the
+         killer's lethal strike (Player_Strike: apply_attackstrength with the killer as attacker,
+         so the engine always credits the kill to it; run 11's destroy_object finish left the
+         killer null when no hit had landed). A
          test whose check rests on X4's own kill handling (a relation loss) passes $finish false.
          Ends when the victim dies, either ship is gone, or after 10 timer intervals. -->
     <cue name="Sure_Kill" instantiate="true" namespace="this">
@@ -5970,14 +5984,18 @@
 
         <cue name="SK_Hold" checkinterval="1s">
           <conditions>
-            <check_value value="not $done and @$victim.isoperational"/>
+            <check_value value="not $done and @$victim.isoperational and @$killer.isoperational"/>
           </conditions>
           <delay exact="1s"/>
           <actions>
             <do_if value="$finish and @$victim.isoperational and (($hitat and player.age ge $hitat + 3s) or player.age ge $start + $nohit)">
               <set_value name="$done" exact="true"/>
-              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: sure kill: %s %s still alive %s; destroyed, X4 names its last attacker'.[$victim.idcode, $victim.knownname, if $hitat then '%ss after the first hit by %s %s'.[player.age - $hitat, $killer.idcode, $killer.knownname] else '%ss after the attack began, with no hit by %s %s heard'.[player.age - $start, $killer.idcode, $killer.knownname]]"/>
-              <destroy_object object="$victim" explosion="true"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: sure kill: %s %s still alive %s; a lethal strike by the killer'.[$victim.idcode, $victim.knownname, if $hitat then '%ss after the first hit by %s %s'.[player.age - $hitat, $killer.idcode, $killer.knownname] else '%ss after the attack began, with no hit by %s %s heard'.[player.age - $start, $killer.idcode, $killer.knownname]]"/>
+              <run_actions ref="Player_Strike">
+                <param name="Attacker" value="$killer"/>
+                <param name="Victim" value="$victim"/>
+                <param name="Lethal" value="true"/>
+              </run_actions>
             </do_if>
             <do_elseif value="@$victim.isoperational">
               <set_object_shield object="$victim" exact="0"/>
