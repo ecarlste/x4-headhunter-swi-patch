@@ -443,6 +443,45 @@
       </actions>
     </library>
 
+    <!-- Make_Ship's ship definition: Faction's of class Size with Tags. With Purpose null, one at
+         random (get_ship_definition). With a Purpose, the first in the library's order whose every
+         macro has that primary purpose, or null when none has -->
+    <library name="Ship_Definition" purpose="run_actions">
+      <params>
+        <param name="Faction"/>
+        <param name="Size"/>
+        <param name="Tags"/>
+        <param name="Purpose" default="null"/>
+      </params>
+      <actions>
+        <set_value name="$def" exact="null"/>
+        <do_if value="not $Purpose">
+          <get_ship_definition reference="$def" faction="$Faction" size="$Size" tags="$Tags"/>
+        </do_if>
+        <do_else>
+          <set_value name="$defs" exact="null"/>
+          <get_ship_definition reference="$defs" faction="$Faction" size="$Size" tags="$Tags" multiple="true"/>
+          <do_for_each name="$d" in="if $defs then $defs else []">
+            <do_if value="not $def">
+              <set_value name="$macros" exact="null"/>
+              <get_ship_definition_macros id="$d" result="$macros"/>
+              <set_value name="$fits" exact="@$macros.count gt 0"/>
+              <do_for_each name="$m" in="if $macros then $macros else []">
+                <do_if value="$m.primarypurpose != $Purpose">
+                  <set_value name="$fits" exact="false"/>
+                </do_if>
+              </do_for_each>
+              <do_if value="$fits">
+                <set_value name="$def" exact="$d"/>
+              </do_if>
+            </do_if>
+          </do_for_each>
+          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: ship definition for %s %s with purpose %s: %s of %s definitions'.[@$Faction.id, $Size, $Purpose, $def, @$defs.count]"/>
+        </do_else>
+        <return value="$def"/>
+      </actions>
+    </library>
+
     <!-- The one ship factory for the tests' fixtures: a ship of Faction's ship library of class Size
          with Tags (military by default), owned by Owner (null: Faction), at X, Z from Near (an
          object) in its sector, or at position X, 0, Z in Sector when Near is null. Its pilot is
@@ -453,6 +492,10 @@
                      victims), so a player-owned ship that must fly or fight is handed over. Without
                      it, Owner owns it from the start (a hunt target that only has to sit there)
            Level     the loadout level (0.5)
+           Purpose   only a ship definition whose every macro has this primary purpose, the first
+                     in the library's order (Ship_Definition), so the pick is the same each run
+                     (null: any, at random; universe run 3 drew a Trade Lambda Shuttle for a fight
+                     support ship)
            Armed     a ship with no weapon or turret (such as a probe) is made again, up to 5 tries
            Fallback  a Faction with no such ship is replaced by the first roster faction that has one
            Hold      it holds still (Hold_Still)
@@ -473,17 +516,27 @@
         <param name="Armed" default="false"/>
         <param name="Fallback" default="false"/>
         <param name="Hold" default="false"/>
+        <param name="Purpose" default="null"/>
         <param name="Label" default="'ship'"/>
       </params>
       <actions>
         <set_value name="$owner" exact="if $Owner then $Owner else $Faction"/>
         <set_value name="$from" exact="$Faction"/>
-        <set_value name="$def" exact="null"/>
-        <get_ship_definition reference="$def" faction="$Faction" size="$Size" tags="$Tags"/>
+        <run_actions ref="Ship_Definition" result="$def">
+          <param name="Faction" value="$Faction"/>
+          <param name="Size" value="$Size"/>
+          <param name="Tags" value="$Tags"/>
+          <param name="Purpose" value="$Purpose"/>
+        </run_actions>
         <do_if value="not $def and $Fallback">
           <do_for_each name="$f" in="md.HH_SWI_Checks.Roster.$factions">
             <do_if value="not $def">
-              <get_ship_definition reference="$def" faction="$f" size="$Size" tags="$Tags"/>
+              <run_actions ref="Ship_Definition" result="$def">
+                <param name="Faction" value="$f"/>
+                <param name="Size" value="$Size"/>
+                <param name="Tags" value="$Tags"/>
+                <param name="Purpose" value="$Purpose"/>
+              </run_actions>
               <set_value name="$from" exact="$f"/>
             </do_if>
           </do_for_each>
@@ -2153,7 +2206,12 @@
          kill (a hit while the ship was hostile tags one; showcase run 9 paid 1,378 Cr; read
          from the helper's general bounty report), the ship leaves the board, and the player's
          relation to galempire (its last victim faction) goes up (when Head Hunter's reputation
-         option is on). -->
+         option is on). The victim is made not capturable, so its pilot can't eject: at 1 % hull
+         under a player hit an S pilot may bail first (universe run 3 and showcase run stf3:
+         abandoned on the lethal strike, then destroyed), and a bail takes Head Hunter's
+         SCapturedHandler path, which pays and takes the ship off the board but has no relation
+         step; the claim path (WantedClaimTracker) then never runs. A bail still seen is named
+         in the verdict. -->
     <cue name="Claim_Pays" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -2193,6 +2251,7 @@
         </do_if>
         <do_else>
           <set_object_min_hull object="$attacker" exact="100"/>
+          <set_object_capturable object="$victim" capturable="false"/>
           <set_object_shield object="$victim" exact="0"/>
           <set_object_hull object="$victim" exact="1"/>
           <set_value name="$money0" exact="player.money"/>
@@ -2200,6 +2259,8 @@
           <set_value name="$hits" exact="0"/>
           <set_value name="$hostilehits" exact="0"/>
           <set_value name="$struck" exact="false"/>
+          <set_value name="$bailed" exact="null"/>
+          <set_value name="$capturable" exact="null"/>
           <set_value name="$bounty" exact="0Cr"/>
           <set_value name="$limit" exact="Runner.$timer * 2"/>
         </do_else>
@@ -2208,6 +2269,7 @@
         <cue name="C7_Attack">
           <delay exact="1s"/>
           <actions>
+            <set_value name="$capturable" exact="@$victim.iscapturable"/>
             <create_order object="$attacker" id="'Attack'" immediate="true">
               <param name="primarytarget" value="$victim"/>
               <param name="checkrelation" value="false"/>
@@ -2257,6 +2319,16 @@
           </actions>
         </cue>
 
+        <!-- A bail before the kill (the victim is not capturable, so none is expected) -->
+        <cue name="C7_Bailed">
+          <conditions>
+            <event_object_abandoned object="$victim"/>
+          </conditions>
+          <actions>
+            <set_value name="$bailed" exact="player.age"/>
+          </actions>
+        </cue>
+
         <cue name="C7_Destroyed">
           <conditions>
             <event_object_destroyed object="$victim"/>
@@ -2273,8 +2345,8 @@
                 <set_value name="$repdelta" exact="faction.player.relationto.{faction.galempire} - $rep0"/>
                 <set_value name="$onboard" exact="global.$HeadHunterWantedTracker.{$victim}? or @global.$HHAllWanted.indexof.{$victim} gt 0"/>
                 <set_value name="$repok" exact="$repdelta gt 0 or not @global.$HeadHunterGainReputation"/>
-                <set_value name="$ok" exact="$killer == $attacker and $delta - $bounty == 100000Cr and not $onboard and $repok"/>
-                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'killed by %s %s (the fighter %s; by its strike %s); money %s Cr, of it a general bounty %s Cr; on the board %s; relation to galempire %s to %s (reputation option %s); %s hits, %s while hostile'.[@$killer.idcode, @$killer.knownname, $killer == $attacker, $struck, $delta.formatted.default, $bounty.formatted.default, $onboard, $rep0, faction.player.relationto.{faction.galempire}, @global.$HeadHunterGainReputation, $hits, $hostilehits]]"/>
+                <set_value name="$ok" exact="$killer == $attacker and $delta - $bounty == 100000Cr and not $onboard and $repok and not $bailed"/>
+                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'killed by %s %s (the fighter %s; by its strike %s); money %s Cr, of it a general bounty %s Cr; on the board %s; relation to galempire %s to %s (reputation option %s); %s hits, %s while hostile; capturable %s, bailed before the kill at %s'.[@$killer.idcode, @$killer.knownname, $killer == $attacker, $struck, $delta.formatted.default, $bounty.formatted.default, $onboard, $rep0, faction.player.relationto.{faction.galempire}, @global.$HeadHunterGainReputation, $hits, $hostilehits, $capturable, $bailed]]"/>
                 <run_actions ref="Strike_Clear">
                   <param name="Ships" value="[$victim, $attacker]"/>
                 </run_actions>
@@ -4564,6 +4636,7 @@
             <param name="Z" value="if $far then 80km else 0"/>
             <param name="Owner" value="faction.player"/>
             <param name="Fallback" value="true"/>
+            <param name="Purpose" value="if $check != 'fleet' then null else if $t.$fighter then purpose.fight else purpose.trade"/>
             <param name="Label" value="'ship'"/>
           </run_actions>
           <append_to_list name="$ships" exact="$target"/>
@@ -4585,6 +4658,7 @@
                 <param name="X" value="if $t.$far then -10km - 2km * $i else 1km * $i"/>
                 <param name="Owner" value="faction.player"/>
                 <param name="Fallback" value="true"/>
+                <param name="Purpose" value="purpose.fight"/>
                 <param name="Label" value="'ship'"/>
               </run_actions>
               <append_to_list name="$ships" exact="$s"/>
