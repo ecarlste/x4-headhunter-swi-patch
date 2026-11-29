@@ -10,9 +10,9 @@ The repo holds selectors and content written here, never Head Hunter's files, wh
 
 The game install, the unpacked references and the X4 profile folders belong to the user. Read them; leave every byte as it is. A script that writes there (such as `tools/play/play.sh` or `tools/install/install.sh`) is tested against temp folders passed in through its env overrides, as `tools/play/play.test.mjs` does. The one exception: when the user asks, run `npm run install-patch` to install the patch and the check helper, then check the installed folders against the repo. Launching and playing are the user's steps.
 
-## In-game rows stay unrun
+## A new in-game row comes with a self-test
 
-A row in `docs/verification.md` passes only when the user saw it in game. Leave its run cell empty, and hand the user the rows your change must pass. When they report a session, read its log with `npm run log` before the rows' own log lines, which applies the failure rule in `docs/verification.md`.
+A change that adds or changes an in-game row in `docs/verification.md` adds or changes that row's self-test in the same change (decision in `docs/adr/0001-in-game-rows-are-self-tested.md`). The row's state half passes when its self-test logs PASS in a run the user launched, and the log has no failing line under the failure rule in `docs/verification.md`. Its eyes-and-ears half, if it has one, goes on the manual list and passes only when the user saw or heard it. A self-test that proves a patch fix must also be seen to FAIL once on the build without the fix. Launching a run is the user's step, or yours when they ask. Until the runner exists (the self-test runner spec), leave a new row's run cell empty and hand the user the rows your change must pass.
 
 ## Research notes
 
