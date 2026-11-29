@@ -81,6 +81,7 @@
        (check false: no error for a null object). The conversation event is re-stated inside the
        check_any: a diff can't wrap an existing node. Head Hunter's own actions then run as they
        do for the choice; $PayoffAmount, which StartTalk sets for the choice, is set by the test. -->
+  <!-- hh-copy: a diff can't wrap Head Hunter's existing event_conversation_next_section in the new check_any, so it is re-stated inside it -->
   <replace sel="//cue[@name='PayoffBounty']/conditions/event_conversation_next_section[@section='PayoffBounty']">
     <check_any>
       <event_conversation_next_section section="PayoffBounty"/>
