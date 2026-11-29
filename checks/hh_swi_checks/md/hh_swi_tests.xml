@@ -2272,7 +2272,11 @@
     </cue>
 
     <!-- A military S ship of Faction's ship library owned by Owner (faction.player: player-owned,
-         NPC-piloted), at X, Z from Near in its sector. Returns the ship, or null -->
+         NPC-piloted), at X, Z from Near in its sector. A player-owned one is made as Faction's and
+         then handed to the player with set_owner: under SWI a level loadout for the player faction
+         has no engines, and run 9's engineless killers never caught their victims. With Armed, a
+         ship with no weapon or turret (such as a probe) is replaced, up to 5 tries. Returns the
+         ship, or null -->
     <library name="BK_Make_Ship" purpose="run_actions">
       <params>
         <param name="Faction"/>
@@ -2280,21 +2284,35 @@
         <param name="Near"/>
         <param name="X"/>
         <param name="Z" default="0m"/>
+        <param name="Armed" default="false"/>
       </params>
       <actions>
         <set_value name="$ship" exact="null"/>
-        <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
-        <do_if value="$def">
-          <create_ship name="$ship" ref="$def" sector="$Near.sector">
-            <owner exact="$Owner" overridenpc="true"/>
-            <pilot>
-              <select faction="$Faction" tags="tag.aipilot"/>
-            </pilot>
-            <loadout>
-              <level exact="0.5"/>
-            </loadout>
-            <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
-          </create_ship>
+        <do_for_each name="$try" in="[1, 2, 3, 4, 5]">
+          <do_if value="not $ship">
+            <get_ship_definition reference="$def" faction="$Faction" size="class.ship_s" tags="tag.military"/>
+            <do_if value="$def">
+              <create_ship name="$made" ref="$def" sector="$Near.sector">
+                <owner exact="$Faction" overridenpc="true"/>
+                <pilot>
+                  <select faction="$Faction" tags="tag.aipilot"/>
+                </pilot>
+                <loadout>
+                  <level exact="if $Armed then 1.0 else 0.5"/>
+                </loadout>
+                <safepos object="$Near" space="$Near.sector" x="$X" z="$Z" allowyaxis="false"/>
+              </create_ship>
+              <do_if value="@$made.exists and $Armed and $made.weapons.all.count + $made.turrets.all.count == 0 and $try lt 5">
+                <destroy_object object="$made"/>
+              </do_if>
+              <do_elseif value="@$made.exists">
+                <set_value name="$ship" exact="$made"/>
+              </do_elseif>
+            </do_if>
+          </do_if>
+        </do_for_each>
+        <do_if value="$ship and $Owner != $Faction">
+          <set_owner object="$ship" faction="$Owner" overridenpc="true"/>
         </do_if>
         <return value="if @$ship.exists then $ship else null"/>
       </actions>
@@ -2317,15 +2335,17 @@
           <param name="Near" value="player.ship"/>
           <param name="X" value="40km + 25km * $col"/>
           <param name="Z" value="25km * ($row - 1)"/>
+          <param name="Armed" value="true"/>
         </run_actions>
-        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.sector.knownname]"/>
+        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: killer %s %s (%s, owner %s; %s engines, %s weapons, %s turrets) in %s'.[@$ship.idcode, @$ship.knownname, $Faction.id, @$ship.owner.id, @$ship.engines.all.count, @$ship.weapons.all.count, @$ship.turrets.all.count, @$ship.sector.knownname]"/>
         <return value="$ship"/>
       </actions>
     </library>
 
     <!-- Rows 6/10 and 9, by real kills (spec #42, "Acting for the player"): each step's victim
-         is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, its
-         shield and hull lowered, and the killer ordered to attack it. Kills run one at a time.
+         is made 2 km from its killer (or, for a real ship, warped there), made hostile to it, held
+         still, its shield and hull lowered (held there by Sure_Kill, which finishes the kill once
+         the killer has hit it), and the killer ordered to attack it. Kills run one at a time.
          After each kill, the killer's wanted state is read against the step's $expect:
            'wanted'      on the board (in the player-owned group too when it is player-owned)
            'grows'       its board figure went up with this kill
@@ -2540,12 +2560,20 @@
               <set_value name="$tracked" exact="global.$HHAllShips.indexof.{$victim} gt 0"/>
               <add_to_group groupname="$victims" object="$victim"/>
               <set_relation_boost object="$victim" faction="$k.owner" value="-1.0" decay="0" silent="true"/>
+              <!-- The victim holds still with no shields and 1% hull, held there by Sure_Kill,
+                   which also finishes it once the killer has hit it -->
+              <run_actions ref="Hold_Still">
+                <param name="Ship" value="$victim"/>
+              </run_actions>
               <set_object_shield object="$victim" exact="0"/>
               <set_object_hull object="$victim" exact="1"/>
               <create_order object="$k" id="'Attack'" immediate="true">
                 <param name="primarytarget" value="$victim"/>
                 <param name="pursuetargets" value="true"/>
+                <param name="allowothertargets" value="false"/>
+                <param name="checkrelation" value="false"/>
               </create_order>
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $k, $victim = $victim]"/>
               <set_value name="$waitsaw" exact="'step %s (%s): %s %s still alive'.[$i, $s.$label, $victim.idcode, $victim.knownname]"/>
               <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: step %s, %s %s (%s) attacks %s %s (%s, tracked as a victim %s)'.[$id, $i, $k.idcode, $k.knownname, $k.owner.id, $victim.idcode, $victim.knownname, $victim.owner.id, $tracked]"/>
               <set_value name="$deadline" exact="player.age + Runner.$timer"/>
@@ -3248,7 +3276,8 @@
     </cue>
 
     <!-- H7: a Rebel Alliance spawn (not a baddie) joins Head Hunter's victim group, and a
-         player-owned fighter's kill of it (hull 1%, shields 0, an Attack order) puts the fighter
+         player-owned fighter's kill of it (hull 1%, shields 0, an Attack order; Sure_Kill holds
+         them there and finishes the kill once the fighter has hit it) puts the fighter
          on the board, player wanted, last victim faction rebelalliance. A Black Sun spawn stays out
          of the group, and the fighter's kill of it leaves its value and last victim faction as
          they were. HunterTimer is off meanwhile, so no hunter group goes at the fighter. Limit: 4
@@ -3268,6 +3297,9 @@
         <set_value name="$saw1" exact="''"/>
         <set_value name="$phase" exact="'the Rebel Alliance spawn'"/>
         <set_value name="$limit" exact="Runner.$timer * 4"/>
+        <!-- The kills are heard on a group: an event on $v1 or $v2 would bind to null, as its cue
+             starts listening when its parent's delay starts, before the spawn sets it (run 9) -->
+        <create_group groupname="$H7victims"/>
         <do_if value="not @player.ship.exists or not global.$HeadHunterWantedTracker? or not global.$HHAllShips?">
           <run_actions ref="Finish">
             <param name="Test" value="this"/>
@@ -3324,17 +3356,20 @@
                   </run_actions>
                 </do_if>
                 <do_else>
+                  <add_to_group groupname="$H7victims" object="$v1"/>
                   <run_actions ref="Weaken_And_Attack">
                     <param name="Victim" value="$v1"/>
                     <param name="Killer" value="$killer"/>
                   </run_actions>
+                  <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $v1]"/>
                   <set_value name="$phase" exact="'the fighter to destroy the Rebel Alliance ship'"/>
                 </do_else>
               </actions>
               <cues>
                 <cue name="H7_Rebel_Destroyed">
                   <conditions>
-                    <event_object_destroyed object="$v1"/>
+                    <event_object_destroyed group="$H7victims"/>
+                    <check_value value="event.object == $v1"/>
                   </conditions>
                   <actions>
                     <set_value name="$by1" exact="event.param"/>
@@ -3383,17 +3418,20 @@
                               </run_actions>
                             </do_if>
                             <do_else>
+                              <add_to_group groupname="$H7victims" object="$v2"/>
                               <run_actions ref="Weaken_And_Attack">
                                 <param name="Victim" value="$v2"/>
                                 <param name="Killer" value="$killer"/>
                               </run_actions>
+                              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $v2]"/>
                               <set_value name="$phase" exact="'the fighter to destroy the Black Sun ship'"/>
                             </do_else>
                           </actions>
                           <cues>
                             <cue name="H7_Black_Sun_Destroyed">
                               <conditions>
-                                <event_object_destroyed object="$v2"/>
+                                <event_object_destroyed group="$H7victims"/>
+                                <check_value value="event.object == $v2"/>
                               </conditions>
                               <actions>
                                 <set_value name="$by2" exact="event.param"/>
@@ -3953,7 +3991,8 @@
 
         <cue name="CL_Dead1" checkinterval="1s">
           <conditions>
-            <check_value value="$phase == 'kill1' and not @$W1.exists"/>
+            <!-- Not .exists: a destroyed ship stays a wreck that exists (run 9) -->
+            <check_value value="$phase == 'kill1' and not @$W1.isoperational"/>
           </conditions>
           <!-- The claim cue runs a frame after the death -->
           <delay exact="2s"/>
@@ -3962,7 +4001,7 @@
             <set_value name="$notice1" exact="$notices.indexof.{$W1} gt 0"/>
             <set_value name="$saw1" exact="'Enabled: off the board %s, notice %s'.[$claimed1, $notice1]"/>
             <set_value name="global.$HeadHunterNPCNotify" exact="false"/>
-            <do_if value="@$K.exists">
+            <do_if value="@$K.isoperational">
               <run_actions ref="Smoke_NPC_Ship" result="$W2">
                 <param name="Faction" value="$factions.{1}"/>
                 <param name="Near" value="$K"/>
@@ -3998,7 +4037,7 @@
 
         <cue name="CL_Dead2" checkinterval="1s">
           <conditions>
-            <check_value value="$phase == 'kill2' and not @$W2.exists"/>
+            <check_value value="$phase == 'kill2' and not @$W2.isoperational"/>
           </conditions>
           <delay exact="2s"/>
           <actions>
@@ -4016,14 +4055,15 @@
           </conditions>
           <actions>
             <set_value name="$W" exact="if $phase == 'kill1' then $W1 else $W2"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship there %s, hull %s; killer there %s, order %s); %s'.[$phase, Runner.$timer * 2, @$W.exists, @$W.hullpercentage, @$K.exists, @$K.order.id, $saw1]]"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship operational %s, wreck %s, hull %s; killer operational %s, order %s); %s'.[$phase, Runner.$timer * 2, @$W.isoperational, @$W.iswreck, @$W.hullpercentage, @$K.isoperational, @$K.order.id, $saw1]]"/>
             <include_actions ref="NPC_Claims_Finish"/>
           </actions>
         </cue>
       </cues>
     </cue>
 
-    <!-- K attacks $W: $W's shields off and hull at 1%, K hostile to $W's faction, an Attack order -->
+    <!-- K attacks $W: $W's shields off and hull at 1% (held there by Sure_Kill, which also
+         finishes it once K has hit it), K hostile to $W's faction, an Attack order -->
     <library name="NPC_Claims_Attack">
       <actions>
         <do_if value="@$W.exists and @$K.exists">
@@ -4035,6 +4075,7 @@
             <param name="checkrelation" value="false"/>
             <param name="pursuetargets" value="true"/>
           </create_order>
+          <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $K, $victim = $W]"/>
           <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s %s attacks wanted %s %s (NPC claim notifications %s)'.[$id, $K.idcode, $K.knownname, $W.idcode, $W.knownname, global.$HeadHunterNPCNotify]"/>
         </do_if>
       </actions>
@@ -5496,7 +5537,8 @@
          off the all-wanted group (as in 20's give-up), so the hunter never has it as a contact
          and keeps the relations it spawned with; its faction is set neutral to the player for
          the test (restored after), so a loss can show. The kill is real: a player-owned,
-         NPC-piloted fighter attacks the hunter, its shield at 0 and hull at 1 percent. Then an
+         NPC-piloted fighter attacks the hunter, its shield held at 0 and hull at 1 percent (Sure_Kill,
+         without its destroy_object finish). Then an
          ordinary L ship of the same faction is killed the same way (the control). Passes when
          the hunter kill, by a player-owned ship, loses no relation with the faction and the
          control kill does (so the check can see a loss). Run in whatever language the game is in:
@@ -5584,12 +5626,19 @@
               </do_if>
             </do_for_each>
             <do_if value="$hunter">
+              <!-- Made as the faction's, then handed to the player: under SWI a level loadout
+                   for the player faction has no engines, and run 9's engineless killer never
+                   caught the hunter -->
               <run_actions ref="HG_Make_Ship" result="$killer">
                 <param name="Faction" value="$fx.$faction"/>
                 <param name="Size" value="class.ship_s"/>
                 <param name="Near" value="$hunter"/>
                 <param name="X" value="3km"/>
+                <param name="Owner" value="$fx.$faction"/>
               </run_actions>
+              <do_if value="$killer">
+                <set_owner object="$killer" faction="faction.player" overridenpc="true"/>
+              </do_if>
             </do_if>
             <do_if value="not $hunter or not $killer">
               <run_actions ref="HG_End">
@@ -5606,7 +5655,7 @@
             </do_if>
             <do_else>
               <set_value name="$r0" exact="$fx.$faction.relationto.{faction.player}"/>
-              <set_value name="$saw" exact="'L hunter %s %s (%s, macro %s)'.[$hunter.idcode, $hunter.knownname, $hunter.owner.id, $hunter.macro.id]"/>
+              <set_value name="$saw" exact="'L hunter %s %s (%s, macro %s); killer %s %s (owner %s, %s engines, %s weapons)'.[$hunter.idcode, $hunter.knownname, $hunter.owner.id, $hunter.macro.id, $killer.idcode, $killer.knownname, $killer.owner.id, $killer.engines.all.count, $killer.weapons.all.count]"/>
               <set_object_shield object="$hunter" exact="0"/>
               <set_object_hull object="$hunter" exact="1"/>
               <create_order object="$killer" id="'Attack'" immediate="true">
@@ -5615,6 +5664,9 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
+              <!-- Shields and hull held down (run 9's hunter repaired to 10 percent); no
+                   destroy_object finish: the check rests on X4's own relation change on a kill -->
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $hunter, $finish = false]"/>
               <set_value name="$phase" exact="'kill'"/>
             </do_else>
           </actions>
@@ -5660,6 +5712,9 @@
               </run_actions>
             </do_if>
             <do_else>
+              <run_actions ref="Hold_Still">
+                <param name="Ship" value="$control"/>
+              </run_actions>
               <set_object_shield object="$control" exact="0"/>
               <set_object_hull object="$control" exact="1"/>
               <create_order object="$killer" id="'Attack'" immediate="true">
@@ -5668,6 +5723,7 @@
                 <param name="allowothertargets" value="false"/>
                 <param name="checkrelation" value="false"/>
               </create_order>
+              <signal_cue_instantly cue="Sure_Kill" param="table[$killer = $killer, $victim = $control, $finish = false]"/>
               <set_value name="$phase" exact="'control'"/>
             </do_else>
           </actions>
@@ -5719,6 +5775,75 @@
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
               <param name="Restore" value="$restore"/>
             </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- ===== Sure kills: a test's kill lands in the showcase too (showcase run 9) ===== -->
+
+    <!-- Signalled with table[$killer, $victim, $finish] once Killer has its Attack order on Victim.
+         Kills left to AI combat missed in run 9: the victim's shields came back and its hull
+         repaired between the attacker's hits. Every second this holds the victim's shields at 0
+         and its hull at 1 percent or less, so the killer's next hull hit kills it, a real kill
+         (event_object_destroyed, killer = the hitting ship). With $finish (the default), 3 s after
+         the killer's first hit (event_object_attacked by it) a victim still alive is destroyed
+         with destroy_object; X4 names the last ship that hit it as the killer (seen in run 9: a
+         fixture victim destroyed by the test's clean-up was reported killed by its attacker). A
+         test whose check rests on X4's own kill handling (a relation loss) passes $finish false.
+         Ends when the victim dies, either ship is gone, or after 10 timer intervals. -->
+    <cue name="Sure_Kill" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+        <check_value value="@event.param.$victim.isoperational and @event.param.$killer.isoperational"/>
+      </conditions>
+      <actions>
+        <set_value name="$Kill" exact="this"/>
+        <set_value name="$killer" exact="event.param.$killer"/>
+        <set_value name="$victim" exact="event.param.$victim"/>
+        <set_value name="$finish" exact="if event.param.$finish? then event.param.$finish else true"/>
+        <set_value name="$hitat" exact="null"/>
+        <set_value name="$done" exact="false"/>
+        <set_value name="$until" exact="player.age + Runner.$timer * 10"/>
+      </actions>
+      <cues>
+        <cue name="SK_Hit">
+          <conditions>
+            <event_object_attacked object="$victim"/>
+            <check_value value="event.param == $killer"/>
+          </conditions>
+          <actions>
+            <set_value name="$hitat" exact="player.age"/>
+          </actions>
+        </cue>
+
+        <cue name="SK_Hold" checkinterval="1s">
+          <conditions>
+            <check_value value="not $done and @$victim.isoperational"/>
+          </conditions>
+          <delay exact="1s"/>
+          <actions>
+            <do_if value="$finish and $hitat and player.age ge $hitat + 3s and @$victim.isoperational">
+              <set_value name="$done" exact="true"/>
+              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: sure kill: %s %s still alive %ss after the first hit by %s %s; destroyed, X4 names its last attacker'.[$victim.idcode, $victim.knownname, player.age - $hitat, $killer.idcode, $killer.knownname]"/>
+              <destroy_object object="$victim" explosion="true"/>
+            </do_if>
+            <do_elseif value="@$victim.isoperational">
+              <set_object_shield object="$victim" exact="0"/>
+              <do_if value="$victim.hullpercentage gt 1">
+                <set_object_hull object="$victim" exact="1"/>
+              </do_if>
+            </do_elseif>
+            <reset_cue cue="this"/>
+          </actions>
+        </cue>
+
+        <cue name="SK_End" checkinterval="1s">
+          <conditions>
+            <check_value value="not @$victim.isoperational or not @$killer.exists or player.age gt $until"/>
+          </conditions>
+          <actions>
+            <cancel_cue cue="$Kill"/>
           </actions>
         </cue>
       </cues>
