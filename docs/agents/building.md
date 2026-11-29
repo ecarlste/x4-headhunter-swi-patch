@@ -27,6 +27,10 @@ Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says h
 
 Earlier tickets' findings live on `research/<name>` branches, each as `research/<name>.md`, never merged. List them with `git branch --list 'research/*'` and read one with `git show research/<name>:research/<name>.md`.
 
+## Text goes in the extension's own t/
+
+X4 reads an extension's text only from its own `t/` folder, never from `extensions/<id>/t/` (showcase run 10's log loads no file there), so a change to Head Hunter's text gives the line again in `patch/hh_swi_patch/t/`, on Head Hunter's page and id. Write a parenthesis as `\(` `\)`: X4 drops an unescaped `(...)` as a comment. `npm run check` checks both.
+
 ## A new extension id goes in the play lists
 
 When a change adds an extension or changes an id in a `content.xml`, update `ON` and `OFF` at the top of `tools/play/play.sh` in the same commit; the script checks the lists itself.
