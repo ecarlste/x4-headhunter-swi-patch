@@ -86,6 +86,10 @@ Log lines the helper adds to Head Hunter's own cues (#28):
 - after a wanted claim pays (destroy): `[hh-swi-check] claim: <id> <name> destroyed by <id> <name>, board <value> Cr, paid <reward> Cr, reputation to <faction id>`;
 - after an S/M capture (bail) of a wanted ship: `[hh-swi-check] capture: <id> <name> bailed, board <value> Cr, reward <reward> Cr, last player hit at <time or null> (now <time>), paid true/false`.
 
+Log line the helper adds to Head Hunter's general bounty handler (`DeathWatcher`, #46), once per kill it tracked:
+
+- `[hh-swi-check] general bounty: <id> <name> killed by <id> <name> in <sector> (owner <id>): multiplier <m>, base <money> Cr, bonus <bonus> Cr, paid <paid> Cr, payer <faction id or The Intergalactic Bounty Fund>; reputation to the owner true/false (gain <gain>)`, or `…: nothing paid (multiplier 0); …`.
+
 ### Timing overrides
 
 One switch, `md.HH_SWI_Checks.Fast.$on`, **on** by default in a game the helper is in; the "Fast timings on/off" button flips it at run time. Each override chooses its short value when it's on and Head Hunter's own value when it's off (#24):
@@ -121,6 +125,13 @@ It runs `tools/play/play.sh --checks --selftest` (`--selftest=universe`), which 
 |---|---|---|---|
 | `hq-spike` | showcase | Hapes (active in SWI's factions) gets a station made its HQ (`create_station`, `set_faction_headquarters`); hunters pinned to it; "Send hunters now" at a player-owned wanted S ship near it | the pick lists Hapes as eligible and a hunter spawns in the HQ's sector. If it can't pass (inactive factions with god off, or the HQ refused), the hunter self-tests become universe-only and the spec says why |
 | `19+ destroyed`, `19+ changed owner`, `19+ bailed` | showcase, universe | near a roster faction's HQ (the showcase's made one, or the first active roster faction with an HQ), two player-owned wanted ships: A (M) and B (S, cheaper); "Send hunters now" at A; once the group is out, A's hunt ends by `destroy_object`, `set_owner` to the HQ's faction (a sale or an NPC capture) or `eject_npcs` (a bail) | every hunter gets `MoveDie`, the hunter group empties, and the next hunt target (`HunterTimer`'s own pick, the most valuable player-owned wanted ship) is a player-owned ship other than A |
+| `1, 4`, `2`, `3 at 2.0x`, `3 at 0x`, `5` | showcase | the showcase sector given an SWI owner (`galempire`) for the test; a player-owned, NPC-piloted `galempire` S fighter 40 km from the player's ship, with an `Attack` order on a Black Sun S ship 3 km from it (hull lowered with `set_object_hull`, made hostile to the player and to the owner). Each sets "General Bounty Multiplier" (1.0x, 2.0x or 0) and "Gain reputation from kills" (off for `5`), and restores both and the sector's owner after. Head Hunter's kill handler (`DeathWatcher`) reports each kill through the helper's `general bounty:` line; the kill gets five timing-switch intervals | `1, 4`: a bounty for this kill by this attacker in this sector, a payer named, a base above 0, a bonus of 0, the player's money up by the amount paid. `2`: paid, the payer is the sector owner, its reputation path ran and the player's relation to it went up. `3 at 2.0x`: paid, the bonus equals the base. `3 at 0x`: the handler ran and paid nothing, the money unchanged. `5`: paid, no reputation path, The Intergalactic Bounty Fund pays. Smoke rows: no patch fix, so no seen-to-fail run |
+
+### Eyes-and-ears list
+
+What a self-test can't read: run once per full pass, by the user. Each item names its row; a row whose screen part only restates its state half is noted as dropped.
+
+- **General bounties (rows 1-5, #46).** After one kill at 1.0x (row 1, e.g. a "Spawn S" Black Sun ship from the helper killed in the player's ship): the logbook has an "Earned General Bounty" entry naming the attacker, the victim, the sector and the payer, with its money and a bonus of 0. Dropped as restating the self-tests: the transaction log's money (rows 1, 3, 5), the Factions menu's relation (rows 2, 5), and row 3's "no entry" at 0 (no payment means no entry: the two are in the same branch of Head Hunter's handler).
 
 ## Row format
 
