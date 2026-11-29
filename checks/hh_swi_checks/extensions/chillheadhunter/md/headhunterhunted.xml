@@ -67,4 +67,10 @@
   </add>
   <replace sel="//cue[@name='HunterTimer']/actions/signal_cue_instantly[@cue='SpawnHunters']/@chance">if @md.HH_SWI_Checks.Fast.$on then 100 else 25</replace>
   <replace sel="//cue[@name='HunterTimer']/actions/do_if/do_for_each/do_if[@value='player.age-$timecheckedship.spawntime ge 45min']/@value">player.age-$timecheckedship.spawntime ge (if @md.HH_SWI_Checks.Fast.$on then 10min else 45min)</replace>
+  <!-- Log line (#43): every time TargetClaimed fires, before its own target check, so a
+       self-test can tell "never fired" from "fired for another ship" from "fired, orders didn't
+       take" -->
+  <add sel="//cue[@name='TargetClaimed']/actions" pos="prepend">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'target claimed: %s %s (%s); hunt target %s %s, %s hunters out'.[@event.object.idcode, @event.object.knownname, @event.name, @$playertarget.idcode, @$playertarget.knownname, @global.$HHHunters.count]"/>
+  </add>
 </diff>

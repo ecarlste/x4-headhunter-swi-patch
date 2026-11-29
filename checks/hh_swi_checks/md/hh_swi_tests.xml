@@ -523,6 +523,12 @@
             <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
           </conditions>
           <actions>
+            <!-- What every HunterTimer tick does, which this test has switched off: in a new game
+                 TargetClaimed can start listening to the player-wanted group before PapaCue
+                 replaces it, and only a reset points it at the live group. Done here, seconds
+                 before the ending, not with it: a reset cue misses events in its own frame, and
+                 set_owner and eject_npcs raise theirs at once (seen in the showcase runs) -->
+            <reset_cue cue="md.HeadHunterHunted.TargetClaimed"/>
             <!-- The rest of the group spawns a moment after the first -->
             <set_value name="$phase" exact="'settle'"/>
             <set_value name="$settle" exact="player.age + 5s"/>
@@ -571,14 +577,23 @@
                   <set_value name="$moving" operation="add"/>
                 </do_if>
                 <do_else>
-                  <set_value name="$others" exact="$others + ' %s %s;'.[$h.idcode, @$h.order.id]"/>
+                  <!-- The whole queue, not just the current order: Session 8 saw MoveDie queued -->
+                  <set_value name="$queue" exact="''"/>
+                  <do_for_each name="$o" in="$h.orders">
+                    <set_value name="$queue" exact="$queue + ' ' + @$o.id"/>
+                  </do_for_each>
+                  <set_value name="$others" exact="$others + ' %s %s (queue:%s);'.[$h.idcode, @$h.order.id, $queue]"/>
                 </do_else>
               </do_if>
             </do_for_each>
             <set_value name="$ordersaw" exact="'%s of %s hunters on MoveDie%s'.[$moving, $there, if $others == '' then '' else ', others:' + $others]"/>
             <do_if value="$moving == $there">
               <set_value name="$phase" exact="'empty'"/>
-              <set_value name="$deadline" exact="player.age + Runner.$lifetime"/>
+              <!-- Two timer ticks past the lifetime, for HunterTimer's orphan check to land -->
+              <set_value name="$deadline" exact="player.age + Runner.$lifetime + Runner.$timer * 2"/>
+              <!-- HunterTimer back on: in play its orphan check clears a group whose hunters
+                   outlive the lifetime, and with no hunters out it picks the next target -->
+              <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
             </do_if>
             <do_else>
               <reset_cue cue="this"/>
@@ -594,17 +609,20 @@
             <set_value name="$emptyafter" exact="player.age - $endedat"/>
             <set_value name="$phase" exact="'pick'"/>
             <set_value name="$deadline" exact="player.age + Runner.$timer * (if @md.HH_SWI_Checks.Fast.$on then 3 else 12)"/>
-            <!-- HunterTimer picks the next hunt target now -->
-            <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
           </actions>
         </cue>
 
         <cue name="SD_Pick">
           <conditions>
             <event_cue_signalled cue="md.HH_SWI_Checks.Hunter_Pick"/>
-            <check_value value="$phase == 'pick'"/>
+            <!-- 'empty' too: HunterTimer can clear the group and pick in one tick, before SD_Empty
+                 sees the group empty -->
+            <check_value value="$phase == 'pick' or $phase == 'empty'"/>
           </conditions>
           <actions>
+            <do_if value="$phase == 'empty'">
+              <set_value name="$emptyafter" exact="player.age - $endedat"/>
+            </do_if>
             <set_value name="$next" exact="event.param.$target"/>
             <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
             <set_value name="$pickedat" exact="player.age"/>
