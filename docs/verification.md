@@ -314,11 +314,7 @@ From #23: the features the patch doesn't touch, one action and one expected resu
 
 ### Payout voice
 
-From #29 (bug fix 7 and the no-representative guard, #17). Row 15 is focused: the patch makes `Speaky` fire once per payout and skips the thanks when the victim's faction has no representative. "The computer line" is `player.computer`'s "Incoming fund transfer from" (line 279) followed by the faction name; "thanks" is the representative's "Good doing business." / "Thanks for your help." / "Here's a little something as thanks.". Claims speak only with "Verbal Payout Notifications" on in "HeadHunter Settings" (its default). The helper's "Make the targeted ship wanted" sets the last victim faction to `galempire` (Galactic Empire, which has a representative), so it suits 15a, not 15b.
-
-| # | Tier | Action | Expected result | Log line | A | B |
-|---|---|---|---|---|---|---|
-Each row's state half is proved by its self-test (`15a`, `15b`; see [Self-test runs](#self-test-runs)); the voice itself is the eyes-and-ears half below. The helper logs each `Speaky` run (Head Hunter's thanks cue, after the computer line), with or without the fix.
+From #29 (bug fix 7 and the no-representative guard, #17). Row 15 is focused: the patch makes `Speaky` fire once per payout and skips the thanks when the victim's faction has no representative. Each row's state half is proved by its self-test (`15a`, `15b`; see [Self-test runs](#self-test-runs)); the voice itself is the eyes-and-ears half below. The helper logs each `Speaky` run (Head Hunter's thanks cue, after the computer line), with or without the fix.
 
 | # | Tier | Action | Expected result | Log line | A | B |
 |---|---|---|---|---|---|---|
