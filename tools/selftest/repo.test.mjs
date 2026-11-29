@@ -48,19 +48,13 @@ test('every self-test cue that resets itself waits before its actions', () => {
     }
 });
 
-// Each self-test in the test list runs a cue that exists, and has its row in docs/verification.md's
-// "Self-test runs" table (a test id in backticks in the Test column), so a verdict line always has
-// a row that says what it set up and when it passes.
-test('every self-test runs a cue in the script and has a row in the Self-test runs table', () => {
+// Each self-test in the test list runs a cue that exists in the script (#48)
+test('every self-test in the test list runs a cue in the script', () => {
     const list = /<cue name="Tests"[\s\S]*?<set_value name="\$list" exact="\[([\s\S]*?)\]"\/>/.exec(tests)[1];
     const entries = [...list.matchAll(/table\[\$id = '([^']+)'[^\n]*?\$cue = (\w+)/g)];
     assert.ok(entries.length > 0, 'no entries read from Tests.$list');
-    const doc = read('docs/verification.md');
-    const section = /## Self-test runs([\s\S]*?)\n## /.exec(doc)[1];
-    const ids = new Set(section.split('\n').filter((l) => l.startsWith('| `')).flatMap((l) => [...l.split(' | ')[0].matchAll(/`([^`]+)`/g)].map((m) => m[1])));
     for (const [, id, cue] of entries) {
         assert.match(tests, new RegExp(`<cue name="${cue}" instantiate="true"`), `${id}: its cue ${cue} isn't in the script`);
-        assert.ok(ids.has(id), `${id} has no row in the Self-test runs table`);
     }
 });
 
@@ -70,4 +64,32 @@ test("play.sh's default run limits are the ones the Self-test runs section names
     const [, showcase, universe] = /its limit \((\d+) min showcase, (\d+) h universe/.exec(doc);
     assert.match(play, new RegExp(`showcase\\) LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${showcase * 60}\\}`));
     assert.match(play, new RegExp(`universe\\) LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${universe * 3600}\\}`));
+});
+// Rows 11, 12's self-test (#47) opens the map in MD, then asks the helper's Lua to raise a map UI
+// event (Head Hunter's MapTagger fires on one) and to close the map, which MD can't do. A typo in
+// the event name or the file list leaves the test waiting for labels that never come.
+test("the map self-test's Lua requests reach the helper's Lua, which ui.xml loads", () => {
+    const ui = read('checks/hh_swi_checks/ui.xml');
+    assert.match(ui, /<addon name="hh_swi_checks"/);
+    assert.match(ui, /<environment type="menus">\s*<file name="ui\/hh_swi_checks\.lua"\/>/);
+    const lua = read('checks/hh_swi_checks/ui/hh_swi_checks.lua');
+    const raised = [...tests.matchAll(/<raise_lua_event name="'([^']+)'" param="'([^']+)'"\/>/g)];
+    assert.ok(raised.length >= 2, 'the self-tests raise no Lua events');
+    for (const [, name, param] of raised) {
+        assert.match(lua, new RegExp(`RegisterEvent\\("${name.replace(/\./g, '\\.')}"`), `no Lua handler for ${name}`);
+        assert.match(lua, new RegExp(`param == "${param}"`), `the Lua handler for ${name} ignores '${param}'`);
+    }
+    for (const param of ['event', 'close']) assert.ok(raised.some(([, , p]) => p === param), `no '${param}' request`);
+});
+
+// Each self-test in Tests.$list has its line in docs/verification.md's "Self-test runs" table, so
+// a verdict line always has a "Sets up / Passes when" to be read against (#45).
+test("every self-test in the test list has a line in the verification doc's self-test table", () => {
+    const doc = read('docs/verification.md');
+    const section = doc.slice(doc.indexOf('## Self-test runs'), doc.indexOf('## Row format'));
+    const ids = [...tests.matchAll(/table\[\$id = '([^']+)'/g)].map(([, id]) => id);
+    assert.ok(ids.length > 0);
+    for (const id of ids) {
+        assert.ok(section.includes(`\`${id}\``), `test ${id} has no line in "Self-test runs"`);
+    }
 });

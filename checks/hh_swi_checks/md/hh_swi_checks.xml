@@ -541,6 +541,8 @@
       <actions>
         <set_value name="$factions" exact="[faction.blacksun, faction.huttpirates, faction.mandoraiders, faction.valarian, faction.rebelalliance, faction.newrepublic, faction.galempire, faction.ascendancy, faction.huttcartel]"/>
         <set_value name="$faction" exact="$factions.{1}"/>
+        <!-- The last ship a spawn made, for the H6 and H7 self-tests (md/hh_swi_tests.xml) -->
+        <set_value name="$last" exact="null"/>
       </actions>
     </cue>
 
@@ -653,6 +655,7 @@
               <signal_cue_instantly cue="Log" param="'spawn: creating a %s %s ship failed'.[$faction.id, $size]"/>
             </do_if>
             <do_else>
+              <set_value name="Spawn.$last" exact="$ship"/>
               <set_relation_boost object="$ship" faction="faction.player" value="-1.0" decay="0" silent="true"/>
               <create_order object="$ship" id="'Attack'" immediate="true">
                 <param name="primarytarget" value="player.ship"/>
@@ -668,6 +671,53 @@
             </do_else>
           </do_else>
         </do_else>
+      </actions>
+    </cue>
+
+    <!-- ===== General bounties (#46, rows 1-5) ===== -->
+
+    <!-- A general bounty, signalled from Head Hunter's DeathWatcher as it ends (the helper's
+         chillheadhunter/md/headhuntermd.xml): event.param = table[$victim, $victimname, $attacker,
+         $attackername, $sector, $owner (the sector's true owner), $payer (a faction, or Head
+         Hunter's 'The Intergalactic Bounty Fund' text), $multiplier, $reward (the logbook entry's
+         money; null when the multiplier is 0 and nothing is paid), $rewardmodified (money + bonus),
+         $paid (the amount transferred), $rep (the reputation path ran), $repcalc (its gain)].
+         Logs it; the self-tests listen for it too (md/hh_swi_tests.xml). -->
+    <cue name="General_Bounty" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$p" exact="event.param"/>
+        <set_value name="$payer" exact="if typeof $p.$payer == datatype.faction then $p.$payer.id else $p.$payer"/>
+        <do_if value="$p.$reward == null">
+          <set_value name="$pay" exact="'nothing paid (multiplier %s)'.[$p.$multiplier]"/>
+        </do_if>
+        <do_else>
+          <set_value name="$pay" exact="'multiplier %s, base %s Cr, bonus %s Cr, paid %s Cr, payer %s'.[$p.$multiplier, ($p.$reward)Cr.formatted.default, (($p.$rewardmodified)Cr - ($p.$reward)Cr).formatted.default, @$p.$paid.formatted.default, $payer]"/>
+        </do_else>
+        <signal_cue_instantly cue="Log" param="'general bounty: %s killed by %s in %s (owner %s): %s; reputation to the owner %s (gain %s)'.[$p.$victimname, $p.$attackername, @$p.$sector.knownname, @$p.$owner.id, $pay, $p.$rep, $p.$repcalc]"/>
+      </actions>
+    </cue>
+
+    <!-- Payout voice (#29): a Speaky run, signalled from Head Hunter's Speaky (the thanks after
+         the computer line's "Incoming fund transfer from"), first thing in its actions:
+         event.param = table[$faction (the payout's), $rep (its representative, or null)]. Logs
+         it and keeps it in Payout_Thanks_Seen.$list (table[$faction, $rep, $at]), which the
+         15a/15b self-tests count: a list, so two runs in one frame (the pile-up) both count. -->
+    <cue name="Payout_Thanks_Seen" namespace="this">
+      <actions>
+        <set_value name="$list" exact="[]"/>
+      </actions>
+    </cue>
+
+    <cue name="Payout_Thanks" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <append_to_list name="Payout_Thanks_Seen.$list" exact="table[$faction = @event.param.$faction, $rep = @event.param.$rep, $at = player.age]"/>
+        <signal_cue_instantly cue="Log" param="'payout thanks: Speaky ran for %s, representative %s (exists %s)'.[@event.param.$faction.id, @event.param.$rep.knownname, @event.param.$rep.exists == true]"/>
       </actions>
     </cue>
 
