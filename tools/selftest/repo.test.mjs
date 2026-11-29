@@ -157,3 +157,128 @@ test("play.sh's real-timings limit is the one the Self-test runs section names",
     assert.ok(hours, 'the Self-test runs section names no real-timings limit');
     assert.match(play, new RegExp(`\\[ -z "\\$REAL" \\] \\|\\| LIMIT=\\$\\{HH_SELFTEST_LIMIT:-${hours * 3600}\\}`));
 });
+
+// A cue or library of the self-test script, sub-cues included (balanced, not up to the first
+// </cue>)
+function block(kind, name) {
+    const start = tests.indexOf(`<${kind} name="${name}"`);
+    if (start < 0) return '';
+    const tag = new RegExp(`<${kind}[\\s>]|</${kind}>`, 'g');
+    tag.lastIndex = start;
+    let depth = 0;
+    for (let m; (m = tag.exec(tests)); ) {
+        depth += m[0].startsWith('</') ? -1 : 1;
+        if (depth === 0) return tests.slice(start, m.index + m[0].length);
+    }
+    return tests.slice(start);
+}
+const cueBody = (name) => block('cue', name);
+const libBody = (name) => block('library', name);
+
+// ADR 0001: a test makes a real kill or capture, never a fake one by signalling the Head Hunter
+// cue under test. 15a/15b once signalled PayoutEffect themselves (#42 review). Resetting a
+// tracker so it listens to the live group (14, as Head Hunter's own refresh does) isn't a fake.
+test("no self-test signals Head Hunter's claim, capture or payout cues itself", () => {
+    for (const cue of ['PayoutEffect', 'Speaky', 'WantedClaimTracker', 'WantedDestructionTracker', 'SCapturedHandler', 'LCapturedHandler', 'DeathWatcher']) {
+        assert.ok(!new RegExp(`<signal_cue(_instantly)? cue="md\\.HeadHunter\\w*\\.${cue}"`).test(tests), `a self-test signals ${cue}`);
+    }
+});
+
+// 15a/15b's two payouts are two real claims: a player-owned fighter's credited kill of a wanted
+// ship whose last victim is the payout faction, as 7 claim makes one
+test('15a/15b pay out through two real claims, each a player-owned kill of a wanted ship', () => {
+    const pv = cueBody('Payout_Voice');
+    assert.equal((pv.match(/<run_actions ref="Make_Wanted_NPC"/g) ?? []).length, 2);
+    assert.match(pv, /<param name="VictimFaction" value="\$faction"\/>/);
+    assert.equal((pv.match(/<param name="Lethal" value="true"\/>/g) ?? []).length, 2);
+});
+
+// Rows 1-5 credit the kill to the test fighter: a destroy_object finish leaves the killer null
+// (run 11), so a victim still alive after the lethal strike gets the strike again
+test("rows 1-5 finish their kill only with the fighter's lethal strike, never destroy_object", () => {
+    const gb = cueBody('General_Bounty');
+    assert.ok(gb, 'no General_Bounty cue');
+    assert.ok(!/<destroy_object /.test(gb), 'General_Bounty destroys a ship itself');
+    assert.ok((gb.match(/<param name="Lethal" value="true"\/>/g) ?? []).length >= 1);
+});
+
+// One strike-until-first-hit (#42 review): rows 1-5 and 8a strike until a player-owned hit is
+// seen through the same cue, the only place a small strike is made
+test("rows 1-5 and 8a strike until the first player-owned hit through Strike_Until_Hit", () => {
+    const lib = cueBody('Strike_Until_Hit');
+    assert.match(lib, /<event_player_owned_attacked_object\/>/);
+    const small = (tests.match(/<param name="Lethal" value="false"\/>/g) ?? []).length;
+    assert.equal(small, (lib.match(/<param name="Lethal" value="false"\/>/g) ?? []).length, 'a small strike outside Strike_Until_Hit');
+    for (const test of ['General_Bounty', 'Bail_Pays']) {
+        assert.match(cueBody(test), /<signal_cue_instantly cue="Strike_Until_Hit"/, `${test} doesn't use Strike_Until_Hit`);
+        assert.ok(!/<event_player_owned_attacked_object\/>/.test(cueBody(test)), `${test} listens for the hit itself`);
+    }
+});
+
+// One weaken-and-attack (#42 review): the board kills (6/10, 9, 14, 26 en, H7) each weaken the
+// victim, order the attack and hand it to Sure_Kill through Weaken_And_Attack
+test('the board kills weaken their victim and attack it through Weaken_And_Attack, which hands the kill to Sure_Kill', () => {
+    const lib = libBody('Weaken_And_Attack');
+    for (const re of [/<param name="Killer"\/>/, /<param name="Victim"\/>/, /<run_actions ref="Hold_Still">/, /<set_object_shield object="\$Victim" exact="0"\/>/,
+        /<set_object_hull object="\$Victim" exact="1"\/>/, /<param name="checkrelation" value="false"\/>/, /<signal_cue_instantly cue="Sure_Kill"/]) {
+        assert.match(lib, re);
+    }
+    assert.equal((tests.match(/<signal_cue_instantly cue="Sure_Kill"/g) ?? []).length, 1, 'Sure_Kill signalled outside Weaken_And_Attack');
+    for (const [name, calls] of [['BK_Step', 1], ['NPC_Claims_Attack', 1], ['HG_HK_Arm', 1], ['HG_HK_Control', 1], ['H7_Attack_Rebel', 1], ['H7_Attack_Black_Sun', 1]]) {
+        const body = cueBody(name) || libBody(name);
+        const sub = body.indexOf('<cues>');
+        const own = sub < 0 ? body : body.slice(0, sub);
+        assert.equal((own.match(/<run_actions ref="Weaken_And_Attack">/g) ?? []).length, calls, `${name} doesn't use Weaken_And_Attack`);
+    }
+});
+
+// 19 no HQ can fail without the pick filter (#42 review): with no faction left eligible, "no
+// group" came out with or without it, so a second faction keeps an HQ and the pass is that
+// faction eligible and Hapes not
+test('19 no HQ keeps a second roster faction eligible, so its pass needs Hapes skipped', () => {
+    const nohq = cueBody('HG_No_HQ');
+    assert.match(nohq, /<create_station name="\$otherhq"[\s\S]*?<set_faction_headquarters faction="\$other" station="\$otherhq"\/>/);
+    assert.match(nohq, /\$eligible\.indexof\.\{\$other\} and not \$eligible\.indexof\.\{\$fx\.\$faction\} and \$pick != \$fx\.\$faction/);
+    assert.ok(!/\$phase == 'none'/.test(nohq), "an empty pick still passes");
+});
+
+// H7's flake (seen-to-fail build 2): its Rebel victim bailed before the kill, so Head Hunter
+// recorded an ownerless last victim. A bailed victim is given back to its spawn faction
+test("H7 gives a victim that bailed before its kill back to its spawn faction", () => {
+    const h7 = cueBody('Spawn_Wanted_Check');
+    assert.match(cueBody('H7_Bailed'), /<event_object_abandoned group="\$H7victims"\/>[\s\S]*<set_owner object="event\.object" faction="\$was"\/>/);
+    assert.ok(h7.includes('<cue name="H7_Bailed"'));
+});
+
+// The header's key names every cue prefix the script uses (#42 review): two-character keys
+// (GB_, H7_, ...) and the hunter group tests' HG_xx_
+test("the self-test script's header keys every cue prefix it uses", () => {
+    const header = tests.slice(0, tests.indexOf('<mdscript'));
+    const names = [...tests.matchAll(/<(?:cue|library) name="([A-Za-z0-9_]+)"/g)].map(([, n]) => n);
+    const prefixes = new Set(names.map((n) => /^HG_[A-Z]{2}_/.exec(n)?.[0] ?? /^[A-Z][A-Z0-9]_/.exec(n)?.[0]).filter(Boolean));
+    assert.ok(prefixes.size > 10);
+    for (const p of prefixes) {
+        const h = /^H\d_$/.test(p) ? 'H4_-H7_' : p;
+        assert.ok(new RegExp(`^\\s+(.*\\s)?${h}\\s`, 'm').test(header), `the header has no key for ${p}`);
+    }
+});
+
+// The payoff stand-in re-states Head Hunter's conversation event inside its check_any, a
+// knowing copy, so it carries an hh-copy marker with the reason (CODING_STANDARDS.md)
+test("the helper's payoff stand-in has an hh-copy marker directly above its replace", () => {
+    const diff = read('checks/hh_swi_checks/extensions/chillheadhunter/md/headhunterhunted.xml');
+    assert.match(diff, /<!-- hh-copy: [^>]*\S -->\s*<replace sel="\/\/cue\[@name='PayoffBounty'\]/);
+});
+
+// One ship factory (#42 review): every fixture ship comes from Make_Ship; only Keep_Player_Safe
+// makes its own, a pilotless ship of the player's starting macro for the player to fly
+test('every fixture ship is made by the one ship factory, Make_Ship', () => {
+    const made = (tests.match(/<create_ship /g) ?? []).length;
+    const inFactory = (libBody('Make_Ship').match(/<create_ship /g) ?? []).length;
+    const inSafe = (libBody('Keep_Player_Safe').match(/<create_ship /g) ?? []).length;
+    assert.ok(inFactory > 0, 'no Make_Ship library');
+    assert.equal(made, inFactory + inSafe, 'a create_ship outside Make_Ship and Keep_Player_Safe');
+    for (const old of ['Make_Target', 'BK_Make_Ship', 'Make_NPC_Ship', 'Make_Player_Fighter', 'HG_Make_Ship', 'Smoke_NPC_Ship']) {
+        assert.ok(!tests.includes(`"${old}"`), `${old} is still in the script`);
+    }
+});

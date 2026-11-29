@@ -38,6 +38,14 @@ _Avoid_: claim reward
 A group of ships that a faction sends after the player's wanted ships.
 _Avoid_: hunters, bounty hunter fleet, headhunters
 
+**Hunt target**:
+The one wanted player ship a hunter group is sent after. It is picked when the group is sent and stays the same until the hunt ends, even if another of the player's ships becomes more wanted meanwhile; the payoff offer and the stand-down are about it.
+_Avoid_: target (alone), victim, hunted ship (when it means the pick)
+
+**Leader**:
+The first ship of a hunter group. It carries the hunt's orders (where to search, when to give up), it is the one the player hails to pay the bounty off, and it speaks for the group when the hunt ends.
+_Avoid_: flagship, commander, lead hunter
+
 **Hunter roster**:
 The list of factions that may send hunter groups.
 
