@@ -40,6 +40,8 @@
           table[$id = '19+ destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
           table[$id = '19+ changed owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
           table[$id = '19+ bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
+          table[$id = '27', $row = '27', $cue = UI_Tab, $runs = ['showcase', 'universe']],
+          table[$id = '28', $row = '28', $cue = UI_Sectors, $runs = ['universe']],
           table[$id = '15a', $row = '15a', $cue = Payout_Voice, $withrep = true, $runs = ['showcase', 'universe']],
           table[$id = '15b', $row = '15b', $cue = Payout_Voice, $withrep = false, $runs = ['showcase', 'universe']],
         ]"/>
@@ -658,6 +660,218 @@
             <run_actions ref="Clear_Fixtures">
               <param name="Ships" value="[$A, $B]"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- ===== 27, 28: the map's Head Hunter tab (docs/verification.md, UI smoke rows) ===== -->
+
+    <!-- The tab (Head Hunter's ch.txt) draws its table from player.entity.$headhunterWantedShips,
+         which Head Hunter's BuildHunterLuaTable fills from the board each time the map opens
+         (MapTagger). These tests signal it as the map would and read the list the tab gets: its
+         filters and sorts read each entry's $value, $lastseensector, $lastseentime and
+         $victimfaction, and a row in a sector unknown to the player reads "Unknown sector" and
+         can't be clicked. What the tab draws stays an eyes-and-ears check. -->
+
+    <!-- Signals BuildHunterLuaTable and returns the tab's list (an empty list when there is none) -->
+    <library name="Tab_List" purpose="run_actions">
+      <actions>
+        <signal_cue_instantly cue="md.HeadHunterMD.BuildHunterLuaTable"/>
+        <return value="if typeof @player.entity.$headhunterWantedShips == datatype.list then player.entity.$headhunterWantedShips else []"/>
+      </actions>
+    </library>
+
+    <!-- The tab's entry for Ship in List, or null -->
+    <library name="Tab_Entry" purpose="run_actions">
+      <params>
+        <param name="List"/>
+        <param name="Ship"/>
+      </params>
+      <actions>
+        <set_value name="$found" exact="null"/>
+        <do_for_each name="$e" in="$List">
+          <do_if value="not $found and @$e.$ship == $Ship">
+            <set_value name="$found" exact="$e"/>
+          </do_if>
+        </do_for_each>
+        <return value="$found"/>
+      </actions>
+    </library>
+
+    <!-- Two player-owned wanted ships (Make_Target, Hapes' ship library) a few km from the player,
+         for the board. Returns [A, B] (an entry null when creating it failed) -->
+    <library name="Tab_Ships" purpose="run_actions">
+      <actions>
+        <set_value name="$near" exact="if @player.ship.exists then player.ship else player.entity"/>
+        <run_actions ref="Make_Target" result="$A">
+          <param name="Faction" value="faction.hapes"/>
+          <param name="Size" value="class.ship_s"/>
+          <param name="Near" value="$near"/>
+          <param name="Offset" value="3km"/>
+        </run_actions>
+        <run_actions ref="Make_Target" result="$B">
+          <param name="Faction" value="faction.hapes"/>
+          <param name="Size" value="class.ship_s"/>
+          <param name="Near" value="$near"/>
+          <param name="Offset" value="-3km"/>
+        </run_actions>
+        <return value="[$A, $B]"/>
+      </actions>
+    </library>
+
+    <!-- 27: two wanted ships, A (200,000 Cr, last victim galempire) and B (100,000 Cr, last victim
+         newrepublic), go on the board. Passes when the tab's list has one entry per board ship,
+         every entry has the value, last-seen sector and last-seen time its sorts and location
+         filter read, and A's and B's entries carry their own name, id code, value, sector (the
+         player's) and last victim faction (the faction filter's key and the "Wanted by" column,
+         an SWI faction with a short name). Hunters are off for the test, so no hunt starts. -->
+    <cue name="UI_Tab" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'the tab list has an entry per board ship, each with value, last-seen sector and time; A and B with their own name, id code, value, sector and last victim faction (galempire, newrepublic) with a short name'"/>
+        <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+        <run_actions ref="Tab_Ships" result="$ships"/>
+        <set_value name="$A" exact="$ships.{1}"/>
+        <set_value name="$B" exact="$ships.{2}"/>
+        <do_if value="not $A or not $B or not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed (A %s, B %s, wanted table %s, board %s)'.[$A, $B, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$A, $B]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <set_value name="$want" exact="[
+            table[$ship = $A, $value = 200000Cr, $victim = faction.galempire],
+            table[$ship = $B, $value = 100000Cr, $victim = faction.newrepublic],
+          ]"/>
+          <do_for_each name="$w" in="$want">
+            <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+              <param name="Ship" value="$w.$ship"/>
+              <param name="Value" value="$w.$value"/>
+              <param name="VictimFaction" value="$w.$victim"/>
+            </run_actions>
+          </do_for_each>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="UI_Tab_Check">
+          <delay exact="1s"/>
+          <actions>
+            <run_actions ref="Tab_List" result="$list"/>
+            <set_value name="$problems" exact="''"/>
+            <do_if value="$list.count != global.$HHAllWanted.count">
+              <set_value name="$problems" exact="$problems + ' %s entries for %s board ships;'.[$list.count, global.$HHAllWanted.count]"/>
+            </do_if>
+            <set_value name="$incomplete" exact="0"/>
+            <do_for_each name="$e" in="$list">
+              <do_if value="@$e.$value == null or not @$e.$lastseensector or @$e.$lastseentime == null">
+                <set_value name="$incomplete" operation="add"/>
+              </do_if>
+            </do_for_each>
+            <do_if value="$incomplete gt 0">
+              <set_value name="$problems" exact="$problems + ' %s entries without a value, last-seen sector or time;'.[$incomplete]"/>
+            </do_if>
+            <set_value name="$fixtures" exact="''"/>
+            <do_for_each name="$w" in="$want">
+              <run_actions ref="Tab_Entry" result="$e">
+                <param name="List" value="$list"/>
+                <param name="Ship" value="$w.$ship"/>
+              </run_actions>
+              <do_if value="not $e">
+                <set_value name="$problems" exact="$problems + ' no entry for %s;'.[$w.$ship.idcode]"/>
+              </do_if>
+              <do_else>
+                <set_value name="$fixtures" exact="$fixtures + ' (%s) %s %s Cr, last seen %s (known %s), wanted by %s (%s, known to the player %s);'.[@$e.$idcode, @$e.$name, @$e.$value.formatted.default, @$e.$lastseensector.knownname, @$e.$lastseensector.isknown, @$e.$victimfaction.id, @$e.$victimfaction.shortname, @$e.$victimfaction.knowntoplayer]"/>
+                <do_if value="@$e.$idcode != $w.$ship.idcode or @$e.$name != $w.$ship.knownname or @$e.$value != $w.$value or @$e.$lastseensector != $w.$ship.sector or @$e.$victimfaction != $w.$victim or @$e.$victimfaction.shortname == ''">
+                  <set_value name="$problems" exact="$problems + ' %s entry wrong;'.[$w.$ship.idcode]"/>
+                </do_if>
+              </do_else>
+            </do_for_each>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $problems == '' then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s entries for %s board ships;%s%s'.[$list.count, global.$HHAllWanted.count, $fixtures, if $problems == '' then '' else ' problems:' + $problems]]"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$A, $B]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- 28 (universe run: the showcase galaxy's one sector is known to the player): two wanted
+         ships near the player; K last seen in the player's sector, U last seen in a sector unknown
+         to the player (its board entry's last-seen sector, as an NPC kill far away leaves it).
+         Passes when K's tab entry names the player's sector, known to the player (the row the
+         double-click centres the map on), and U's names the unknown sector, not known to the
+         player (the tab shows "Unknown sector" and the row can't be clicked). -->
+    <cue name="UI_Sectors" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$expected" exact="'K last seen in the player sector, known to the player; U last seen in a sector unknown to the player'"/>
+        <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+        <set_value name="$unknown" exact="null"/>
+        <find_sector name="$sectors" space="player.galaxy" multiple="true"/>
+        <do_for_each name="$s" in="$sectors">
+          <do_if value="not $unknown and not $s.isknown">
+            <set_value name="$unknown" exact="$s"/>
+          </do_if>
+        </do_for_each>
+        <run_actions ref="Tab_Ships" result="$ships"/>
+        <set_value name="$K" exact="$ships.{1}"/>
+        <set_value name="$U" exact="$ships.{2}"/>
+        <do_if value="not $unknown">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'SKIP', $expected = $expected, $saw = 'every one of %s sectors is known to the player'.[$sectors.count]]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$K, $U]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_elseif value="not $K or not $U or not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
+          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed (K %s, U %s, wanted table %s, board %s)'.[$K, $U, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]]"/>
+          <run_actions ref="Clear_Fixtures">
+            <param name="Ships" value="[$K, $U]"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_elseif>
+        <do_else>
+          <do_for_each name="$s" in="[$K, $U]">
+            <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+              <param name="Ship" value="$s"/>
+              <param name="Value" value="100000Cr"/>
+              <param name="VictimFaction" value="faction.galempire"/>
+            </run_actions>
+          </do_for_each>
+          <set_value name="global.$HeadHunterWantedTracker.{$U}.$lastseen" exact="$unknown"/>
+        </do_else>
+      </actions>
+      <cues>
+        <cue name="UI_Sectors_Check">
+          <delay exact="1s"/>
+          <actions>
+            <run_actions ref="Tab_List" result="$list"/>
+            <run_actions ref="Tab_Entry" result="$k">
+              <param name="List" value="$list"/>
+              <param name="Ship" value="$K"/>
+            </run_actions>
+            <run_actions ref="Tab_Entry" result="$u">
+              <param name="List" value="$list"/>
+              <param name="Ship" value="$U"/>
+            </run_actions>
+            <set_value name="$ok" exact="$k and $u and @$k.$lastseensector == $K.sector and @$k.$lastseensector.isknown and @$u.$lastseensector == $unknown and not @$u.$lastseensector.isknown"/>
+            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'K %s last seen %s (known %s; player sector %s); U %s last seen %s (known %s; the unknown sector %s)'.[$K.idcode, if $k then @$k.$lastseensector.knownname else 'no entry', @$k.$lastseensector.isknown, $K.sector.knownname, $U.idcode, if $u then @$u.$lastseensector.knownname else 'no entry', @$u.$lastseensector.isknown, $unknown.knownname]]"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$K, $U]"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
           </actions>
