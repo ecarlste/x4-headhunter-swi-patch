@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Real timings for a self-test run (#30): a test-only extension with one cue
+     (md/hh_swi_selftest_real_timings.xml) that sets global.$HHSWISelftestRealTimings, which the
+     check helper's runner (checks/hh_swi_checks/md/hh_swi_tests.xml, Autostart_Ready) reads to
+     switch its timing overrides off before the run. MD can't read the command line, so this is
+     how npm run selftest's real-timings option reaches the game. Off by default:
+     tools/play/play.sh switches it on only with its self-test and real-timings options, never in play. -->
+<content id="hh_swi_selftest_real_timings" name="Head Hunter on SWI self-test: real timings" description="Test-only: runs the Head Hunter on SWI self-tests with Head Hunter's own timings. Never for play." author="Erik S. Carlsten" version="1" date="2026-11-29" save="0" enabled="0">
+  <dependency version="800"/>
+  <dependency id="hh_swi_checks" name="Head Hunter on SWI check helper"/>
+</content>

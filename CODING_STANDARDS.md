@@ -17,3 +17,12 @@ Each op touches only the node or attribute that changes: `<replace sel=".../@val
 ## Domain language
 
 Comments, log lines, cue names and commit messages use `GLOSSARY.md`'s terms, e.g. **hunter group** (not "hunters" or "bounty hunter fleet"), **wanted ship**, **check helper**. Each term's _Avoid_ line lists the words it replaces. A new concept that needs a name gets a glossary entry before it gets a second use.
+
+## Self-tests that wait on X4's AI
+
+A self-test that waits on X4's AI (a kill, a flight, a contact, a random roll) is a coin flip each run until it pins the outcome down. Universe runs 3-7 each turned up one such flake: 7 claim's victim bailed, 22b's random ship pick had the wrong purpose, a 6/10 baddie victim died before its step, 26 en's killer was gone by its control kill, and 21's target sat out of radar range of the hunter spawn. A reviewer checks that such a test:
+
+- **Keeps its ships alive and placed** where the step happens: a hull floor for every ship it needs later, the victim not capturable, the target held still in range (`docs/agents/selftest-lessons.md` has the X4 reasons).
+- **Has a deterministic fallback** through the shared helpers: `Weaken_And_Attack` and `Sure_Kill` for a kill, `Strike_Until_Hit` for a hit, a pick by purpose over a random one.
+- **Fails at once with the reason** when a ship it needs is gone, or makes a fresh one, rather than sitting out its limit.
+- **Gives each ship's live state in its timeout text** (operational, hull, order, distance), so one failing run is enough to diagnose it.

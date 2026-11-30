@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<language>
+  <!-- Classic Baddies on SWI (#27): option line 112 names SWI's baddies by their display names on
+       SWI's page 999840 (Unknown Threat 533110, Yuuzhan Vong 532110, Sith Empire 510110; the four
+       pirate-tagged factions as "Pirates"). English and the fallback file only (#16).
+       X4 reads text only from an extension's own t/ folder, never from a diff under
+       extensions/<id>/t/ (showcase run 10 loaded no such file), so the line is given again here.
+       The patch loads after Head Hunter, so its line 112 is meant to replace Head Hunter's; the
+       self-test 9 option text tells whether it does (and whether this file loaded at all). Its parentheses are escaped as the game's own text files write them: X4
+       reads an unescaped "(...)" as a comment and drops it (showcase run 9). -->
+  <page id="8008574">
+    <t id="112">Only allow classic baddies on the wanted board \(Unknown Threat/Yuuzhan Vong/Sith Empire/Pirates\)</t>
+  </page>
+  <!-- /Classic Baddies on SWI (#27) -->
+  <!-- The patch's own page: line 1 tells the self-test 9 option text that this file loaded -->
+  <page id="8008575" title="Head Hunter on SWI patch">
+    <t id="1">Head Hunter on SWI patch texts loaded</t>
+  </page>
+</language>

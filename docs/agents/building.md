@@ -12,11 +12,30 @@ The game install, the unpacked references and the X4 profile folders belong to t
 
 ## A new in-game row comes with a self-test
 
-A change that adds or changes an in-game row in `docs/verification.md` adds or changes that row's self-test in the same change (decision in `docs/adr/0001-in-game-rows-are-self-tested.md`). The row's state half passes when its self-test logs PASS in a run the user launched, and the log has no failing line under the failure rule in `docs/verification.md`. Its eyes-and-ears half, if it has one, goes on the manual list and passes only when the user saw or heard it. A self-test that proves a patch fix must also be seen to FAIL once on the build without the fix. Launching a run is the user's step, or yours when they ask. Until the runner exists (the self-test runner spec), leave a new row's run cell empty and hand the user the rows your change must pass.
+A change that adds or changes an in-game row in `docs/verification.md` adds or changes that row's self-test in the same change (decision in `docs/adr/0001-in-game-rows-are-self-tested.md`). The row's state half passes when its self-test logs PASS in a run the user launched, and the log has no failing line under the failure rule in `docs/verification.md`. Its eyes-and-ears half, if it has one, goes on the manual list and passes only when the user saw or heard it. A self-test that proves a patch fix must also be seen to FAIL once on the build without the fix. Launching a run is the user's step, or yours when they ask. Leave a new row's run cell empty until a run has proved it, and hand over the self-tests your change must pass.
+
+## Self-tests and a self-test run
+
+Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says how to add one (an entry in `Tests.$list`, a cue that signals `Report` once, its own fixtures and a limit in multiples of the timing switch).
+
+- Writing or fixing a self-test, or reading why one failed in game: read `docs/agents/selftest-lessons.md` first, the MD and X4 gotchas earlier runs hit.
+- Handing self-test tickets to implementer agents while you run the game: brief them with `docs/agents/selftest-implementer.md`.
+
+`docs/verification.md`, "Self-test runs", says how to run and read one; in short:
+
+- `npm run install-patch` (when the user asks), then `npm run selftest` (showcase run) or `npm run selftest -- --universe`. It launches X4, which runs the tests and quits; then it copies the log to `.scratch/logs/runN-debuglog.txt` and ends with `npm run log`'s result. Run it as a background command: a showcase run takes minutes, a universe run much longer.
+- Read the end of the reader's output: `self-tests: N passed, M failed, K skipped`, one line per verdict (`<expected> / <saw>`), then `N failing`. Exit 0 is a pass; a `FAIL`, a test with no verdict, a missing `test run:` line or a failing error line is not.
+- To retry a few tests after a fix, `npm run selftest -- [--universe] --only="<id>,<id>"` runs only those in one launch (ids from `Tests.$list`). A partial run is never a verdict: the final commit needs full runs.
+- A new run kind or self-test gamestart is a new extension id: it goes in `play.sh`'s lists (below), `install.sh`'s `FOLDERS`, and `REQUIRES` and `DEFAULT_EXTENSIONS` in `tools/offline-check/paths.mjs`.
+- Head Hunter's cue, variable and order names a test relies on come from the installed Head Hunter (`HH_PATH`), and every MD element and attribute from X4 8.00's `md.xsd`/`common.xsd` (`X4_XSD_PATH`); `npm run check` checks element names only, so read the attributes there.
 
 ## Research notes
 
 Earlier tickets' findings live on `research/<name>` branches, each as `research/<name>.md`, never merged. List them with `git branch --list 'research/*'` and read one with `git show research/<name>:research/<name>.md`.
+
+## Text goes in the extension's own t/
+
+X4 reads an extension's text only from its own `t/` folder, never from `extensions/<id>/t/` (showcase run 10's log loads no file there), so a change to Head Hunter's text gives the line again in `patch/hh_swi_patch/t/`, on Head Hunter's page and id. Write a parenthesis as `\(` `\)`: X4 drops an unescaped `(...)` as a comment. `npm run check` checks both.
 
 ## A new extension id goes in the play lists
 

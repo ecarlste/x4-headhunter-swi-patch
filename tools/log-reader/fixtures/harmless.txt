@@ -42,3 +42,18 @@
 * Expression: ware.mod_weapon_damage_01_mk1
 * Action: <add_equipment_mods>, line 199
 [General] 800.00 ======================================
+[General] 900.00 ======================================
+[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1)
+* Expression: [1008, 10038, 12206]
+* Action: <speak>, line 329
+[General] 900.00 ======================================
+[General] 900.00 ======================================
+[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 (list element #3)
+* Expression: [1008, 10038, 12206]
+* Action: <speak>, line 329
+[General] 900.00 ======================================
+[General] 1633.65 ======================================
+[=ERROR=] 1633.65 Error in MD cue md.HeadHunterBoard.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted (e.g. disconnected or unreachable): member {135} = SITH Star Fighter Supremacy (VIX-857) [0x61410ef]
+* Expression: $AllWantedCopy
+* Action: <sort_group>, line 174
+[General] 1633.65 ======================================

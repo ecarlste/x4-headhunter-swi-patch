@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marks this game as a real-timings self-test run (#30): the runner's autostart reads the flag
+     and switches md.HH_SWI_Checks.Fast.$on off before the run starts. See content.xml. -->
+<mdscript name="HH_SWI_Selftest_Real_Timings" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <cue name="Real_Timings">
+      <actions>
+        <set_value name="global.$HHSWISelftestRealTimings" exact="true"/>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>

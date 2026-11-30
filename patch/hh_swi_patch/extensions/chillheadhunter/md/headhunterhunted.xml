@@ -53,8 +53,22 @@
   <remove sel="//cue[@name='HunterTimer']/actions/set_value[@name='$playertarget']"/>
   <add sel="//cue[@name='HunterTimer']/actions/signal_cue_instantly[@cue='SpawnHunters']" pos="before">
     <do_if value="global.$HHHunters.count == 0">
-      <set_value name="$playertarget" exact="global.$HHAllPlayerWanted.{1}"/>
+      <!-- ...and, bug fix 8, it picks only a ship the player still owns. A wanted ship that
+           survives its hunt but changes owner (an NPC capture) or is bailed stays in
+           global.$HHAllPlayerWanted, which only PapaCue rebuilds with an owner check, so the pick
+           went to it again. Such ships leave the group here, before the pick (their bounty stays
+           in global.$HHAllWanted). -->
+      <do_for_each name="$hhswi_wanted" in="global.$HHAllPlayerWanted.list">
+        <do_if value="not @$hhswi_wanted.isplayerowned">
+          <remove_from_group group="global.$HHAllPlayerWanted" object="$hhswi_wanted"/>
+        </do_if>
+      </do_for_each>
+      <set_value name="$playertarget" exact="@global.$HHAllPlayerWanted.{1}"/>
     </do_if>
+  </add>
+  <!-- ...with none left, no hunt this tick: SpawnHunters needs a player-owned hunt target -->
+  <add sel="//cue[@name='SpawnHunters']/conditions">
+    <check_value value="@$playertarget.isplayerowned"/>
   </add>
   <!-- /Hunt lifecycle (#26) -->
 </diff>

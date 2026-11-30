@@ -56,6 +56,38 @@
     </do_if>
   </add>
   <!-- /S/M capture pays (#28) -->
+
+  <!-- L capture by any route (#28, bug fix 9). Head Hunter's LCapturedHandler clears a captured
+       wanted L/XL ship's bounty (unpaid) only on event_object_claimed, which claim_ship raises.
+       A boarding changes the owner with set_owner (vanilla md/boarding.xml), which raises
+       event_object_changed_owner only, so a boarded wanted ship stayed on the board. This cue,
+       a sibling of LCapturedHandler (so it starts with PapaCue and listens on its fresh group),
+       clears the bounty the same way when a wanted L/XL ship becomes the player's: off the board,
+       its wanted entry and any map label gone, nothing paid. When both events fire, whichever handler
+       runs first clears the ship and the other skips it: both need it still in the group. -->
+  <add sel="//cue[@name='LCapturedHandler']" pos="after">
+    <cue name="LCapturedByOwnerChange" instantiate="true">
+      <conditions>
+        <event_object_changed_owner group="global.$HHAllWanted" owner="faction.player"/>
+        <check_value value="(event.object.isclass.ship_l or event.object.isclass.ship_xl) and global.$HHAllWanted.indexof.{event.object}"/>
+      </conditions>
+      <actions>
+        <remove_from_group group="global.$HHAllWanted" object="event.object"/>
+        <remove_value name="global.$HeadHunterWantedTracker.{event.object}"/>
+        <!-- The map label: Head Hunter's MapTagger adds it only while the map is open, and both
+             holomap actions error when it's closed. So only an open map has a label to take off,
+             with remove_holomap_text (Head Hunter's own handlers set the text to null instead,
+             which logs the known-harmless text="null" error). -->
+        <do_if value="player.holomap.isopen">
+          <remove_holomap_text object="event.object"/>
+        </do_if>
+      </actions>
+    </cue>
+  </add>
+  <add sel="//cue[@name='LCapturedHandler']/conditions">
+    <check_value value="global.$HHAllWanted.indexof.{event.object}"/>
+  </add>
+  <!-- /L capture by any route (#28) -->
   <!-- Hunt lifecycle (#26), spec #18 bug fix 5: language-proof drone checks. Head Hunter tests
        a killer or claimer for a drone with typename == 'Drone', the ship type's display name, so
        it only works in English. isunit (vanilla's own test for a carried drone, e.g.

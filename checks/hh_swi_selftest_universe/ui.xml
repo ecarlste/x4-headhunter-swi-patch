@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<addon name="hh_swi_selftest_universe" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../ui/core/addon.xsd">
+  <environment type="menus">
+    <file name="ui/hh_swi_selftest_autostart.lua"/>
+  </environment>
+</addon>

@@ -10,4 +10,20 @@
   <replace sel="//do_if[@value='$searching == true and (player.age gt $searchingstart + $timetocamp)']/do_if/do_all[@counter='$rc']/do_if/@value">not this.assignedcontrolled.subordinates.{$rc}.isunit and this.assignedcontrolled.subordinates.{$rc}.dockslot</replace>
   <replace sel="//do_if[@value='player.age - $lastrepaircheck ge 300s']/do_if/do_all[@counter='$rc']/do_if/@value">not this.assignedcontrolled.subordinates.{$rc}.isunit and this.assignedcontrolled.subordinates.{$rc}.dockslot</replace>
   <!-- /Hunt lifecycle (#26) -->
+  <!-- Hunter search give-up (#24, row 20), bug fix 10. The search flies to a random zone, gate or
+       station of the target's sector, and checks the search time only once that move_to ends. A
+       move_to to a station can stall short of it and never end, so the leader parks by the
+       station and never gives up (self-test `20 give-up`: showcase runs 10, 11 and 12 had the
+       leader stopped 3-4 km from the HQ for 4+ min; finish-on-approach alone, run 12, did not end
+       it). Both search moves now finish on approach without forcing the position, and, as vanilla
+       does "to allow the script to recover in case the move_to action does not terminate"
+       (fight.attack.object.bigtarget), end at the latest when the search time runs out (or after
+       the search time, before the search has started), so the search-time check runs. -->
+  <add sel="//do_if[@value='$searching == true and $findcamping == true']/move_to" type="@finishonapproach">true</add>
+  <add sel="//do_if[@value='$searching == true and $findcamping == true']/move_to" type="@forceposition">false</add>
+  <add sel="//do_if[@value='$searching == true and $findcamping == true']/move_to"><interrupt_after_time time="if $searchingstart then [$searchingstart + $timetocamp - player.age + 1s, 1s].max else $timetocamp"/></add>
+  <add sel="//do_if[@value='$searching == true and $findcamping == false and this.ship.speed le 0']/move_to" type="@finishonapproach">true</add>
+  <add sel="//do_if[@value='$searching == true and $findcamping == false and this.ship.speed le 0']/move_to" type="@forceposition">false</add>
+  <add sel="//do_if[@value='$searching == true and $findcamping == false and this.ship.speed le 0']/move_to"><interrupt_after_time time="if $searchingstart then [$searchingstart + $timetocamp - player.age + 1s, 1s].max else $timetocamp"/></add>
+  <!-- /Hunter search give-up (#24) -->
 </diff>

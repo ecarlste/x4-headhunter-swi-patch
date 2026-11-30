@@ -1,0 +1,9 @@
+[General] 0.00 Logfile started, time Sat Nov 28 10:00:00 2026
+[=ERROR=] 1.00 [hh-swi-check] autostart: starting gamestart hh_swi_selftest_showcase
+[Scripts] 40.00 *** Context:md.HH_SWI_Checks.Log<inst:1a>: [hh-swi-check] self-tests: 2 to run in the showcase run: hq-spike, 19+ destroyed
+[Scripts] 40.00 *** Context:md.HH_SWI_Checks.Log<inst:1b>: [hh-swi-check] test hq-spike: start
+[Scripts] 44.00 *** Context:md.HH_SWI_Checks.Log<inst:1c>: [hh-swi-check] hunter pick: hapes (Hapes Consortium), HQ Test HQ in Coruscant (sector owner null); 1 of 13 roster factions eligible
+[Scripts] 46.00 *** Context:md.HH_SWI_Checks.Log<inst:1d>: [hh-swi-check] test hq-spike: PASS: hapes eligible and a hunter spawns in Coruscant / hapes eligible, hunter XYZ-123 in Coruscant
+[Scripts] 50.00 *** Context:md.HH_SWI_Checks.Log<inst:1e>: [hh-swi-check] test 19+ destroyed: start
+[Scripts] 300.00 *** Context:md.HH_SWI_Checks.Log<inst:1f>: [hh-swi-check] test 19+ destroyed: PASS: every hunter MoveDie, the group empties, the next hunt target is another ship / 1 hunters MoveDie, group empty, next target ABC-456
+[Scripts] 300.00 *** Context:md.HH_SWI_Checks.Log<inst:20>: [hh-swi-check] test run: 2 passed, 0 failed, 0 skipped

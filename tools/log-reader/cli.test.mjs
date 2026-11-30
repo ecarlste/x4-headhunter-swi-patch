@@ -60,7 +60,7 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
-test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship) don't fail the run, and are listed with why they're harmless", () => {
+test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship, the stand-down line a voiceless leader can't speak, the board's By Distance sort on ships no gate path reaches) don't fail the run, and are listed with why they're harmless", () => {
     const r = run([fixture('harmless.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
     assert.doesNotMatch(r.out, /^FAIL/m);
@@ -79,7 +79,85 @@ test("the known-harmless lines (the text=\"null\" map-label clears, the difficul
     assert.match(r.out, /a bailed ship is ownerless/);
     assert.match(r.out, /^harmless 41: .*md\.HeadHunterHunted\.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
     assert.match(r.out, /skips only the weapon-damage mod.*#36/);
+    assert.match(r.out, /^harmless 46: .*md\.HeadHunterHunted\.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
+    assert.match(r.out, /^harmless 51: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 \(list element #3\)$/m);
+    assert.match(r.out, /after every hunter has its MoveDie/);
+    assert.match(r.out, /^harmless 56: .*md\.HeadHunterBoard\.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted \(e\.g\. disconnected or unreachable\): member \{135\} = SITH Star Fighter Supremacy \(VIX-857\) \[0x61410ef\]$/m);
+    assert.match(r.out, /no gate path from the player's sector reaches.*#55/);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);
+});
+
+// Self-test runs (spec #42, "Verdict lines"): each test's start and its one verdict, and the
+// run's closing "test run:" line
+test("a self-test run's verdicts are listed, and a run of PASSes with its closing line passes", () => {
+    const r = run([fixture('selftest-pass.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^self-tests: 2 passed, 0 failed, 0 skipped$/m);
+    assert.match(r.out, /^ {2}PASS hq-spike \(line 6\): hapes eligible and a hunter spawns in Coruscant \/ hapes eligible, hunter XYZ-123 in Coruscant$/m);
+    assert.match(r.out, /^ {2}PASS 19\+ destroyed \(line 8\): /m);
+    assert.match(r.out, /^0 failing$/m);
+});
+
+test('each FAIL verdict counts as a failing line; a SKIP is listed but does not fail', () => {
+    const r = run([fixture('selftest-fail.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 3: .*test hq-spike: FAIL: /m);
+    assert.match(r.out, /^ {2}FAIL hq-spike \(line 3\): .*timed out waiting for the hunter pick$/m);
+    assert.match(r.out, /^ {2}SKIP 19\+ bailed \(line 5\): an eligible roster HQ \/ none in this game$/m);
+    assert.match(r.out, /^self-tests: 0 passed, 1 failed, 1 skipped$/m);
+    assert.match(r.out, /^1 failing$/m);
+});
+
+test("a test that started with no verdict, and a run with no closing 'test run:' line, fail the log", () => {
+    const r = run([fixture('selftest-stalled.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: test 19\+ sold started and has no verdict$/m);
+    assert.match(r.out, /^FAIL: the self-test run has no closing 'test run:' line \(it stalled, or X4 quit or was killed\)$/m);
+    assert.match(r.out, /^2 failing$/m);
+});
+
+test('a PASS verdict does not cover an MD error in the self-tests: the error still fails the log', () => {
+    const r = run([fixture('selftest-pass-with-error.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Tests\.HQ_Spike/m);
+    assert.match(r.out, /^ {2}PASS hq-spike \(line 7\): a \/ b$/m);
+    assert.match(r.out, /^1 failing$/m);
+});
+
+test('a log with no self-tests in it prints no self-test summary', () => {
+    const r = run([fixture('clean.txt')]);
+    assert.doesNotMatch(r.out, /self-tests:/);
+});
+
+// A partial run (npm run selftest --only): the tests not named log SKIP "not in --only"; they
+// are expected, not failing, and the last line says the run is partial, so never a verdict
+test("a partial run's not-in-only skips don't fail it, are counted not listed, and its last line says it is partial", () => {
+    const r = run([fixture('selftest-partial.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^self-tests: 1 passed, 0 failed, 3 skipped$/m);
+    assert.match(r.out, /^ {2}PASS 6\/10 baddie victims \(line 8\): a \/ b$/m);
+    assert.match(r.out, /^ {2}SKIP 9 Classic Baddies \(line 10\): an eligible baddie \/ none in this game$/m);
+    assert.doesNotMatch(r.out, /^ {2}SKIP 19\+ destroyed/m);
+    assert.match(r.out, /^ {2}2 not in --only \(skipped, not listed\)$/m);
+    assert.equal(r.out.trimEnd().split('\n').at(-1), '0 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
+});
+
+test('a FAIL in a partial run still fails it', () => {
+    const r = run([fixture('selftest-partial-fail.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 10: .*test 9 Classic Baddies: FAIL: c \/ d$/m);
+    assert.equal(r.out.trimEnd().split('\n').at(-1), '1 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
+});
+
+// Showcase run 9: the player died in a space suit mid-run. A run that loses the player's ship
+// (the runner's guard logs the ejection) or the player fails, whatever its verdicts.
+test("the player's ejection and the player's death each fail the log", () => {
+    const r = run([fixture('selftest-player-lost.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: .*the player was ejected into a space suit during test hq-spike/m);
+    assert.match(r.out, /^FAIL 7: .*Game Over - Player has died/m);
+    assert.match(r.out, /^FAIL 6: test 20 give-up started and has no verdict$/m);
+    assert.match(r.out, /^4 failing$/m);
 });

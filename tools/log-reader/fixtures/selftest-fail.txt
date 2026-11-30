@@ -1,0 +1,6 @@
+[General] 0.00 Logfile started, time Sat Nov 28 11:00:00 2026
+[Scripts] 40.00 *** Context:md.HH_SWI_Checks.Log<inst:1b>: [hh-swi-check] test hq-spike: start
+[Scripts] 100.00 *** Context:md.HH_SWI_Checks.Log<inst:1d>: [hh-swi-check] test hq-spike: FAIL: hapes eligible and a hunter spawns in Coruscant / timed out waiting for the hunter pick
+[Scripts] 101.00 *** Context:md.HH_SWI_Checks.Log<inst:1e>: [hh-swi-check] test 19+ bailed: start
+[Scripts] 102.00 *** Context:md.HH_SWI_Checks.Log<inst:1f>: [hh-swi-check] test 19+ bailed: SKIP: an eligible roster HQ / none in this game
+[Scripts] 102.00 *** Context:md.HH_SWI_Checks.Log<inst:20>: [hh-swi-check] test run: 0 passed, 1 failed, 1 skipped

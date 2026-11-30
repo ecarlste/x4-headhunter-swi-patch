@@ -54,6 +54,9 @@ function defaultExtensions() {
         sn_mod_support_apis: '<content\n  id="ws_2042901274"\n  name="Mod Support APIs"\n  enabled="0">',
         hh_swi_patch: '<content id="hh_swi_patch" name="Head Hunter on SWI patch" save="0" enabled="0">',
         hh_swi_checks: '<content id="hh_swi_checks" name="Head Hunter on SWI check helper" save="0" enabled="0">',
+        hh_swi_selftest_showcase: '<content id="hh_swi_selftest_showcase" name="x" save="0" enabled="0">',
+        hh_swi_selftest_universe: '<content id="hh_swi_selftest_universe" name="x" save="0" enabled="0">',
+        hh_swi_selftest_real_timings: '<content id="hh_swi_selftest_real_timings" name="x" save="0" enabled="0">',
         apirateslife: '<content id="apirateslife" name="A Pirate\'s Life" version="100">',
         starwars_rsp: '<content id="Reaper\'s Ship Pack (SWI)" enabled="0">',
         mycu_equipment_tooltips: '<content id="EquipmentTooltips">',
@@ -106,6 +109,9 @@ test("writes the profile's content.xml: the play mods on, the other mods off, by
   <extension id="Reaper's Ship Pack (SWI)" enabled="false" />
   <extension id="EquipmentTooltips" enabled="false" />
   <extension id="hh_swi_checks" enabled="false" />
+  <extension id="hh_swi_selftest_showcase" enabled="false" />
+  <extension id="hh_swi_selftest_universe" enabled="false" />
+  <extension id="hh_swi_selftest_real_timings" enabled="false" />
 </content>
 `);
 });
@@ -124,9 +130,180 @@ test('with --checks, switches the check helper on as well', () => {
   <extension id="apirateslife" enabled="false" />
   <extension id="Reaper's Ship Pack (SWI)" enabled="false" />
   <extension id="EquipmentTooltips" enabled="false" />
+  <extension id="hh_swi_selftest_showcase" enabled="false" />
+  <extension id="hh_swi_selftest_universe" enabled="false" />
+  <extension id="hh_swi_selftest_real_timings" enabled="false" />
 </content>
 `);
     assert.match(r.err, /check helper hh_swi_checks on/);
+});
+
+// A self-test run (spec #42): exactly one of the two self-test gamestarts on, with the helper
+for (const [args, on, off] of [
+    [['--checks', '--selftest'], 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe'],
+    [['--checks', '--selftest=universe'], 'hh_swi_selftest_universe', 'hh_swi_selftest_showcase'],
+    [['--selftest=showcase'], 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe'],
+]) {
+    test(`with ${args.join(' ')}, switches on the helper and ${on} only`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        const content = read(path.join(w.profile, 'content.xml'));
+        assert.match(content, /<extension id="hh_swi_checks" enabled="true" \/>/);
+        assert.match(content, new RegExp(`<extension id="${on}" enabled="true" />`));
+        assert.match(content, new RegExp(`<extension id="${off}" enabled="false" />`));
+        assert.match(r.err, new RegExp(`self-test run: ${on} on`));
+    });
+}
+
+// The full pass (#30): a self-test run with the helper's timing overrides off
+for (const args of [['--selftest=universe', '--real-timings'], ['--real-timings', '--selftest']]) {
+    test(`with ${args.join(' ')}, also switches on hh_swi_selftest_real_timings`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="true" \/>/);
+        assert.match(r.err, /real timings: hh_swi_selftest_real_timings on/);
+    });
+}
+
+test('a self-test run without --real-timings keeps hh_swi_selftest_real_timings off', () => {
+    const w = world();
+    const r = run(w, ['--selftest=universe']);
+    assert.equal(r.code, 0, r.err);
+    assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="false" \/>/);
+});
+
+test('refuses --real-timings without --selftest, without touching anything', () => {
+    for (const args of [['--real-timings'], ['--checks', '--real-timings']]) {
+        const w = world();
+        const r = run(w, args);
+        assert.notEqual(r.code, 0);
+        assert.match(r.err, /--real-timings/);
+        assert.equal(launched(w), false);
+        assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+    }
+});
+
+test('refuses --real-timings while hh_swi_selftest_real_timings is not installed', () => {
+    const ext = defaultExtensions();
+    delete ext.hh_swi_selftest_real_timings;
+    const w = world({ extensions: ext });
+    const r = run(w, ['--selftest=universe', '--real-timings']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /hh_swi_selftest_real_timings/);
+    assert.equal(launched(w), false);
+});
+
+// Head Hunter's own timings make a run hours long: its default limit is longer
+for (const [args, limit] of [[['--selftest'], 5400], [['--selftest=universe'], 7200], [['--selftest', '--real-timings'], 43200], [['--selftest=universe', '--real-timings'], 43200]]) {
+    test(`with ${args.join(' ')}, X4 is killed past ${limit} s by default`, () => {
+        const w = world();
+        const r = run(w, args);
+        assert.equal(r.code, 0, r.err);
+        assert.match(r.err, new RegExp(`X4 is killed if it runs past ${limit} s`));
+    });
+}
+
+test('refuses an unknown self-test run without touching anything', () => {
+    const w = world();
+    const r = run(w, ['--selftest=galaxy']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /--selftest=galaxy/);
+    assert.equal(launched(w), false);
+    assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+});
+
+test("refuses --selftest while that run's extension is not installed", () => {
+    const ext = defaultExtensions();
+    delete ext.hh_swi_selftest_universe;
+    const w = world({ extensions: ext });
+    const r = run(w, ['--selftest=universe']);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /hh_swi_selftest_universe/);
+    assert.equal(launched(w), false);
+});
+
+// The stub game for a run that never quits by itself: it sleeps until killed. The kill command
+// stands in for taskkill.exe and records that it ran.
+function hangingGame(w) {
+    const stub = path.join(w.root, 'hanging-game.sh');
+    fs.writeFileSync(stub, `#!/usr/bin/env bash\necho $$ > "${w.root}/game-pid"\nexec sleep 60\n`, { mode: 0o755 });
+    const kill = path.join(w.root, 'kill-game.sh');
+    fs.writeFileSync(kill, `#!/usr/bin/env bash\necho killed >> "${w.root}/kill-ran"\nkill "$(cat "${w.root}/game-pid")"\n`, { mode: 0o755 });
+    return { X4_LAUNCH: stub, X4_KILL: kill, HH_SELFTEST_LIMIT: '2' };
+}
+
+test('kills X4 once a self-test run outlasts its limit, fails, and releases the game lock', () => {
+    const w = world();
+    const started = Date.now();
+    const r = run(w, ['--selftest'], hangingGame(w));
+    assert.notEqual(r.code, 0);
+    assert.ok(Date.now() - started < 30000, 'it waited for the game instead of killing it');
+    assert.match(r.err, /self-test run outlasted its limit of 2 s: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+    assert.equal(fs.existsSync(path.join(w.x4, 'game.lock')), false);
+});
+
+test('a self-test run that quits in time is not killed, and passes on the exit code', () => {
+    const w = world();
+    const kill = hangingGame(w).X4_KILL;
+    const r = run(w, ['--selftest'], { X4_KILL: kill, HH_SELFTEST_LIMIT: '30' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
+});
+
+// The stub game writes the session's log in the profile, as X4 does with -logfile, then hangs
+function loggingGame(w, lines) {
+    const env = hangingGame(w);
+    const log = path.join(w.profile, 'debuglog.txt');
+    fs.writeFileSync(env.X4_LAUNCH, `#!/usr/bin/env bash\necho $$ > "${w.root}/game-pid"\nprintf '%s\\n' ${lines.map((l) => JSON.stringify(l)).join(' ')} > "${log}"\nexec sleep 60\n`, { mode: 0o755 });
+    return { ...env, HH_SELFTEST_LIMIT: '30' };
+}
+
+// Showcase run 9: the player died mid-run, X4 started a new game and its autostart ran the whole
+// queue again until the limit. A death ends the run there instead.
+test('kills X4 when the player dies mid-run, and fails', () => {
+    const w = world();
+    const started = Date.now();
+    const r = run(w, ['--selftest'], loggingGame(w, [
+        "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)",
+        '[General] 4134.98 Game Over - Player has died (killmethod=suffocated) at 01:08:54 (4135.0s)',
+    ]));
+    assert.notEqual(r.code, 0);
+    assert.ok(Date.now() - started < 20000, 'it waited for the limit instead');
+    assert.match(r.err, /the player died during the self-test run: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+});
+
+test('kills X4 when a second game starts mid-run, and fails', () => {
+    const w = world();
+    const start = "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)";
+    const r = run(w, ['--selftest'], loggingGame(w, [start, '[Scripts] 5.01 *** test hq-spike: start', start]));
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /a new game started during the self-test run: X4 killed/);
+    assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
+});
+
+test("a dead player in an earlier session's log doesn't end the run", () => {
+    const w = world();
+    const log = path.join(w.profile, 'debuglog.txt');
+    fs.writeFileSync(log, '[General] 9.00 Game Over - Player has died (killmethod=suffocated)\n');
+    fs.utimesSync(log, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    const env = hangingGame(w);
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
+    const r = run(w, ['--selftest'], { ...env, HH_SELFTEST_LIMIT: '30' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
+});
+
+test('a play session (no --selftest) is never killed', () => {
+    const w = world();
+    const env = hangingGame(w);
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
+    const r = run(w, ['--checks'], { ...env, HH_SELFTEST_LIMIT: '1' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
 
 test('without --checks, the check helper stays off even when it is not installed', () => {
@@ -255,3 +432,74 @@ for (const [folder, id] of [['chillheadhunter', 'ws_2992233767'], ['sn_mod_suppo
         assert.equal(launched(w), false);
     });
 }
+
+// --only (a partial self-test run, from npm run selftest --only): the named test ids reach the
+// game's MD as one generated script in the installed helper, there only while the game runs
+const onlyFile = (w) => path.join(w.x4, 'extensions', 'hh_swi_checks', 'md', 'hh_swi_selftest_only.xml');
+// The stub game copies the generated script, if there is one, while it runs
+function onlyWorld() {
+    const w = world();
+    fs.mkdirSync(path.dirname(onlyFile(w)), { recursive: true });
+    const stub = fs.readFileSync(w.stub, 'utf8').replace(/^exit .*$/m,
+        `[ -f "${onlyFile(w)}" ] && cp "${onlyFile(w)}" "${w.root}/only-during-game"\n$&`);
+    fs.writeFileSync(w.stub, stub);
+    return w;
+}
+const onlyDuringGame = (w) => {
+    const p = path.join(w.root, 'only-during-game');
+    return fs.existsSync(p) ? read(p) : null;
+};
+
+test('with --selftest and --only, the game runs with the named ids in a generated MD script, removed after', () => {
+    const w = onlyWorld();
+    const r = run(w, ['--selftest=universe', '--only=19+ bailed', '--only=6/10 baddie victims', '--only=11, 12']);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(onlyDuringGame(w), `<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated by tools/play/play.sh for one partial self-test run (npm run selftest, its only option) and
+     removed when it ends: the runner (hh_swi_tests.xml, Start_Run) runs only these tests -->
+<mdscript name="HH_SWI_Selftest_Only" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <cue name="Only">
+      <actions>
+        <set_value name="global.$HHSWISelftestOnly" exact="['19+ bailed', '6/10 baddie victims', '11, 12']"/>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>
+`);
+    // XML forbids '--' inside a comment, and X4 then refuses the whole file (universe partial run 1)
+    for (const c of onlyDuringGame(w).match(/<!--[\s\S]*?-->/g)) assert.doesNotMatch(c.slice(4, -3), /--/);
+    assert.equal(fs.existsSync(onlyFile(w)), false);
+    assert.match(r.err, /partial run \(--only\): 3 tests/);
+});
+
+test('without --only, no generated script, and one left by a killed run is removed before launch', () => {
+    const w = onlyWorld();
+    fs.writeFileSync(onlyFile(w), '<mdscript/>\n');
+    const r = run(w, ['--selftest']);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(onlyDuringGame(w), null);
+    assert.equal(fs.existsSync(onlyFile(w)), false);
+});
+
+test('the generated script is removed when X4 is killed past the limit too', () => {
+    const w = onlyWorld();
+    const env = hangingGame(w);
+    const r = run(w, ['--selftest', '--only=27'], env);
+    assert.notEqual(r.code, 0);
+    assert.match(r.err, /outlasted its limit/);
+    assert.equal(fs.existsSync(onlyFile(w)), false);
+});
+
+test('refuses --only without --selftest, or an id MD or XML would misread, without touching anything', () => {
+    for (const args of [['--only=27'], ['--checks', '--only=27'], ['--selftest', "--only=it's"], ['--selftest', '--only=a"b'],
+        ['--selftest', '--only=a<b'], ['--selftest', '--only=a&b'], ['--selftest', '--only=a\\b'], ['--selftest', '--only=']]) {
+        const w = onlyWorld();
+        const r = run(w, args);
+        assert.notEqual(r.code, 0, args.join(' '));
+        assert.match(r.err, /--only/);
+        assert.equal(launched(w), false);
+        assert.equal(fs.existsSync(onlyFile(w)), false);
+        assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+    }
+});

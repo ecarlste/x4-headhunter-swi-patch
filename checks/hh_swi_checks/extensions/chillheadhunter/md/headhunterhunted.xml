@@ -55,6 +55,9 @@
   <add sel="//cue[@name='HunterTimer']/conditions">
     <check_value value="@md.HH_SWI_Checks.Fast.$on or (@md.HH_SWI_Checks.Fast.$slot gt @md.HH_SWI_Checks.Fast.$slot_used and player.age le @md.HH_SWI_Checks.Fast.$slot + 60s)"/>
   </add>
+  <!-- Each HunterTimer tick stamps md.HH_SWI_Checks.Fast.$slot_used with the Slow_Clock tick it
+       went through on: the gate's once per tick, and for the self-tests (SD_Tick, FX_Tick) the
+       last HunterTimer tick's time (name kept; see the Fast cue) -->
   <add sel="//cue[@name='HunterTimer']/actions" pos="prepend">
     <set_value name="md.HH_SWI_Checks.Fast.$slot_used" exact="@md.HH_SWI_Checks.Fast.$slot"/>
   </add>
@@ -67,4 +70,25 @@
   </add>
   <replace sel="//cue[@name='HunterTimer']/actions/signal_cue_instantly[@cue='SpawnHunters']/@chance">if @md.HH_SWI_Checks.Fast.$on then 100 else 25</replace>
   <replace sel="//cue[@name='HunterTimer']/actions/do_if/do_for_each/do_if[@value='player.age-$timecheckedship.spawntime ge 45min']/@value">player.age-$timecheckedship.spawntime ge (if @md.HH_SWI_Checks.Fast.$on then 10min else 45min)</replace>
+  <!-- Log line (#43): every time TargetClaimed fires, before its own target check, so a
+       self-test can tell "never fired" from "fired for another ship" from "fired, orders didn't
+       take" -->
+  <add sel="//cue[@name='TargetClaimed']/actions" pos="prepend">
+    <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'target claimed: %s %s (%s); hunt target %s %s, %s hunters out'.[@event.object.idcode, @event.object.knownname, @event.name, @$playertarget.idcode, @$playertarget.knownname, @global.$HHHunters.count]"/>
+  </add>
+  <!-- Payoff stand-in (#48): the self-test for row 24 can't pick a conversation choice, so
+       PayoffBounty also fires when a hunter's pilot is signalled 'hhswi_payoff'
+       (signal_objects), with that pilot as event.object, as the conversation passes it. The
+       object is read when the cue's condition starts, so the test resets PayoffBounty while the
+       leader is out, seconds before it signals; in play it is null and the condition is inert
+       (check false: no error for a null object). The conversation event is re-stated inside the
+       check_any: a diff can't wrap an existing node. Head Hunter's own actions then run as they
+       do for the choice; $PayoffAmount, which StartTalk sets for the choice, is set by the test. -->
+  <!-- hh-copy: a diff can't wrap Head Hunter's existing event_conversation_next_section in the new check_any, so it is re-stated inside it -->
+  <replace sel="//cue[@name='PayoffBounty']/conditions/event_conversation_next_section[@section='PayoffBounty']">
+    <check_any>
+      <event_conversation_next_section section="PayoffBounty"/>
+      <event_object_signalled object="@global.$HHHunters.{1}.pilot" check="false" param="'hhswi_payoff'"/>
+    </check_any>
+  </replace>
 </diff>
