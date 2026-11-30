@@ -419,6 +419,25 @@ test('no Hunter_Pick listener ends its test in the frame SpawnHunters signals it
     }
 });
 
+// Universe run 7: 21 waited 180 s for contact that never came. Head Hunter spawns hunters at
+// the HQ sector's centre (LIB_Create_Ships, position 0,0,0), not at the HQ, and the target sat
+// 10 km from the HQ, which can be out of radar range of the centre in a universe where the HQ
+// is placed far out. The target now sits still 5 km from the centre, and a timeout names the
+// distance and the hunter's radar range and order
+test('21 puts its target in radar range of the hunter spawn at the sector centre, and a timeout says how far it was', () => {
+    const ct = cueBody('HG_Contact');
+    const own = ct.slice(0, ct.indexOf('<cues>'));
+    const make = /<run_actions ref="Make_Ship" result="\$target">([\s\S]*?)<\/run_actions>/.exec(own)?.[1] ?? '';
+    assert.match(make, /<param name="Sector" value="\$fx\.\$hq\.sector"\/>/);
+    assert.doesNotMatch(make, /name="Near"/);
+    assert.match(make, /<param name="X" value="5km"\/>/);
+    assert.match(make, /<param name="Hold" value="true"\/>/);
+    const timeout = cueBody('HG_CT_Timeout');
+    assert.match(timeout, /\$h\.distanceto\.\{\$target\}/);
+    assert.match(timeout, /\$h\.maxradarrange/);
+    assert.match(timeout, /\$h\.order\.id/);
+});
+
 // p4: A, a fighting M ship, killed its lone hunter during fix's two ticks, so the group was
 // empty and HunterTimer rightly picked B: the hunters are kept alive until A's end, and
 // Clear_Hunters lifts any floor before it destroys them

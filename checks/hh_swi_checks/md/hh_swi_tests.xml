@@ -5632,13 +5632,18 @@
         </run_actions>
         <set_value name="$expected" exact="'before contact a %s hunter has its ordinary name and is not hostile to the player; after contact its name ends Head Hunter, it is hostile, its ID code unchanged'.[@$fx.$faction.id]"/>
         <do_if value="$fx.$problem == ''">
+          <!-- Head Hunter spawns hunters at the HQ sector's centre (LIB_Create_Ships, position
+               0,0,0), not at the HQ: the target holds still 5 km from there, in the radar range
+               of the first scan (universe run 7: 10 km from an HQ far from the centre, no contact
+               in 180 s) -->
           <run_actions ref="Make_Ship" result="$target">
             <param name="Faction" value="$fx.$faction"/>
             <param name="Size" value="class.ship_s"/>
-            <param name="Near" value="$fx.$hq"/>
-            <param name="X" value="10km"/>
+            <param name="Sector" value="$fx.$hq.sector"/>
+            <param name="X" value="5km"/>
             <param name="Owner" value="faction.player"/>
             <param name="Fallback" value="true"/>
+            <param name="Hold" value="true"/>
             <param name="Label" value="'ship'"/>
           </run_actions>
         </do_if>
@@ -5718,7 +5723,7 @@
               <param name="Id" value="$id"/>
               <param name="Verdict" value="'FAIL'"/>
               <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'timed out waiting for %s (limit %s); the hunter %s %s, hostile %s'.[if $phase == 'contact' then 'contact' else 'the hunter group', $limit, @$h.idcode, @$h.knownname, @$h.ishostileto.{faction.player}]"/>
+              <param name="Saw" value="'timed out waiting for %s (limit %s); the hunter %s %s, hostile %s, order %s, %s m from the target (its radar %s m, now %s m), %s m from the sector centre; the target %s %s %s m from the centre, operational %s'.[if $phase == 'contact' then 'contact' else 'the hunter group', $limit, @$h.idcode, @$h.knownname, @$h.ishostileto.{faction.player}, @$h.order.id, if @$h.exists and @$target.exists then $h.distanceto.{$target} else null, @$h.maxradarrange, @$h.currentradarrange, if @$h.exists then $h.distanceto.[$h.sector, position.[0, 0, 0]] else null, @$target.idcode, @$target.knownname, if @$target.exists then $target.distanceto.[$target.sector, position.[0, 0, 0]] else null, @$target.isoperational]"/>
               <param name="Ships" value="[$target]"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
               <param name="Restore" value="$restore"/>
