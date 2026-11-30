@@ -55,6 +55,9 @@
   <add sel="//cue[@name='HunterTimer']/conditions">
     <check_value value="@md.HH_SWI_Checks.Fast.$on or (@md.HH_SWI_Checks.Fast.$slot gt @md.HH_SWI_Checks.Fast.$slot_used and player.age le @md.HH_SWI_Checks.Fast.$slot + 60s)"/>
   </add>
+  <!-- Each HunterTimer tick stamps md.HH_SWI_Checks.Fast.$slot_used with the Slow_Clock tick it
+       went through on: the gate's once per tick, and for the self-tests (SD_Tick, FX_Tick) the
+       last HunterTimer tick's time (name kept; see the Fast cue) -->
   <add sel="//cue[@name='HunterTimer']/actions" pos="prepend">
     <set_value name="md.HH_SWI_Checks.Fast.$slot_used" exact="@md.HH_SWI_Checks.Fast.$slot"/>
   </add>

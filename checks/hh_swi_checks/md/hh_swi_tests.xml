@@ -22,7 +22,10 @@
      event_cue_signalled (event.param is its entry). It makes its own fixtures, signals Report
      exactly once (from its result cue or its timeout cue: the first to fire cancels the test's
      instance, and so the other), and clears its fixtures with Clear_Fixtures. A limit is a
-     multiple of the timing switch's values (Runner.$timer, Runner.$lifetime), never fixed seconds.
+     multiple of the timing switch's values (Runner.$timer, Runner.$lifetime), never fixed seconds,
+     with one exception: the shared kill fixture Sure_Kill's limits (15 s with no hit, 10 min to
+     the end) are fixed, the same on fast and real timings, because a kill waits on combat, not
+     on HunterTimer (real-timings run 1, commit e035c0a).
      The runner restores the pin, the fast-timings switch and Head Hunter's hunters option after
      each test. A cue that signals Head Hunter runs from a sub-cue, so the test's listening cues
      are already active when Head Hunter's instant signals come back.
@@ -986,7 +989,9 @@
              each tick with no hunters out sets the hunt target (the patch's pick) before Head
              Hunter's 25 percent spawn roll, which real-timings run 1 lost 12 times in a row. The
              helper's HunterTimer op stamps each tick in Fast.$slot_used (a tick in the same frame
-             as the clear went before $tick0, so the next one counts) -->
+             as the clear went before $tick0, so the next one counts). Fast.$slot_used (name kept)
+             now holds the last HunterTimer tick's time, as the Slow_Clock tick it went through
+             on; the timeout logs it as such, and FX_Tick reads it the same way -->
         <cue name="SD_Tick" checkinterval="1s">
           <conditions>
             <check_value value="$phase == 'pick' and @md.HH_SWI_Checks.Fast.$slot_used gt $tick0"/>

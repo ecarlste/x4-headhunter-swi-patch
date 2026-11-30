@@ -475,7 +475,13 @@
     <!-- The one switch for the helper's timing overrides: the ops under extensions/chillheadhunter/
          read md.HH_SWI_Checks.Fast.$on. On by default; the "Fast timings on/off" button flips it,
          and a real-timings self-test run (the full pass, #30) starts with it off. $slot and $slot_used are Slow_Clock's ticks, for the
-         HunterTimer gate that keeps Head Hunter's 10-minute cadence while it is off. -->
+         HunterTimer gate that keeps Head Hunter's 10-minute cadence while it is off.
+         $slot_used (name kept) is also HunterTimer's stamp: every HunterTimer tick, on either
+         timing, sets it to $slot, so it holds the time of the Slow_Clock tick the last HunterTimer
+         tick went through on. With fast timings off that is one HunterTimer tick per Slow_Clock
+         tick, so a rise in it is a new HunterTimer tick: the 19+ and fix tests (SD_Tick, FX_Tick)
+         wait on that and log it as the last HunterTimer tick. With fast timings on it rises only
+         once per Slow_Clock tick, and those tests' pick comes from Hunter_Pick instead. -->
     <cue name="Fast" namespace="this">
       <actions>
         <set_value name="$on" exact="true"/>

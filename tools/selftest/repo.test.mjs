@@ -49,11 +49,12 @@ test('every self-test cue that resets itself waits before its actions', () => {
 });
 
 // Each self-test in the test list runs a cue that exists in the script (#48)
-test('every self-test in the test list runs a cue in the script', () => {
-    const list = /<cue name="Tests"[\s\S]*?<set_value name="\$list" exact="\[([\s\S]*?)\]"\/>/.exec(tests)[1];
-    const entries = [...list.matchAll(/table\[\$id = '([^']+)'[^\n]*?\$cue = (\w+)/g)];
+test('every self-test in the test list runs a cue in the script', async () => {
+    const { readTestList } = await import('./test-list.mjs');
+    const entries = readTestList(tests);
     assert.ok(entries.length > 0, 'no entries read from Tests.$list');
-    for (const [, id, cue] of entries) {
+    for (const { id, cue } of entries) {
+        assert.ok(cue, `${id}: its entry names no $cue`);
         assert.match(tests, new RegExp(`<cue name="${cue}" instantiate="true"`), `${id}: its cue ${cue} isn't in the script`);
     }
 });

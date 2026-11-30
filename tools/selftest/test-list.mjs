@@ -3,12 +3,16 @@
 // them. An id is the text in its verdict line, "test <id>: PASS"; some hold ", " ("1, 4"), so a
 // comma in --only splits ids only where the pieces aren't one id together.
 
-// [{ id, runs }] in the list's order
+// [{ id, cue, runs }] in the list's order (cue: the test's cue name, null if the entry names none)
 export function readTestList(xml) {
     const list = /<cue name="Tests"[\s\S]*?<set_value name="\$list" exact="\[([\s\S]*?)\]"\/>/.exec(xml);
     if (!list) throw new Error('no Tests.$list in the test script');
-    return [...list[1].matchAll(/table\[\$id = '([^']+)'[^\n]*?\$runs = \[([^\]]*)\]/g)]
-        .map(([, id, runs]) => ({ id, runs: [...runs.matchAll(/'([^']+)'/g)].map((m) => m[1]) }));
+    return [...list[1].matchAll(/table\[\$id = '([^']+)'([^\n]*?)\$runs = \[([^\]]*)\]/g)]
+        .map(([, id, rest, runs]) => ({
+            id,
+            cue: /\$cue = (\w+)/.exec(rest)?.[1] ?? null,
+            runs: [...runs.matchAll(/'([^']+)'/g)].map((m) => m[1]),
+        }));
 }
 
 // The ids --only names, in the order of `valid` (the run's ids in list order), and the pieces
