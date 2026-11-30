@@ -16,7 +16,12 @@ A change that adds or changes an in-game row in `docs/verification.md` adds or c
 
 ## Self-tests and a self-test run
 
-Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says how to add one (an entry in `Tests.$list`, a cue that signals `Report` once, its own fixtures and a limit in multiples of the timing switch). `docs/verification.md`, "Self-test runs", says how to run and read one; in short:
+Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says how to add one (an entry in `Tests.$list`, a cue that signals `Report` once, its own fixtures and a limit in multiples of the timing switch).
+
+- Writing or fixing a self-test, or reading why one failed in game: read `docs/agents/selftest-lessons.md` first, the MD and X4 gotchas earlier runs hit.
+- Handing self-test tickets to implementer agents while you run the game: brief them with `docs/agents/selftest-implementer.md`.
+
+`docs/verification.md`, "Self-test runs", says how to run and read one; in short:
 
 - `npm run install-patch` (when the user asks), then `npm run selftest` (showcase run) or `npm run selftest -- --universe`. It launches X4, which runs the tests and quits; then it copies the log to `.scratch/logs/runN-debuglog.txt` and ends with `npm run log`'s result. Run it as a background command: a showcase run takes minutes, a universe run much longer.
 - Read the end of the reader's output: `self-tests: N passed, M failed, K skipped`, one line per verdict (`<expected> / <saw>`), then `N failing`. Exit 0 is a pass; a `FAIL`, a test with no verdict, a missing `test run:` line or a failing error line is not.
