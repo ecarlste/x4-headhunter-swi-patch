@@ -60,7 +60,7 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
-test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship, the stand-down line a voiceless leader can't speak) don't fail the run, and are listed with why they're harmless", () => {
+test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship, the stand-down line a voiceless leader can't speak, the board's By Distance sort on ships no gate path reaches) don't fail the run, and are listed with why they're harmless", () => {
     const r = run([fixture('harmless.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
     assert.doesNotMatch(r.out, /^FAIL/m);
@@ -82,6 +82,8 @@ test("the known-harmless lines (the text=\"null\" map-label clears, the difficul
     assert.match(r.out, /^harmless 46: .*md\.HeadHunterHunted\.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
     assert.match(r.out, /^harmless 51: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 \(list element #3\)$/m);
     assert.match(r.out, /after every hunter has its MoveDie/);
+    assert.match(r.out, /^harmless 56: .*md\.HeadHunterBoard\.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted \(e\.g\. disconnected or unreachable\): member \{135\} = SITH Star Fighter Supremacy \(VIX-857\) \[0x61410ef\]$/m);
+    assert.match(r.out, /no gate path from the player's sector reaches.*#55/);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);

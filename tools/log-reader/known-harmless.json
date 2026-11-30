@@ -40,5 +40,11 @@
         "line": "Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1), and the same for 10038 (#2) and 12206 (#3) (its * Action: <speak>, line 329)",
         "where": "the speak by the leader's pilot (global.$HHHunters.{1}.pilot, line=\"[1008,10038,12206]\") at the end of TargetClaimed (md/headhunterhunted.xml:329), upstream Head Hunter, not touched by the patch",
         "why": "Only the leader's spoken stand-down line is lost: the speak comes after every hunter has its MoveDie (the do_for_each before it), so the stand-down is done. X4 finds no voice text on page 0 for that pilot: seen once per TargetClaimed instance when the lone hunter, and so the leader, was an SWI IMP Probe droid (imp_probe_droid_macro); the same speak raised nothing in the run's other stand-downs. Seen in real-timings run 1, 2026-11-29 (#30)."
+    },
+    {
+        "match": "Error in MD cue md\\.HeadHunterBoard\\.HHBoard(<inst:[0-9a-f]+>)?: There are [0-9]+ members in group of size [0-9]+ that could not be sorted \\(e\\.g\\. disconnected or unreachable\\): member \\{[0-9]+\\} = .*$",
+        "line": "Error in MD cue md.HeadHunterBoard.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted (e.g. disconnected or unreachable): member {135} = SITH Star Fighter Supremacy (VIX-857) [0x61410ef] (its * Expression: $AllWantedCopy, * Action: <sort_group>, line 174)",
+        "where": "the By Distance sort in PopulateWantedRows (md/headhunterboard.xml:174, sort_group sortbygatedistanceto=\"player.entity\"), upstream Head Hunter, not touched by the patch",
+        "why": "X4 can't rank wanted ships in sectors that no gate path from the player's sector reaches, which SWI has (here a Sith ship); the board still lists its rows and the rest still sort by distance. Seen in the eyes-and-ears pass of rows 16, 17, 2026-11-30 (#42). Not fixed yet: #55 (take this entry out when it is)."
     }
 ]
