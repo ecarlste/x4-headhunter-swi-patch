@@ -92,7 +92,7 @@ The tool that reads a session's game log and says which errors from Head Hunter,
 _Avoid_: log parser, log checker
 
 **Known-harmless list**:
-The errors that are known not to break anything, each with a note saying why. The log reader passes them; every other error fails.
+The errors in a session's game log that are known not to break anything, each with a note saying why. The log reader passes them; every other error fails. It covers log errors only, not findings of the offline check.
 _Avoid_: allowlist, ignore list
 
 **Pre-commit guardrail**:
