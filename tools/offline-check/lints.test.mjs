@@ -4,78 +4,26 @@
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { contentXml, diff, fakeInstall, layer } from 'x4-modkit/testing';
-
-const cli = path.join(path.dirname(new URL(import.meta.url).pathname), 'cli.mjs');
-
-const HH = 'ws_2992233767';
-const SWI = 'SW Interworlds';
-const NUKES = 'ws_2042901274';
-const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
+import { diff } from 'x4-modkit/testing';
+import { HUNTED, install as fixtureInstall, repo as fixtureRepo, run } from './fixture-repo.mjs';
 
 // Head Hunter's hunted script as the fixtures have it: one event cue with one action
 const hhHunted = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><conditions><event_cue_signalled/></conditions><actions><set_value name="$size" exact="1"/></actions></cue></cues></mdscript>`;
 
-const install = () =>
-    fakeInstall({
-        vanilla: layer({ catalogs: [{ 'libraries/equipmentmods.xml': '<equipmentmods/>' }] }),
-        extensions: {
-            chillheadhunter: layer({ content: contentXml({ id: HH }), loose: { 'md/headhunterhunted.xml': hhHunted } }),
-            starwarsmod_m1: layer({ content: contentXml({ id: SWI }) }),
-            sn_mod_support_apis: layer({ content: contentXml({ id: NUKES }) }),
-        },
-    });
-
-const content = (id, deps) =>
-    `<content id="${id}" version="1" enabled="0">${deps.map(([dep, optional]) => `<dependency id="${dep}"${optional ? ' optional="true"' : ''}/>`).join('')}</content>`;
+const install = () => fixtureInstall({ hunted: hhHunted });
 
 // The patch's own MD script and text, which the lints read, with the given lines in them
 const patchMd = (actions) => `<mdscript name="HH_SWI_Patch"><cues><cue name="Init"><conditions><event_cue_signalled/></conditions><actions>${actions}</actions></cue></cues></mdscript>`;
 const patchText = (text) => `<language id="44"><page id="8008575"><t id="1">${text}</t></page></language>`;
 
-const temps = [];
-process.on('exit', () => temps.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
-const tempDir = (prefix) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    temps.push(dir);
-    return dir;
-};
-
-// A fixture repo: the patch and the check helper as they ship (off, requiring what they load
-// after), strict if on, a clean patch MD script and text, and the given files over them
-function repo(files = {}) {
-    const root = tempDir('hh-lints-repo-');
-    const all = {
-        'x4-allowlist.json': JSON.stringify({ strictIf: true, entries: [] }),
-        'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI], [NUKES, true]]),
-        'checks/hh_swi_checks/content.xml': content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]),
+// A fixture repo: the patch and the check helper as they ship, a clean patch MD script and text,
+// and the given files over them
+const repo = (files = {}) =>
+    fixtureRepo({
         'patch/hh_swi_patch/md/hh_swi_patch.xml': patchMd('<set_value name="$cr" exact="(($p.$reward)Cr).formatted.default"/>'),
         'patch/hh_swi_patch/t/0001-l044.xml': patchText('Loaded \\(all of it\\)'),
         ...files,
-    };
-    for (const [rel, text] of Object.entries(all)) {
-        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-        fs.writeFileSync(path.join(root, rel), text);
-    }
-    return root;
-}
-
-function run(cwd, x4) {
-    const empty = tempDir('hh-lints-home-');
-    const env = { ...process.env, HOME: empty, XDG_CONFIG_HOME: empty, X4_PATH: x4.path };
-    for (const key of ['X4_MOD_PATH', 'X4_LOG', 'NODE_TEST_CONTEXT']) delete env[key];
-    return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli], { cwd, env });
-        let out = '';
-        child.stdout.on('data', (d) => (out += d));
-        child.stderr.on('data', (d) => (out += d));
-        child.on('close', (code) => resolve({ code, out }));
     });
-}
 
 test('passes a patch whose unit-value lookups, text parentheses and cues keep to the three lints', async () => {
     await using x4 = await install();

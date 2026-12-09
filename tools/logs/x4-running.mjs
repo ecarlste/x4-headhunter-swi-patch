@@ -3,7 +3,12 @@
 // environment the log commands share: where the log is, where runs go, how often to poll.
 import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { DEFAULT_PROFILE_ROOT, REPO, playLogPath } from '../offline-check/paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
+// The X4 profiles folder (the same default as tools/play/play.sh); X4_PROFILE_ROOT overrides it.
+// The play setup's profile is 90000401, and a session's log is its debuglog.txt.
+const DEFAULT_PROFILE_ROOT = '/mnt/c/Users/ecarl/OneDrive/Documents/Egosoft/X4';
+const PLAY_PROFILE_ID = '90000401';
 
 export function isX4Running(env = process.env) {
     return new Promise((resolve) => {
@@ -15,7 +20,7 @@ export function isX4Running(env = process.env) {
     });
 }
 
-export const logPath = (env = process.env) => playLogPath(env.X4_PROFILE_ROOT || DEFAULT_PROFILE_ROOT);
+export const logPath = (env = process.env) => path.join(env.X4_PROFILE_ROOT || DEFAULT_PROFILE_ROOT, PLAY_PROFILE_ID, 'debuglog.txt');
 // The runs go in the repo's git-ignored .scratch/logs/; HH_LOGS_DIR overrides it
 export const logsDir = (env = process.env) => env.HH_LOGS_DIR || path.join(REPO, '.scratch', 'logs');
 export const sleeper = (ms) => () => new Promise((resolve) => setTimeout(resolve, ms));

@@ -18,11 +18,12 @@
 // folder (the tests use temp ones).
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { REPO } from '../offline-check/paths.mjs';
 import { copyLog } from '../logs/copy-log.mjs';
 import { logPath, logsDir } from '../logs/x4-running.mjs';
 import fs from 'node:fs';
 import { matchOnly, readTestList } from './test-list.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const args = process.argv.slice(2);
 const usage = 'usage: npm run selftest [-- [--universe] [--real-timings] [--only=<id>,<id>,...]]';

@@ -15,10 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
-import { checkContent } from './check.mjs';
+import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
 import { checkLoadErrorLints } from './lints.mjs';
-import { REQUIRES } from './paths.mjs';
 import { compareRosters } from './roster.mjs';
 
 const cwd = process.cwd();
@@ -93,7 +92,8 @@ if (headHunter) {
         console.log(`ok  roster: not compared: ${e.message}`);
     }
 }
-// The three load-error lints (until x4-modkit#191), on each pass's judged layers
+// The three load-error lints (until x4-modkit#191), on each pass's judged layers. They run last:
+// each pass ends with core's closeCatalogs(), which closes every catalog core has open.
 for (const { stack, judge } of install ? passes : []) {
     const lints = await checkLoadErrorLints(install, stack, judge);
     if (lints.notChecked) {

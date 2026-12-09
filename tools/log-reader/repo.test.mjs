@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadAllowlist } from 'x4-modkit';
-import { REPO } from '../offline-check/paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const file = path.join(REPO, 'x4-allowlist.json');
 const list = JSON.parse(fs.readFileSync(file, 'utf8')).entries.filter((entry) => entry.log);

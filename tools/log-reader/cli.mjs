@@ -23,7 +23,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLog, readLog } from 'x4-modkit';
-import { REPO } from '../offline-check/paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const JUDGE = ['ws_2992233767', 'hh_swi_patch', 'hh_swi_checks'];
 const stack = { top: path.join(REPO, 'checks/hh_swi_checks'), extraLayers: [path.join(REPO, 'patch/hh_swi_patch')] };

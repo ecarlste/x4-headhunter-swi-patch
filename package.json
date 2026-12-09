@@ -13,8 +13,10 @@
   },
   "devDependencies": {
     "@xmldom/xmldom": "^0.9.12",
-    "x4-modkit": "^1.2.0",
-    "xpath": "^0.0.36"
+    "x4-modkit": "^1.2.0"
+  },
+  "//devDependencies": {
+    "@xmldom/xmldom": "The copy check (tools/offline-check/copies.mjs) parses the repo's diffs with it: x4-modkit core doesn't expose a diff's ops or the hh-copy comment above one."
   },
   "engines": {
     "node": ">=26"

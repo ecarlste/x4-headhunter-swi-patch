@@ -33,3 +33,4 @@ Other versions may work, but they are not tested.
 - [GLOSSARY.md](GLOSSARY.md): the terms used in this repo.
 - [docs/verification.md](docs/verification.md): the checklist, and the offline check (`npm run check`).
 - After cloning: `npm install`, then `git config core.hooksPath .githooks` to enable the pre-commit guardrail ([verification.md](docs/verification.md#the-pre-commit-guardrail)).
+- Configuration is the `x4-modkit` package's: `X4_PATH` (the game install) in `~/.config/x4-modkit/x4.env`, and optionally the repo's git-ignored `x4.env` with `X4_LOG` (the play profile's `debuglog.txt`, which `npm run log` reads with no argument) and `X4_MOD_PATH=patch/hh_swi_patch` (for the x4-modkit MCP tools). [docs/agents/building.md](docs/agents/building.md#configuration-and-the-checks) has the rest.

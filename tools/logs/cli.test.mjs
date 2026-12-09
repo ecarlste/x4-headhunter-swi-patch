@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO } from '../offline-check/paths.mjs';
 import { world, read } from './fakes.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 

@@ -5,6 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseContentXml } from 'x4-modkit';
 
+// The content ids each of this repo's extensions must require, keyed by its folder (= its id).
+// The patch loads after Head Hunter and SWI (SirNukes is optional for it); the helper after the
+// patch, and it needs SirNukes for its menu. A self-test gamestart loads after SWI and needs the
+// helper, which runs the self-tests.
+export const REQUIRES = {
+    hh_swi_patch: ['ws_2992233767', 'SW Interworlds'],
+    hh_swi_checks: ['hh_swi_patch', 'ws_2992233767', 'ws_2042901274'],
+    hh_swi_selftest_showcase: ['SW Interworlds', 'hh_swi_checks'],
+    hh_swi_selftest_universe: ['SW Interworlds', 'hh_swi_checks'],
+    hh_swi_selftest_real_timings: ['hh_swi_checks'],
+};
+
 // The content.xml policy, read with core's parseContentXml: the extension ships off (only profile
 // 90000401 turns it on), and requires each id in requires (an optional dependency doesn't fix the
 // load order it's there for, until x4-modkit#185 says otherwise). Core's layer-files check checks

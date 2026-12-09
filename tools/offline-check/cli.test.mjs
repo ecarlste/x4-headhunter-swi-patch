@@ -7,81 +7,15 @@
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { contentXml, diff, fakeInstall, layer } from 'x4-modkit/testing';
-
-const cli = path.join(path.dirname(new URL(import.meta.url).pathname), 'cli.mjs');
-
-const HH = 'ws_2992233767';
-const SWI = 'SW Interworlds';
-const NUKES = 'ws_2042901274';
-const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
-const MODS = 'libraries/equipmentmods.xml';
-const STARTS = 'libraries/gamestarts.xml';
+import { diff } from 'x4-modkit/testing';
+import { HH, HUNTED, MODS, NUKES, STARTS, SWI, content, install as fixtureInstall, repo, run } from './fixture-repo.mjs';
 
 // Head Hunter's hunted script as the fixtures have it: one cue with one action
 const hhHunted = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><actions><set_value name="$size" exact="1"/></actions></cue></cues></mdscript>`;
 
-// An install with vanilla, Head Hunter (loose, by its folder), SWI and SirNukes. Each layer's
-// files are merged over the defaults.
-function install({ vanilla = {}, hh = {}, swi = {} } = {}) {
-    return fakeInstall({
-        vanilla: layer({ catalogs: [{ [MODS]: '<equipmentmods><ship/></equipmentmods>', [STARTS]: '<gamestarts><gamestart id="v"/></gamestarts>', ...vanilla }] }),
-        extensions: {
-            chillheadhunter: layer({ content: contentXml({ id: HH }), loose: { 'md/headhunterhunted.xml': hhHunted, ...hh } }),
-            starwarsmod_m1: layer({ content: contentXml({ id: SWI }), loose: swi }),
-            sn_mod_support_apis: layer({ content: contentXml({ id: NUKES }) }),
-        },
-    });
-}
-
-const content = (id, deps) =>
-    `<content id="${id}" version="1" enabled="0">${deps.map(([dep, optional]) => `<dependency id="${dep}"${optional ? ' optional="true"' : ''}/>`).join('')}</content>`;
-
-// The repo's extensions as they ship today: off, and requiring what they load after
-const extensions = {
-    'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI], [NUKES, true]]),
-    'checks/hh_swi_checks/content.xml': content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]),
-};
-
-// Temp folders, removed when the tests end
-const temps = [];
-process.on('exit', () => temps.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
-const tempDir = (prefix) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    temps.push(dir);
-    return dir;
-};
-
-// A fixture repo: the extensions, the allowlist file (strict if on unless given) and files
-function repo(files = {}, allowlist = { strictIf: true, entries: [] }) {
-    const root = tempDir('hh-check-repo-');
-    const all = { ...extensions, 'x4-allowlist.json': JSON.stringify(allowlist), ...files };
-    for (const [rel, text] of Object.entries(all)) {
-        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-        fs.writeFileSync(path.join(root, rel), text);
-    }
-    return root;
-}
-
-// Runs npm run check's script in cwd with only the given install configured: no x4.env is found,
-// and the user's own config is out of reach
-function run(cwd, x4) {
-    const empty = tempDir('hh-check-home-');
-    const env = { ...process.env, HOME: empty, XDG_CONFIG_HOME: empty };
-    for (const key of ['X4_PATH', 'X4_MOD_PATH', 'X4_LOG', 'NODE_TEST_CONTEXT']) delete env[key];
-    if (x4) env.X4_PATH = x4.path;
-    return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli], { cwd, env });
-        let out = '';
-        child.stdout.on('data', (d) => (out += d));
-        child.stderr.on('data', (d) => (out += d));
-        child.on('close', (code) => resolve({ code, out }));
-    });
-}
+const install = (layers = {}) => fixtureInstall({ hunted: hhHunted, ...layers });
 
 test('passes the patch and the check helper when every op applies, printing the patches and layer-files reports', async () => {
     await using x4 = await install();

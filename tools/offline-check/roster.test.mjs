@@ -10,7 +10,8 @@ import path from 'node:path';
 import { resolveConfig } from 'x4-modkit';
 import { contentXml, fakeInstall, layer, writeFiles } from 'x4-modkit/testing';
 import { compareRosters } from './roster.mjs';
-import { REPO } from './paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const HH = 'ws_2992233767';
 

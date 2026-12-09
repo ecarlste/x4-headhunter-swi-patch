@@ -5,18 +5,7 @@
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { contentXml, fakeInstall, layer } from 'x4-modkit/testing';
-
-const cli = path.join(path.dirname(new URL(import.meta.url).pathname), 'cli.mjs');
-
-const HH = 'ws_2992233767';
-const SWI = 'SW Interworlds';
-const NUKES = 'ws_2042901274';
-const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
+import { HUNTED, install as fixtureInstall, repo as fixtureRepo, run } from './fixture-repo.mjs';
 
 // Head Hunter's hunted script as these fixtures have it: a cue the patch writes into, a cue whose
 // actions are the code a copy re-states, and a cue with bare structure
@@ -34,61 +23,11 @@ const hhHunted = `<mdscript name="HeadHunterHunted"><cues>
   </cue>
 </cues></mdscript>`;
 
-// An install with vanilla, Head Hunter (its hunted script loose, or in its ext_01.cat), SWI and
-// SirNukes
-function install({ catalog = false } = {}) {
-    const files = { 'md/headhunterhunted.xml': hhHunted };
-    return fakeInstall({
-        vanilla: layer({ catalogs: [{ 'libraries/equipmentmods.xml': '<equipmentmods><ship/></equipmentmods>' }] }),
-        extensions: {
-            chillheadhunter: layer({ content: contentXml({ id: HH }), ...(catalog ? { catalogs: [files] } : { loose: files }) }),
-            starwarsmod_m1: layer({ content: contentXml({ id: SWI }) }),
-            sn_mod_support_apis: layer({ content: contentXml({ id: NUKES }) }),
-        },
-    });
-}
-
-const content = (id, deps) =>
-    `<content id="${id}" version="1" enabled="0">${deps.map(([dep, optional]) => `<dependency id="${dep}"${optional ? ' optional="true"' : ''}/>`).join('')}</content>`;
-
-// Temp folders, removed when the tests end
-const temps = [];
-process.on('exit', () => temps.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
-const tempDir = (prefix) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    temps.push(dir);
-    return dir;
-};
+// An install whose Head Hunter has the hunted script above, loose or in its ext_01.cat
+const install = ({ catalog = false } = {}) => fixtureInstall({ hunted: hhHunted, catalog });
 
 // A fixture repo whose patch ships the given ops in its diff of Head Hunter's hunted script
-function repo(ops) {
-    const root = tempDir('hh-copies-repo-');
-    const files = {
-        'x4-allowlist.json': JSON.stringify({ strictIf: true, entries: [] }),
-        'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI], [NUKES, true]]),
-        'checks/hh_swi_checks/content.xml': content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]),
-        [`patch/hh_swi_patch/${HUNTED}`]: `<?xml version="1.0" encoding="utf-8"?>\n<diff>\n${ops}\n</diff>\n`,
-    };
-    for (const [rel, text] of Object.entries(files)) {
-        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-        fs.writeFileSync(path.join(root, rel), text);
-    }
-    return root;
-}
-
-// Runs npm run check's script in cwd with only the given install configured
-function run(cwd, x4) {
-    const empty = tempDir('hh-copies-home-');
-    const env = { ...process.env, HOME: empty, XDG_CONFIG_HOME: empty, X4_PATH: x4.path };
-    for (const key of ['X4_MOD_PATH', 'X4_LOG', 'NODE_TEST_CONTEXT']) delete env[key];
-    return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli], { cwd, env });
-        let out = '';
-        child.stdout.on('data', (d) => (out += d));
-        child.stderr.on('data', (d) => (out += d));
-        child.on('close', (code) => resolve({ code, out }));
-    });
-}
+const repo = (ops) => fixtureRepo({ [`patch/hh_swi_patch/${HUNTED}`]: `<?xml version="1.0" encoding="utf-8"?>\n<diff>\n${ops}\n</diff>\n` });
 
 const why = 'is a copy of one in Head Hunter: write it here, or give the reason in an <!-- hh-copy: reason --> comment directly above the op';
 
