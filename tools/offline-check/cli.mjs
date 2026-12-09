@@ -81,7 +81,7 @@ for (const rel of [PATCH, HELPER, ...selftests]) {
     }
 }
 // The hunter roster comparison: the patch's roster, as the game sees it, against the helper's
-if (hhDir && fs.existsSync(hhDir)) {
+if (headHunter) {
     try {
         const { shared, patchOnly, helperOnly } = await compareRosters({ install, patch: at(PATCH), helper: at(HELPER) });
         if (!patchOnly.length && !helperOnly.length) console.log(`ok  roster: the patch and the check helper name the same ${shared.length} hunter factions`);
