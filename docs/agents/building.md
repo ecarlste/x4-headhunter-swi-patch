@@ -16,7 +16,7 @@ The content.xml policy (`checkContent` in `tools/offline-check/check.mjs`, on co
 
 ## Only our own work
 
-The repo holds selectors and content written here, never Head Hunter's files, whole or in part. Read Head Hunter from the install at run time, and write test fixtures by hand. `CODING_STANDARDS.md` has the rule and the judgement a review applies; the copy check in `npm run check` flags exact copies unless an `hh-copy` marker gives the reason.
+The repo holds selectors and content written here, never Head Hunter's files, whole or in part. Read Head Hunter from the install at run time, and write test fixtures by hand. `CODING_STANDARDS.md` has the rule and the judgement a review applies. The copy check in `npm run check` (`tools/offline-check/copies.mjs`) flags exact copies unless an `hh-copy` marker gives the reason. It reads Head Hunter from the install `X4_PATH` names through core's stack and source readers (loose files and catalogs alike). It stays in this repo because the standing rule is Head Hunter's own business; a generic "identical to a lower layer" helper in core waits until a second repo wants one. Core doesn't expose a diff's ops or the comment above one, so the check parses the repo's diffs with `@xmldom/xmldom`.
 
 ## The install and the profiles are read-only
 
