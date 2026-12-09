@@ -4,7 +4,7 @@ Read when reviewing a change to `patch/` or `checks/`. These need judgement. `np
 
 ## The standing rule: only our own work
 
-The repo holds XPath selectors and content written here, never Chillmatica's code (Head Hunter's terms don't allow uploading its files anywhere). The offline check catches exact copies. A reviewer catches the rest:
+The repo holds XPath selectors and content written here, never Chillmatica's code (Head Hunter's terms don't allow uploading its files anywhere). The copy check in `npm run check` catches exact copies. It compares every element an `<add>` or `<replace>` op writes with every element of Head Hunter as installed (read through x4-modkit from the install `X4_PATH` names), ignoring layout and spacing next to punctuation. Bare structure (no attribute or text anywhere in it) and a one-line param inside new code aren't copies. An intentional copy passes only with an `<!-- hh-copy: reason -->` comment directly above its op, and the check prints the reason. A reviewer catches the rest:
 
 - **Near-copies.** A Head Hunter cue copied, lightly edited and put back with `<replace>` is still Head Hunter's code. When a change really needs a whole cue swapped, the new cue is written from scratch and the commit says so.
 - **The one exception.** The radar mod's `<radarrange>` line in the patch's `libraries/equipmentmods.xml` re-creates Head Hunter's data entry with its values, because SWI's replace can wipe it (spec #18, "Standing rule"). No other copy is allowed for that reason.
