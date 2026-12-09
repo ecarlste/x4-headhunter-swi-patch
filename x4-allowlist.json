@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/x4-modkit/schemas/allowlist.schema.json",
+  "strictIf": true,
+  "entries": []
+}

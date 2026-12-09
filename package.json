@@ -13,7 +13,10 @@
   },
   "devDependencies": {
     "@xmldom/xmldom": "^0.9.12",
-    "saxes": "^6.0.0",
+    "x4-modkit": "^1.2.0",
     "xpath": "^0.0.36"
+  },
+  "engines": {
+    "node": ">=26"
   }
 }
