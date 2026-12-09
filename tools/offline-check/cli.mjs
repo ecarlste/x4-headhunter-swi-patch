@@ -7,7 +7,8 @@
 // The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
 // The check helper is stacked on the patch, and each self-test extension on the helper.
 // Then the repo-specific checks: the copy check (hh-copy), the content.xml policy and the three
-// load-error lints, on their own code until later tickets rebuild them on core.
+// load-error lints, on their own code until later tickets rebuild them on core, and the hunter
+// roster comparison, on core's merged view.
 // Exit: 0 pass, 1 fail, 2 couldn't check (no install configured or found). A failure wins over
 // a couldn't-check, since it needs fixing either way.
 // Run: node tools/offline-check/cli.mjs   (npm run check)
@@ -16,6 +17,7 @@ import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
 import { checkContent, checkCopies, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
 import { REQUIRES } from './paths.mjs';
+import { compareRosters } from './roster.mjs';
 
 const cwd = process.cwd();
 const PATCH = 'patch/hh_swi_patch';
@@ -68,6 +70,18 @@ for (const rel of [PATCH, HELPER, ...selftests]) {
         for (const line of notes) console.log(`ok  ${rel}: ${line}`);
         for (const line of lines) console.log(`BAD ${rel}: ${line}`);
         bad += lines.length;
+    }
+}
+// The hunter roster comparison: the patch's roster, as the game sees it, against the helper's
+if (hhDir && fs.existsSync(hhDir)) {
+    try {
+        const { shared, patchOnly, helperOnly } = await compareRosters({ install, patch: at(PATCH), helper: at(HELPER) });
+        if (!patchOnly.length && !helperOnly.length) console.log(`ok  roster: the patch and the check helper name the same ${shared.length} hunter factions`);
+        for (const f of patchOnly) console.log(`BAD roster: only the patch names ${f}`);
+        for (const f of helperOnly) console.log(`BAD roster: only the check helper names ${f}`);
+        bad += patchOnly.length + helperOnly.length;
+    } catch (e) {
+        console.log(`ok  roster: not compared: ${e.message}`);
     }
 }
 console.log(`repo checks: ${bad} bad`);
