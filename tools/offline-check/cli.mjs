@@ -14,7 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
-import { checkContent, checkCopies, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
+import { checkContent, checkCopies } from './check.mjs';
+import { checkLoadErrorLints } from './lints.mjs';
 import { REQUIRES } from './paths.mjs';
 
 const cwd = process.cwd();
@@ -60,7 +61,7 @@ let bad = 0;
 for (const rel of [PATCH, HELPER, ...selftests]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
-    const checks = [checkUnitLookups(ext), checkCueConditions(ext), checkTextParens(ext)];
+    const checks = [];
     if (hhDir && fs.existsSync(hhDir)) checks.push(checkCopies(ext, hhDir));
     const requires = REQUIRES[path.basename(rel)];
     if (requires) checks.push(checkContent(ext, requires));
@@ -69,6 +70,18 @@ for (const rel of [PATCH, HELPER, ...selftests]) {
         for (const line of lines) console.log(`BAD ${rel}: ${line}`);
         bad += lines.length;
     }
+}
+// The three load-error lints (until x4-modkit#191), on each pass's judged layers
+for (const { stack, judge } of install ? passes : []) {
+    const lints = await checkLoadErrorLints(install, stack, judge);
+    if (lints.notChecked) {
+        console.log(`load-error lints: couldn't check ${judge.join(', ')}: ${lints.notChecked}`);
+        results.push('not-checked');
+        continue;
+    }
+    for (const line of lints.notes) console.log(`ok  ${judge.join(', ')}: ${line}`);
+    for (const line of lints.bad) console.log(`BAD ${line}`);
+    bad += lints.bad.length;
 }
 console.log(`repo checks: ${bad} bad`);
 results.push(bad ? 'fail' : 'pass');
