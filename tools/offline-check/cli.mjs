@@ -15,8 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
-import { checkContent, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
+import { checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
+import { checkLoadErrorLints } from './lints.mjs';
 import { REQUIRES } from './paths.mjs';
 import { compareRosters } from './roster.mjs';
 
@@ -70,7 +71,7 @@ let bad = 0;
 for (const rel of [PATCH, HELPER, ...selftests]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
-    const checks = [checkUnitLookups(ext), checkCueConditions(ext), checkTextParens(ext)];
+    const checks = [];
     if (headHunter) checks.push(checkCopies(ext, headHunter));
     const requires = REQUIRES[path.basename(rel)];
     if (requires) checks.push(checkContent(ext, requires));
@@ -91,6 +92,18 @@ if (headHunter) {
     } catch (e) {
         console.log(`ok  roster: not compared: ${e.message}`);
     }
+}
+// The three load-error lints (until x4-modkit#191), on each pass's judged layers
+for (const { stack, judge } of install ? passes : []) {
+    const lints = await checkLoadErrorLints(install, stack, judge);
+    if (lints.notChecked) {
+        console.log(`load-error lints: couldn't check ${judge.join(', ')}: ${lints.notChecked}`);
+        results.push('not-checked');
+        continue;
+    }
+    for (const line of lints.notes) console.log(`ok  ${judge.join(', ')}: ${line}`);
+    for (const line of lints.bad) console.log(`BAD ${line}`);
+    bad += lints.bad.length;
 }
 console.log(`repo checks: ${bad} bad`);
 results.push(bad ? 'fail' : 'pass');
