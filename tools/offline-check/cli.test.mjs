@@ -261,3 +261,25 @@ test('content.xml policy: passes the extensions as they ship, noting each one of
     assert.match(r.out, /^ok {2}patch\/hh_swi_patch: content\.xml: id hh_swi_patch, off by default, requires ws_2992233767, SW Interworlds$/m);
     assert.match(r.out, /^ok {2}checks\/hh_swi_checks: content\.xml: id hh_swi_checks, off by default, requires hh_swi_patch, ws_2992233767, ws_2042901274$/m);
 });
+
+// The hunter roster (#65): Head Hunter's $HunterFactions as the patch replaces it, against the
+// check helper's Roster cue
+const rosters = (patchList, helperList) => ({
+    hh: { 'md/headhunterhunted.xml': `<mdscript name="HeadHunterHunted"><cues><cue name="SpawnHunters"><actions><set_value name="$HunterFactions" exact="[faction.hh]"/></actions></cue></cues></mdscript>` },
+    files: {
+        [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'replace', sel: "//cue[@name='SpawnHunters']/actions/set_value[@name='$HunterFactions']/@exact", content: `[${patchList}]` }),
+        'checks/hh_swi_checks/md/hh_swi_checks.xml': `<mdscript name="HH_SWI_Checks"><cues><cue name="Roster"><actions><set_value name="$factions" exact="[${helperList}]"/></actions></cue></cues></mdscript>`,
+    },
+});
+
+test('fails when the patch and the check helper name different hunter factions, saying which side names each', async () => {
+    const same = rosters('faction.a, faction.b', 'faction.b, faction.a');
+    await using x4 = await install({ hh: same.hh });
+    const ok = await run(repo(same.files), x4);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /^ok {2}roster: the patch and the check helper name the same 2 hunter factions$/m);
+    const r = await run(repo(rosters('faction.a, faction.b', 'faction.a, faction.c').files), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: only the patch names faction\.b$/m);
+    assert.match(r.out, /^BAD roster: only the check helper names faction\.c$/m);
+});
