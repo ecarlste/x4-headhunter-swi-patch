@@ -1,0 +1,4 @@
+[General] 0.00 Logfile started, time Wed Dec 09 10:00:00 2026
+[FileIO ] 0.00 File I/O: Failed to verify the file signature for file '.\extensions\chillheadhunter\md\headhuntermd.xml' (error: 14)
+[FileIO ] 0.00 File I/O: Failed to verify the file signature for file '.\extensions\hh_swi_patch\md\hh_swi_patch.xml' (error: 14)
+[=ERROR=] 12.00 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open.

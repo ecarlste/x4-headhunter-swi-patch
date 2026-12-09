@@ -1,0 +1,7 @@
+[General] 0.00 Logfile started, time Wed Dec 09 10:00:00 2026
+[=ERROR=] 0.20 Budget story_hq_boso of gamestart custom_creative has invalid group
+[General] 2.00 ======================================
+[=ERROR=] 2.00 Error in MD cue md.SWI_Fixture.Start: Property lookup failed: $faction.name
+* Expression: $faction.name
+[General] 2.00 ======================================
+[Scripts] 5.00 *** Context:md.HH_SWI_Checks.MakeWanted: [hh-swi-check] make wanted: [0x1a2b] Imperial Patrol (galempire) is now wanted

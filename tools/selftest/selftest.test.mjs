@@ -1,16 +1,21 @@
 // Tests for npm run selftest (tools/selftest/cli.mjs) and its post-exit log copy
 // (npm run copy-log's copier, tools/logs/copy-log.mjs), against temp folders only: a fake play.sh that writes a log into
 // a fake profile, and a temp logs folder. Run: node --test tools/selftest/
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { logInstall } from '../log-reader/fixture-install.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const cli = path.join(here, 'cli.mjs');
 const fixtures = path.join(here, '../log-reader/fixtures');
+
+// The log reader judges the copy over a fixture install, not the user's
+const x4 = await logInstall();
+after(() => x4[Symbol.asyncDispose]());
 
 // A fake world: a profile root with 90000401, a logs folder, and a fake play.sh that records its
 // args, copies the given fixture in as the session's debuglog.txt, and exits with PLAY_EXIT
@@ -31,7 +36,7 @@ exit \${PLAY_EXIT:-0}
 function run(w, args = [], env = {}) {
     const r = spawnSync(process.execPath, [cli, ...args], {
         encoding: 'utf8',
-        env: { ...process.env, PLAY_SH: w.play, X4_PROFILE_ROOT: w.profiles, HH_LOGS_DIR: w.logs, ...env },
+        env: { ...process.env, X4_PATH: x4.path, PLAY_SH: w.play, X4_PROFILE_ROOT: w.profiles, HH_LOGS_DIR: w.logs, ...env },
     });
     return { code: r.status, out: r.stdout, err: r.stderr };
 }

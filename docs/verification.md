@@ -228,11 +228,11 @@ A check fails if its expected result doesn't happen, **or** if a new `Error in M
 **Run the log reader** after every play or check session, before reading the rows' own log lines:
 
 ```
-npm run log                       # profile 90000401's debuglog.txt (X4_PROFILE_ROOT overrides the profiles folder)
+npm run log                       # the log X4_LOG names (set it in the repo's git-ignored x4.env, or the env)
 npm run log -- path/to/debuglog.txt
 ```
 
-It applies this rule to the log alone and only reads it (it never writes to the profile folder). It prints every `[hh-swi-check]` line in order with its line number; every `[=ERROR=]` or `Error in MD cue` line naming `HeadHunter`, `chillheadhunter` or one of this repo's extensions (`hh_swi_patch`, `hh_swi_checks`, `HH_SWI_Checks`, `HH_SWI_Tests`, `hh_swi_selftest_*`), as `harmless` with its note when it's on the known-harmless list, or as `FAIL` with its `* Expression:` lines; a self-test's `FAIL` verdict as `FAIL`, a self-test with no verdict, a run with no closing line, and the player's ejection or death (see [Self-test runs](#self-test-runs)); then the self-test verdicts, if any, and `N failing`. It exits 1 while any `FAIL` remains (the run fails), and 2 when the log isn't there. The `Failed to verify the file signature … (error: 14)` lines are FileIO notes every loose-file extension gets, not errors, and don't count.
+It applies this rule to the log alone and only reads it (it never writes to the profile folder). It runs x4-modkit core's log check on the check helper over the patch, with the install `X4_PATH` names, and fails only error lines that Head Hunter, the patch or the helper own (by folder, content id or script name) or that name `headhunter` or `hh_swi_` (the self-test extensions); other mods' and the game's errors are counted, not failed. It prints every `[hh-swi-check]` line in order with its line number; every such error line as `harmless` with its reason when it's on the known-harmless list, or as `FAIL` with its `* Expression:` lines; a self-test's `FAIL` verdict as `FAIL`, a self-test with no verdict, a run with no closing line, and the player's ejection or death (see [Self-test runs](#self-test-runs)); then the self-test verdicts, if any, and `N failing`. It exits 1 while any `FAIL` remains (the run fails), and 2 when it couldn't check (the log can't be read, or no install is configured). The `Failed to verify the file signature … (error: 14)` lines are FileIO notes every loose-file extension gets, not errors, and don't count.
 
 **Keep and watch the log** while X4 runs. X4 starts a new `debuglog.txt` at every launch, so copy it before the next one:
 
@@ -246,7 +246,7 @@ Start the copier before a launch, or while a game runs to continue that game's l
 
 ### Known-harmless list
 
-The list is [`tools/log-reader/known-harmless.json`](../tools/log-reader/known-harmless.json), its only copy, and the reader uses it. Each entry has `match` (a regular expression tested against the error line), `line`, `where` and `why`. A line joins the list only with a `why` saying why it's harmless.
+The list is the `log` entries in [`x4-allowlist.json`](../x4-allowlist.json), core's allowlist file, its only copy, and the reader uses it. Each entry has `log.match` (a regular expression tested against the line without its `[channel] time` prefix), `log.example` (a real line from a past log, which core checks the pattern matches), a `reason` saying where in Head Hunter the error comes from and why it's harmless, and the `issue` that will remove it, if one will. A line joins the list only with a reason. One entry isn't Head Hunter's: the self-test autostart lines, which the Lua writes through `DebugError`.
 
 ## Checks
 
