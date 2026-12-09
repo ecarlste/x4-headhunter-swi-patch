@@ -234,3 +234,30 @@ test("#57: fails text the patch ships under extensions/<folder>/t/, which the ga
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /unallowed .*unread.*hh_swi_patch extensions\/chillheadhunter\/t\/0001-l044\.xml/);
 });
+
+// The content.xml policy (repo-specific, on core's parseContentXml): each extension ships off, and
+// the dependencies that fix its load order are required, until x4-modkit#185 says whether X4
+// orders a layer after an optional dependency
+test('content.xml policy: fails an extension that ships on (enabled="1")', async () => {
+    await using x4 = await install();
+    const on = content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]).replace('enabled="0"', 'enabled="1"');
+    const r = await run(repo({ 'checks/hh_swi_checks/content.xml': on }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD checks\/hh_swi_checks: content\.xml: it ships on: it must ship off \(enabled="0"\)$/m);
+});
+
+test('content.xml policy: fails a load-order dependency marked optional', async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI, true], [NUKES, true]]) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD patch\/hh_swi_patch: content\.xml: the dependency on SW Interworlds is optional; it must be required$/m);
+    assert.doesNotMatch(r.out, /BAD .*ws_2042901274/); // SirNukes doesn't fix the patch's load order
+});
+
+test('content.xml policy: passes the extensions as they ship, noting each one off and its required ids', async () => {
+    await using x4 = await install();
+    const r = await run(repo(), x4);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^ok {2}patch\/hh_swi_patch: content\.xml: id hh_swi_patch, off by default, requires ws_2992233767, SW Interworlds$/m);
+    assert.match(r.out, /^ok {2}checks\/hh_swi_checks: content\.xml: id hh_swi_checks, off by default, requires hh_swi_patch, ws_2992233767, ws_2042901274$/m);
+});

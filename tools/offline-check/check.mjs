@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
+import { parseContentXml } from 'x4-modkit';
 
 // Every *.xml under dir, at any depth, sorted, as paths relative to dir with / separators
 export function xmlFiles(dir) {
@@ -51,25 +52,27 @@ function opLabel(rel, op) {
     return `${rel}: <${op.tagName} sel="${op.getAttribute('sel') ?? ''}"${cond === null ? '' : ` if="${cond}"`}>`;
 }
 
-// The content.xml policy: the extension ships off (only profile 90000401 turns it on), and
-// requires each id in requires (an optional dependency doesn't fix the load order it's there for,
-// until x4-modkit#185 says otherwise). Core's layer-files check checks the id is the folder's.
+// The content.xml policy, read with core's parseContentXml: the extension ships off (only profile
+// 90000401 turns it on), and requires each id in requires (an optional dependency doesn't fix the
+// load order it's there for, until x4-modkit#185 says otherwise). Core's layer-files check checks
+// the id is the folder's.
 export function checkContent(extDir, requires) {
     const file = path.join(extDir, 'content.xml');
     if (!fs.existsSync(file)) return { notes: [], bad: ['no content.xml'] };
-    const content = xmlRoot(file);
-    if (!content) return { notes: [], bad: [] }; // core's layer-files check fails it
-    const bad = [];
-    const id = content.getAttribute('id');
-    const enabled = content.getAttribute('enabled');
-    if (enabled !== '0' && enabled !== 'false') bad.push(`content.xml: enabled="${enabled ?? ''}": it must ship off (enabled="0")`);
-    const deps = elementChildren(content).filter((el) => el.tagName === 'dependency');
-    for (const want of requires) {
-        const dep = deps.find((el) => el.getAttribute('id') === want);
-        if (!dep) bad.push(`content.xml: no dependency on ${want}`);
-        else if (['true', '1'].includes(dep.getAttribute('optional'))) bad.push(`content.xml: the dependency on ${want} is optional; it must be required`);
+    let content;
+    try {
+        content = parseContentXml(fs.readFileSync(file));
+    } catch {
+        return { notes: [], bad: [] }; // core's layer-files check fails it
     }
-    const notes = bad.length ? [] : [`content.xml: id ${id}, off by default, requires ${requires.join(', ')}`];
+    const bad = [];
+    if (content.enabled) bad.push('content.xml: it ships on: it must ship off (enabled="0")');
+    for (const want of requires) {
+        const dep = content.dependencies.find((d) => d.id === want);
+        if (!dep) bad.push(`content.xml: no dependency on ${want}`);
+        else if (dep.optional) bad.push(`content.xml: the dependency on ${want} is optional; it must be required`);
+    }
+    const notes = bad.length ? [] : [`content.xml: id ${content.id}, off by default, requires ${requires.join(', ')}`];
     return { notes, bad };
 }
 

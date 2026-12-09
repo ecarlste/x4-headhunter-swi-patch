@@ -38,6 +38,10 @@ test('the patch, the check helper and the self-test extensions pass on the insta
         assert.match(r.out, new RegExp(`stack: .* > ${id} \\(game version`), `${id} isn't checked`);
     }
     assert.match(r.out, /^patches check: nothing to check in hh_swi_selftest_real_timings/m);
+    // the content.xml policy: all five extensions ship off and require what they load after
+    for (const rel of ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe', 'checks/hh_swi_selftest_real_timings']) {
+        assert.match(r.out, new RegExp(`^ok {2}${rel}: content\\.xml: id ${path.basename(rel)}, off by default, requires `, 'm'), `${rel}'s content.xml policy didn't pass`);
+    }
     // the radar mod's guarded re-add (#25): skipped in the orders where Head Hunter's entry
     // survived SWI's replace, run in the rest, and never leaving the entry twice or not at all
     assert.match(r.out, /^info {6}if-false: hh_swi_patch libraries\/equipmentmods\.xml:\d+ .*\{order-/m);

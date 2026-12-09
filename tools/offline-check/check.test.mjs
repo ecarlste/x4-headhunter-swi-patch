@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkContent, checkCopies, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
+import { checkCopies, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
 import { tree } from './temp-tree.mjs';
 
 // A stand-in for an installed target extension: hand-written, shaped like an MD script
@@ -28,32 +28,6 @@ const targetScript = `<?xml version="1.0" encoding="utf-8"?>
 </mdscript>
 `;
 
-
-test('content.xml: it ships off, and it requires each given id (not optionally)', () => {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-offline-content-'));
-    const write = (folder, xml) => {
-        fs.mkdirSync(path.join(parent, folder));
-        fs.writeFileSync(path.join(parent, folder, 'content.xml'), xml);
-        return path.join(parent, folder);
-    };
-    const good = write('helper', `<content id="helper" name="x" enabled="0">
-  <dependency version="800"/>
-  <dependency id="the_patch" name="p"/>
-</content>`);
-    assert.deepEqual(checkContent(good, ['the_patch']), { notes: ['content.xml: id helper, off by default, requires the_patch'], bad: [] });
-
-    const wrong = write('other', `<content id="helper" enabled="1">
-  <dependency id="the_patch" optional="true"/>
-</content>`);
-    assert.deepEqual(checkContent(wrong, ['the_patch', 'sirnukes']).bad, [
-        'content.xml: enabled="1": it must ship off (enabled="0")',
-        'content.xml: the dependency on the_patch is optional; it must be required',
-        'content.xml: no dependency on sirnukes',
-    ]);
-
-    const none = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-offline-nocontent-'));
-    assert.deepEqual(checkContent(none, []).bad, ['no content.xml']);
-});
 
 
 test("an element a diff adds or replaces must not equal one in Head Hunter (tag, attributes and children), unless an hh-copy comment above its op gives the reason", () => {
