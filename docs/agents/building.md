@@ -1,6 +1,16 @@
 # Building the patch and the check helper
 
-What the repo can't tell you when you change `patch/hh_swi_patch/` or `checks/hh_swi_checks/`. Commands are in `package.json`; reference paths and their env overrides are in `tools/offline-check/paths.mjs`.
+What the repo can't tell you when you change `patch/hh_swi_patch/` or `checks/hh_swi_checks/`. Commands are in `package.json`.
+
+## Configuration and the checks
+
+The offline check runs on the `x4-modkit` package (core), as `docs/adr/0002-checks-run-on-x4-modkit.md` records. Configuration is core's:
+
+- `X4_PATH`, the game install, is set once for every mod repo in `~/.config/x4-modkit/x4.env`. Head Hunter (its loose files), SWI (its catalogs) and vanilla are read from there; there are no path defaults in this repo and no reference unpacks.
+- The repo's own `x4.env` (git-ignored) may hold `X4_LOG` and `X4_MOD_PATH=patch/hh_swi_patch`, so the x4-modkit MCP tools resolve without arguments. The commands don't rely on it. The MCP tools default to the patch alone: pass the stack when you want the check helper too.
+- `x4-allowlist.json` at the repo root is core's allowlist file. Its `"strictIf": true` makes `npm run check`, the MCP `check_patches` tool and the patch-reviewer agent judge `if` the same way.
+
+`npm run check` (`tools/offline-check/cli.mjs`) runs core's `checkPatches` in every allowed load order, then `checkLayerFiles`, on an explicit stack: the check helper on top with the patch under it, both judged; then each other extension under `checks/` (the self-test extensions) stacked on the helper and judged alone. Then it runs the repo-specific checks, each Head Hunter's own or waiting on a named x4-modkit issue: the copy check (hh-copy), the content.xml policy (`enabled="0"`, required dependencies, until x4-modkit#185), and three load-error lints (unit-value lookups, unescaped `<t>` parentheses, non-event-only cues, until x4-modkit#191). The hunter roster comparison is a test (`tools/offline-check/roster.test.mjs`). Exit 0 is a pass, 1 a failure, 2 couldn't check (no install configured or found). The real-install run takes minutes.
 
 ## Only our own work
 
@@ -8,7 +18,7 @@ The repo holds selectors and content written here, never Head Hunter's files, wh
 
 ## The install and the profiles are read-only
 
-The game install, the unpacked references and the X4 profile folders belong to the user. Read them; leave every byte as it is. A script that writes there (such as `tools/play/play.sh` or `tools/install/install.sh`) is tested against temp folders passed in through its env overrides, as `tools/play/play.test.mjs` does. The one exception: when the user asks, run `npm run install-patch` to install the patch and the check helper, then check the installed folders against the repo. Launching and playing are the user's steps.
+The game install and the X4 profile folders belong to the user. Read them; leave every byte as it is. A script that writes there (such as `tools/play/play.sh` or `tools/install/install.sh`) is tested against temp folders passed in through its env overrides, as `tools/play/play.test.mjs` does. The one exception: when the user asks, run `npm run install-patch` to install the patch and the check helper, then check the installed folders against the repo. Launching and playing are the user's steps.
 
 ## A new in-game row comes with a self-test
 
@@ -26,8 +36,8 @@ Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`; its header says h
 - `npm run install-patch` (when the user asks), then `npm run selftest` (showcase run) or `npm run selftest -- --universe`. It launches X4, which runs the tests and quits; then it copies the log to `.scratch/logs/runN-debuglog.txt` and ends with `npm run log`'s result. Run it as a background command: a showcase run takes minutes, a universe run much longer.
 - Read the end of the reader's output: `self-tests: N passed, M failed, K skipped`, one line per verdict (`<expected> / <saw>`), then `N failing`. Exit 0 is a pass; a `FAIL`, a test with no verdict, a missing `test run:` line or a failing error line is not.
 - To retry a few tests after a fix, `npm run selftest -- [--universe] --only="<id>,<id>"` runs only those in one launch (ids from `Tests.$list`). A partial run is never a verdict: the final commit needs full runs.
-- A new run kind or self-test gamestart is a new extension id: it goes in `play.sh`'s lists (below), `install.sh`'s `FOLDERS`, and `REQUIRES` and `DEFAULT_EXTENSIONS` in `tools/offline-check/paths.mjs`.
-- Head Hunter's cue, variable and order names a test relies on come from the installed Head Hunter (`HH_PATH`), and every MD element and attribute from X4 8.00's `md.xsd`/`common.xsd` (`X4_XSD_PATH`); `npm run check` checks element names only, so read the attributes there.
+- A new run kind or self-test gamestart is a new extension id: it goes in `play.sh`'s lists (below), `install.sh`'s `FOLDERS`, and `REQUIRES` and `DEFAULT_EXTENSIONS` in `tools/offline-check/paths.mjs` (`npm run check` finds it under `checks/` itself).
+- Head Hunter's cue, variable and order names a test relies on come from the installed Head Hunter (under `X4_PATH`), and every MD element and attribute from X4 8.00's `md.xsd`/`common.xsd` (the x4-modkit `schema` tool reads them from the install); `npm run check` checks element names only, so read the attributes there.
 
 ## Research notes
 
@@ -35,7 +45,7 @@ Earlier tickets' findings live on `research/<name>` branches, each as `research/
 
 ## Text goes in the extension's own t/
 
-X4 reads an extension's text only from its own `t/` folder, never from `extensions/<id>/t/` (showcase run 10's log loads no file there), so a change to Head Hunter's text gives the line again in `patch/hh_swi_patch/t/`, on Head Hunter's page and id. Write a parenthesis as `\(` `\)`: X4 drops an unescaped `(...)` as a comment. `npm run check` checks both.
+X4 reads an extension's text only from its own `t/` folder, never from `extensions/<id>/t/` (showcase run 10's log loads no file there), so a change to Head Hunter's text gives the line again in `patch/hh_swi_patch/t/`, on Head Hunter's page and id. Write a parenthesis as `\(` `\)`: X4 drops an unescaped `(...)` as a comment. `npm run check` checks both: core fails a file the game never reads (`unread`), and the repo's lint fails an unescaped parenthesis.
 
 ## A new extension id goes in the play lists
 

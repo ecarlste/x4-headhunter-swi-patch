@@ -17,7 +17,7 @@ Before every install of the patch or the helper:
 
 ```
 npm install        # once
-npm run check      # or: node tools/offline-check/cli.mjs [extension folder ...]
+npm run check      # node tools/offline-check/cli.mjs, run in the repo root
 npm test           # every test under tools/, including the same check as a test
 ```
 
@@ -31,16 +31,13 @@ git config core.hooksPath .githooks
 
 It checks the working tree, not only what is staged. Its tests are in `tools/hooks/`.
 
-It checks `patch/hh_swi_patch/` and `checks/hh_swi_checks/`:
+`npm run check` runs on the `x4-modkit` package (core; `docs/adr/0002-checks-run-on-x4-modkit.md`) against the install `X4_PATH` names (`~/.config/x4-modkit/x4.env`), reading Head Hunter, SWI and vanilla from it, never copying them into the repo. It checks `patch/hh_swi_patch/`, `checks/hh_swi_checks/` and every self-test extension under `checks/`:
 
-- every XML file is well-formed (strict UTF-8, then a strict parser: X4 skips a file it can't parse);
-- every file under `extensions/chillheadhunter/` is a `<diff>` of a file that exists in the installed Head Hunter, and each op's `sel` matches **exactly one** node there (X4 silently skips an op whose `sel` matches nothing);
-- an op's `if`, when it has one, holds on the installed file: a path matches exactly one node, a `not(path)`'s path matches none;
-- every base-game diff (`libraries/*.xml`, such as the patch's `libraries/equipmentmods.xml`, #25) on vanilla 8.00 (+ Timelines) patched by Head Hunter's and SWI's diffs, in **both** orders (they don't depend on each other, #5): each op that runs matches exactly one node, and a guarded add (`if="not(path)"`) leaves its path matching exactly one node whether it ran or was skipped, so the radar mod entry exists once either way. Vanilla and SWI are read from their unpacked copies (`X4_PATH`, default `/mnt/e/x4-dev/reference/x4-8.00`; `SWI_PATH`, default `/mnt/e/x4-dev/reference/mods/swi-0.91hf1/ext02`);
-- the extension's own MD scripts (`md/*.xml`, such as the helper's cues): each is an `<mdscript>` named after its file, its cue names are unique, and every element is one X4's `md.xsd`/`common.xsd` declares (catches a misspelt action). The schema is read from the unpacked vanilla game (`X4_XSD_PATH`, default `/mnt/e/x4-dev/reference/x4-8.00/base/libraries`);
-- `content.xml`: the id is the folder's name, it ships `enabled="0"`, and it requires (not optionally) what it loads after: the patch requires Head Hunter and SWI; the helper requires the patch, Head Hunter and SirNukes.
+- core's patch check, on the check helper stacked on the patch (and each self-test extension stacked on the helper), in **every** load order the dependencies allow (Head Hunter and SWI don't depend on each other, #5): each op's `sel` matches exactly one node (X4 silently skips one that matches nothing), and, with `"strictIf": true` in `x4-allowlist.json`, an op's `if` isn't false in every order (`never-runs`) or ambiguous, and a guarded add leaves its entry exactly once in every order (the radar mod's re-add, #25). A file the game never reads (such as text under `extensions/<folder>/t/`) fails as `unread`;
+- core's layer-files check: every XML file is UTF-8 and well-formed, `content.xml`'s id is the folder's name, and each own MD script is named after its file, has unique cue names and uses only elements X4's `md.xsd`/`common.xsd` declare;
+- the repo-specific checks: the copy check (hh-copy), `content.xml` ships `enabled="0"` and requires (not optionally) what it loads after (the patch: Head Hunter and SWI; the helper: the patch, Head Hunter and SirNukes), and three load-error lints (a property lookup on a unit value, an unescaped `<t>` parenthesis, a cue with only non-event conditions).
 
-Head Hunter is read from the install at run time (`HH_PATH`, default `/mnt/e/SteamLibrary/steamapps/common/X4 Foundations - 8.00/extensions/chillheadhunter`), never copied into the repo. The test `tools/offline-check/repo.test.mjs` also requires that install to be version 2.0.8 (`version="208"`), and is skipped where Head Hunter isn't installed. The checker's own tests use hand-written fixtures only.
+It exits 0 on a pass, 1 on a failure, and 2 when it couldn't check (no install configured or found). The test `tools/offline-check/repo.test.mjs` runs it on the real install, requires Head Hunter there to be version 2.0.8 (`version="208"`), and is skipped where the install isn't there. The command's own tests use hand-written fixture installs only.
 
 It can't tell whether an op does what it should. Only the rows below can.
 
@@ -420,7 +417,7 @@ From #29 (bug fix 7 and the no-representative guard, #17). Row 15 is focused: th
 When Head Hunter or SWI updates:
 
 1. Diff the new version against Head Hunter 2.0.8 (or SWI 0.91 HF1) and map the changed lines to the rows above, using the code locations in the [feature note](https://github.com/ecarlste/x4-headhunter-swi-patch/blob/research/headhunter-features/research/headhunter-features.md).
-2. For a new SWI version, unpack its `ext_02.cat` into a new reference folder beside 0.91 HF1's (`/mnt/e/x4-dev/reference/mods/swi-0.91hf1/ext02`; the repo has no `.cat` extractor) and point `DEFAULT_SWI_PATH` in `tools/offline-check/paths.mjs` at it (or set `SWI_PATH` for a one-off check).
+2. Install the new version in the game install `X4_PATH` names: `npm run check` reads Head Hunter and SWI from there, so it judges the installed versions with no reference unpack.
 3. Run `npm run check` against the new install (update the version the repo test expects once the patch targets the new version). Then launch and check the log for patch selector errors (C2).
 4. Run the full pass in a new run column with the new versions, flagging the rows step 1 found: the self-test runs (showcase, then `npm run selftest -- --universe --real-timings`) for the state halves, and the [eyes-and-ears list](#eyes-and-ears-checks) by hand.
 
