@@ -15,7 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
-import { checkContent, checkCopies, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
+import { checkContent, checkCueConditions, checkTextParens, checkUnitLookups } from './check.mjs';
+import { checkCopies, readHeadHunter } from './copies.mjs';
 import { REQUIRES } from './paths.mjs';
 import { compareRosters } from './roster.mjs';
 
@@ -52,18 +53,25 @@ for (const { stack, judge } of passes) {
 }
 
 // The repo-specific checks, on each extension folder there is
+// The copy check reads Head Hunter from the install through core (copies.mjs)
 const install = resolveConfig(cwd).keys.X4_PATH?.value;
-const hhDir = install && path.join(install, 'extensions', 'chillheadhunter');
-if (!hhDir || !fs.existsSync(hhDir)) {
-    console.log(`copy check: couldn't check: ${hhDir ? `Head Hunter isn't installed at ${hhDir}` : 'no install configured (X4_PATH)'}`);
-    results.push('not-checked');
+let headHunter = null;
+if (!install) console.log("copy check: couldn't check: no install configured (X4_PATH)");
+else {
+    try {
+        headHunter = await readHeadHunter(install);
+        console.log(`copy check: ${headHunter.files} Head Hunter XML files read from ${headHunter.folder}`);
+    } catch (e) {
+        console.log(`copy check: couldn't check: Head Hunter isn't installed at ${install} (${e.code ?? e.message})`);
+    }
 }
+if (!headHunter) results.push('not-checked');
 let bad = 0;
 for (const rel of [PATCH, HELPER, ...selftests]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
     const checks = [checkUnitLookups(ext), checkCueConditions(ext), checkTextParens(ext)];
-    if (hhDir && fs.existsSync(hhDir)) checks.push(checkCopies(ext, hhDir));
+    if (headHunter) checks.push(checkCopies(ext, headHunter));
     const requires = REQUIRES[path.basename(rel)];
     if (requires) checks.push(checkContent(ext, requires));
     for (const { notes, bad: lines } of checks) {
