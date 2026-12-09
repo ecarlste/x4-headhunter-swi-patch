@@ -9,8 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
 import { listSourceFiles, readSourceFile, resolveStack } from 'x4-modkit';
-
-const HH_ID = 'ws_2992233767';
+import { HH_ID } from '../ids.mjs';
 
 // The root element of XML text, or null if it doesn't parse (core's layer-files check reports
 // the repo's own broken files). A leading byte-order mark is skipped.

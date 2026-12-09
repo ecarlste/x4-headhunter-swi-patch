@@ -217,3 +217,20 @@ test('fails when the patch and the check helper name different hunter factions, 
     assert.match(r.out, /^BAD roster: only the patch names faction\.b$/m);
     assert.match(r.out, /^BAD roster: only the check helper names faction\.c$/m);
 });
+
+// A missing roster means a sel broke: Head Hunter renamed what the patch replaces, or the helper's
+// Roster cue is gone
+test('fails when the check helper has no Roster cue', async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="Other"/></cues></mdscript>' }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: no Roster cue \$factions in the helper's md\/hh_swi_checks\.xml$/m);
+});
+
+test("fails when Head Hunter's roster isn't where the patch's $HunterFactions replace looks", async () => {
+    const renamed = `<mdscript name="HeadHunterHunted"><cues><cue name="SpawnHunters"><actions><set_value name="$Factions" exact="[faction.hh]"/></actions></cue></cues></mdscript>`;
+    await using x4 = await install({ hh: { 'md/headhunterhunted.xml': renamed } });
+    const r = await run(repo(), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: no \$HunterFactions replace in the patch's extensions\/chillheadhunter\/md\/headhunterhunted\.xml$/m);
+});

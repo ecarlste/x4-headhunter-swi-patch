@@ -23,11 +23,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLog, readLog } from 'x4-modkit';
+import { HELPER_DIR, HELPER_ID, HH_ID, PATCH_DIR, PATCH_ID } from '../ids.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 
-const JUDGE = ['ws_2992233767', 'hh_swi_patch', 'hh_swi_checks'];
-const stack = { top: path.join(REPO, 'checks/hh_swi_checks'), extraLayers: [path.join(REPO, 'patch/hh_swi_patch')] };
+const JUDGE = [HH_ID, PATCH_ID, HELPER_ID];
+const stack = { top: path.join(REPO, HELPER_DIR), extraLayers: [path.join(REPO, PATCH_DIR)] };
 // An unowned line counts when it names Head Hunter (its HeadHunter* scripts, its chillheadhunter
 // folder) or one of this repo's extensions (hh_swi_patch, hh_swi_checks, the self-test
 // extensions hh_swi_selftest_*, the scripts HH_SWI_Checks and HH_SWI_Tests)
@@ -86,19 +87,11 @@ for (const entry of log.lines) {
     const at = entry.line;
     const line = raw[at - 1];
     const finding = findings.get(at);
-    if (finding && judged(finding)) {
-        failing++;
-        console.log(`FAIL ${at}: ${line}`);
-        for (const more of entry.continuation ?? []) console.log(`     ${more}`);
-        continue;
-    }
-    if (finding && finding.verdict !== 'allowed') notJudged++;
-    if (playerLost.test(entry.text)) {
-        failing++;
-        console.log(`FAIL ${at}: ${line}`);
-        continue;
-    }
-    if (entry.text.includes('[hh-swi-check]')) {
+    const check = entry.text.includes('[hh-swi-check]');
+    // The self-test lines are tracked whatever core says of the line, so a verdict on an error
+    // line core fails is still the test's verdict
+    let failVerdict = false;
+    if (check) {
         const t = testLine.exec(entry.text);
         if (testRunLine.test(entry.text)) {
             for (const [id, startAt] of pending) noVerdict(id, startAt);
@@ -111,12 +104,23 @@ for (const entry of log.lines) {
         } else if (t) {
             pending.delete(t[1]);
             verdicts.push({ id: t[1], verdict: t[2], text: t[3] ?? '', at });
-            if (t[2] === 'FAIL') {
-                failing++;
-                console.log(`FAIL ${at}: ${line}`);
-                continue;
-            }
+            failVerdict = t[2] === 'FAIL';
         }
+    }
+    // A failing line counts once, whether core fails it, it's a FAIL verdict or both
+    if (finding && judged(finding)) {
+        failing++;
+        console.log(`FAIL ${at}: ${line}`);
+        for (const more of entry.continuation ?? []) console.log(`     ${more}`);
+        continue;
+    }
+    if (finding && finding.verdict !== 'allowed') notJudged++;
+    if (playerLost.test(entry.text) || failVerdict) {
+        failing++;
+        console.log(`FAIL ${at}: ${line}`);
+        continue;
+    }
+    if (check) {
         console.log(`${at}: ${line}`);
         continue;
     }

@@ -4,10 +4,11 @@
 // Both are read through x4-modkit core's merged view, as the game sees them: Head Hunter's script
 // with the patch applied, and the helper's own script, on the install the caller names.
 import { mergedFile, resolveStack } from 'x4-modkit';
+import { PATCH_ID } from '../ids.mjs';
+import { attribute } from './merged.mjs';
 
 const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
 const HELPER_FILE = 'md/hh_swi_checks.xml';
-const PATCH_ID = 'hh_swi_patch';
 
 // The factions an MD list literal names, e.g. "[faction.a, faction.b]" -> ['faction.a', 'faction.b']
 const listItems = (text) => text.trim().replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -17,7 +18,6 @@ async function mergedElement(stack, gamePath, sel) {
     const { nodes } = await mergedFile(stack, gamePath, { sel });
     return nodes.length === 1 && nodes[0].type === 'element' ? nodes[0] : null;
 }
-const attribute = (element, name) => element?.attributes.find(([key]) => key === name)?.[1] ?? null;
 
 // { shared, patchOnly, helperOnly }: the factions both rosters name, and those only one names
 // (each in its roster's order). install is the game install (X4_PATH); patch and helper are

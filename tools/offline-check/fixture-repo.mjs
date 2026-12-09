@@ -6,21 +6,34 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { contentXml, fakeInstall, layer } from 'x4-modkit/testing';
+import { HELPER_DIR, HELPER_ID, HH_ID, PATCH_DIR, PATCH_ID } from '../ids.mjs';
+import { isolatedEnv } from '../isolated-env.mjs';
 
 const cli = path.join(import.meta.dirname, 'cli.mjs');
 
-export const HH = 'ws_2992233767';
+export const HH = HH_ID;
 export const SWI = 'SW Interworlds';
 export const NUKES = 'ws_2042901274';
 export const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
 export const MODS = 'libraries/equipmentmods.xml';
 export const STARTS = 'libraries/gamestarts.xml';
 
-// An install with vanilla, Head Hunter (by its folder, with hunted as its hunted script), SWI and
-// SirNukes. Each layer's files are merged over the defaults; Head Hunter's are loose, or in its
-// ext_01.cat when catalog is set.
+// A minimal hunter roster, so that npm run check's roster comparison has one to compare: Head
+// Hunter's SpawnHunters cue setting $HunterFactions, the patch's replace of it and the check
+// helper's Roster cue. Each is added to a fixture that doesn't name its own.
+const ROSTER_CUE = '<cue name="SpawnHunters"><actions><set_value name="$HunterFactions" exact="[faction.hh]"/></actions></cue>';
+const ROSTER_REPLACE = `<replace sel="//cue[@name='SpawnHunters']/actions/set_value[@name='$HunterFactions']/@exact">[faction.a]</replace>`;
+const HELPER_MD = `${HELPER_DIR}/md/hh_swi_checks.xml`;
+const HELPER_ROSTER = '<mdscript name="HH_SWI_Checks"><cues><cue name="Roster"><actions><set_value name="$factions" exact="[faction.a]"/></actions></cue></cues></mdscript>';
+const withRosterCue = (hunted) => (hunted.includes('SpawnHunters') ? hunted : hunted.replace(/<\/cues>(?![\s\S]*<\/cues>)/, `${ROSTER_CUE}</cues>`));
+const withRosterReplace = (diff) => (diff.includes('$HunterFactions') ? diff : diff.replace(/<\/diff>(?![\s\S]*<\/diff>)/, `${ROSTER_REPLACE}</diff>`));
+
+// An install with vanilla, Head Hunter (by its folder, with hunted as its hunted script, given the
+// minimal roster if it has none), SWI and SirNukes. Each layer's files are merged over the
+// defaults; Head Hunter's are loose, or in its ext_01.cat when catalog is set.
 export function install({ hunted, hh = {}, vanilla = {}, swi = {}, catalog = false }) {
     const hhFiles = { 'md/headhunterhunted.xml': hunted, ...hh };
+    hhFiles['md/headhunterhunted.xml'] = withRosterCue(hhFiles['md/headhunterhunted.xml']);
     return fakeInstall({
         vanilla: layer({ catalogs: [{ [MODS]: '<equipmentmods><ship/></equipmentmods>', [STARTS]: '<gamestarts><gamestart id="v"/></gamestarts>', ...vanilla }] }),
         extensions: {
@@ -45,14 +58,19 @@ const tempDir = (prefix) => {
 };
 
 // A fixture repo: the patch and the check helper as they ship today (off, requiring what they
-// load after), the allowlist file (strict if on unless given), and the given files over them
+// load after, each with the minimal roster), x4-allowlist.json (strict if on unless given), and the
+// given files over them. A given patch diff of Head Hunter's hunted script gets the roster replace
+// unless it has its own; a given helper script is taken as it is.
 export function repo(files = {}, allowlist = { strictIf: true, entries: [] }) {
     const root = tempDir('hh-check-repo-');
+    const hunted = `${PATCH_DIR}/${HUNTED}`;
     const all = {
-        'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI], [NUKES, true]]),
-        'checks/hh_swi_checks/content.xml': content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]),
+        [`${PATCH_DIR}/content.xml`]: content(PATCH_ID, [[HH], [SWI], [NUKES, true]]),
+        [`${HELPER_DIR}/content.xml`]: content(HELPER_ID, [[PATCH_ID], [HH], [NUKES]]),
+        [HELPER_MD]: HELPER_ROSTER,
         'x4-allowlist.json': JSON.stringify(allowlist),
         ...files,
+        [hunted]: withRosterReplace(files[hunted] ?? '<diff></diff>'),
     };
     for (const [rel, text] of Object.entries(all)) {
         fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -64,12 +82,8 @@ export function repo(files = {}, allowlist = { strictIf: true, entries: [] }) {
 // Runs npm run check's script in cwd with only the given install configured (none if x4 is
 // unset): no x4.env is found, and the user's own config is out of reach. { code, out }
 export function run(cwd, x4) {
-    const empty = tempDir('hh-check-home-');
-    const env = { ...process.env, HOME: empty, XDG_CONFIG_HOME: empty };
-    for (const key of ['X4_PATH', 'X4_MOD_PATH', 'X4_LOG', 'NODE_TEST_CONTEXT']) delete env[key];
-    if (x4) env.X4_PATH = x4.path;
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli], { cwd, env });
+        const child = spawn(process.execPath, [cli], { cwd, env: isolatedEnv(x4) });
         let out = '';
         child.stdout.on('data', (d) => (out += d));
         child.stderr.on('data', (d) => (out += d));

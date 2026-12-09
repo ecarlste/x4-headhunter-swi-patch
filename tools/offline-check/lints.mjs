@@ -5,6 +5,7 @@
 // through core's merged text, and cues through core's merged view of each MD script (Head
 // Hunter's as the patch leaves it, and the layers' own).
 import { closeCatalogs, listSourceFiles, mergedFile, mergedText, readSourceFile, resolveStack } from 'x4-modkit';
+import { attribute } from './merged.mjs';
 
 // The files each judged layer ships (its top source winning), as { layer, gamePath, source },
 // leaving out the ones the game never reads (core's patch check fails those as unread)
@@ -86,7 +87,6 @@ async function textParens(stack, judge, files) {
 
 const elements = (node) => (node.children ?? []).filter((n) => n.type === 'element');
 const descendants = (node) => elements(node).flatMap((el) => [el, ...descendants(el)]);
-const attribute = (el, name) => el.attributes.find(([n]) => n === name)?.[1];
 
 // A cue whose conditions are all non-event ones must be checked by time (checkinterval,
 // checktime) or once (onfail), or X4 refuses it at load ("Found non-event condition ..., event
@@ -111,7 +111,7 @@ async function cueConditions(stack, judge, files) {
             if (!ours) continue;
             count++;
             if (!checks.length || checks.some((c) => c.name.startsWith('event_'))) continue;
-            if (['checkinterval', 'checktime', 'onfail'].some((a) => attribute(cue, a) !== undefined)) continue;
+            if (['checkinterval', 'checktime', 'onfail'].some((a) => attribute(cue, a) !== null)) continue;
             bad.push(`${place(ours.at)}: cue ${attribute(cue, 'name')} has only non-event conditions: give it checkinterval, checktime or onfail (X4: event condition required)`);
         }
     }

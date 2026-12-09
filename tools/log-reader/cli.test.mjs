@@ -1,7 +1,7 @@
 // Tests for the log reader (npm run log, the checklist's failure rule), spawned as a user runs it
 // on hand-written fixture logs, with the repo's x4-allowlist.json and its patch and check helper
 // over a fixture install (fixture-install.mjs). Core's own log check is pinned by core's tests;
-// these prove the command wires it: the judged layers, the allowlist, the self-test verdicts.
+// these prove the command wires it: the judged layers, the known-harmless list, the self-test verdicts.
 // The reader only reads: the logs here are fixtures in this folder.
 // Run: node --test tools/log-reader/
 import { after, test } from 'node:test';
@@ -10,7 +10,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { logInstall, readerEnv } from './fixture-install.mjs';
+import { isolatedEnv } from '../isolated-env.mjs';
+import { logInstall } from './fixture-install.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const cli = path.join(here, 'cli.mjs');
@@ -20,7 +21,7 @@ const x4 = await logInstall();
 after(() => x4[Symbol.asyncDispose]());
 
 const run = (args, env = {}, install = x4) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: readerEnv(install, env) });
+    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: isolatedEnv(install, env) });
     return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
@@ -157,6 +158,16 @@ test('a PASS verdict does not cover an MD error in the self-tests: the error sti
     assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Tests\.HQ_Spike/m);
     assert.match(r.out, /^ {5}\* Expression: \$hq\.sector$/m);
     assert.match(r.out, /^ {2}PASS hq-spike \(line 7\): a \/ b$/m);
+    assert.match(r.out, /^1 failing$/m);
+});
+
+test("a verdict on an error line core fails still counts as the test's verdict: the error fails once, the test has its verdict", () => {
+    const r = run([fixture('selftest-verdict-on-error.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Checks\.Log<inst:1c>: \[hh-swi-check\] test hq-spike: PASS: a \/ b$/m);
+    assert.doesNotMatch(r.out, /has no verdict/);
+    assert.match(r.out, /^self-tests: 1 passed, 0 failed, 0 skipped$/m);
+    assert.match(r.out, /^ {2}PASS hq-spike \(line 4\): a \/ b$/m);
     assert.match(r.out, /^1 failing$/m);
 });
 

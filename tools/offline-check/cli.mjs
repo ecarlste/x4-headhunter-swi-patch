@@ -6,23 +6,22 @@
 // install X4_PATH names has them (core's config: ~/.config/x4-modkit/x4.env, or the env).
 // The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
 // The check helper is stacked on the patch, and each self-test extension on the helper.
-// Then the repo-specific checks: the copy check (hh-copy), the content.xml policy and the three
-// load-error lints, on their own code until later tickets rebuild them on core, and the hunter
-// roster comparison, on core's merged view.
+// Then the repo-specific checks, each Head Hunter's own or waiting on a named x4-modkit issue, all
+// read through core: the copy check (hh-copy), the content.xml policy (until x4-modkit#185), the
+// three load-error lints (until x4-modkit#191) and the hunter roster comparison.
 // Exit: 0 pass, 1 fail, 2 couldn't check (no install configured or found). A failure wins over
 // a couldn't-check, since it needs fixing either way.
 // Run: node tools/offline-check/cli.mjs   (npm run check)
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
+import { HELPER_DIR as HELPER, HELPER_ID, PATCH_DIR as PATCH, PATCH_ID } from '../ids.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
 import { checkLoadErrorLints } from './lints.mjs';
 import { compareRosters } from './roster.mjs';
 
 const cwd = process.cwd();
-const PATCH = 'patch/hh_swi_patch';
-const HELPER = 'checks/hh_swi_checks';
 const at = (rel) => path.join(cwd, rel);
 
 // Every other extension under checks/ is a self-test extension, stacked on the helper
@@ -31,7 +30,7 @@ const selftests = fs.existsSync(at('checks'))
     : [];
 
 const passes = [
-    { stack: { top: at(HELPER), extraLayers: [at(PATCH)] }, judge: ['hh_swi_checks', 'hh_swi_patch'] },
+    { stack: { top: at(HELPER), extraLayers: [at(PATCH)] }, judge: [HELPER_ID, PATCH_ID] },
     ...selftests.map((rel) => ({ stack: { top: at(rel), extraLayers: [at(HELPER), at(PATCH)] }, judge: [path.basename(rel)] })),
 ];
 
@@ -89,7 +88,10 @@ if (headHunter) {
         for (const f of helperOnly) console.log(`BAD roster: only the check helper names ${f}`);
         bad += patchOnly.length + helperOnly.length;
     } catch (e) {
-        console.log(`ok  roster: not compared: ${e.message}`);
+        // A roster that can't be found means a sel broke (Head Hunter moved it, or the helper's
+        // Roster cue went), so it fails
+        console.log(`BAD roster: ${e.message}`);
+        bad++;
     }
 }
 // The three load-error lints (until x4-modkit#191), on each pass's judged layers. They run last:
