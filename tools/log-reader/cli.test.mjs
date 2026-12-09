@@ -1,19 +1,26 @@
-// Tests for the log reader (the checklist's failure rule), on hand-written fixture logs.
+// Tests for the log reader (npm run log, the checklist's failure rule), spawned as a user runs it
+// on hand-written fixture logs, with the repo's x4-allowlist.json and its patch and check helper
+// over a fixture install (fixture-install.mjs). Core's own log check is pinned by core's tests;
+// these prove the command wires it: the judged layers, the allowlist, the self-test verdicts.
 // The reader only reads: the logs here are fixtures in this folder.
 // Run: node --test tools/log-reader/
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { logInstall, readerEnv } from './fixture-install.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const cli = path.join(here, 'cli.mjs');
 const fixture = (name) => path.join(here, 'fixtures', name);
 
-const run = (args, env = {}) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+const x4 = await logInstall();
+after(() => x4[Symbol.asyncDispose]());
+
+const run = (args, env = {}, install = x4) => {
+    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: readerEnv(install, env) });
     return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
@@ -26,64 +33,89 @@ test('a clean log passes and prints its [hh-swi-check] lines in order', () => {
     assert.match(r.out, /^0 failing$/m);
 });
 
-test("with no path it reads profile 90000401's debuglog.txt under X4_PROFILE_ROOT, and writes nothing there", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-log-reader-'));
-    const profile = path.join(root, '90000401');
-    fs.mkdirSync(profile);
-    fs.copyFileSync(fixture('errors.txt'), path.join(profile, 'debuglog.txt'));
-    const before = fs.readdirSync(profile);
-    const r = run([], { X4_PROFILE_ROOT: root });
+test('with no path it reads the log X4_LOG names, and writes nothing there', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-log-reader-'));
+    const log = path.join(dir, 'debuglog.txt');
+    fs.copyFileSync(fixture('errors.txt'), log);
+    const r = run([], { X4_LOG: log });
     assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, new RegExp(`^reading ${path.join(profile, 'debuglog.txt').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+    assert.match(r.out, new RegExp(`^reading ${log.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
     assert.match(r.out, /^4 failing$/m);
-    assert.deepEqual(fs.readdirSync(profile), before);
-    assert.equal(fs.readFileSync(path.join(profile, 'debuglog.txt'), 'utf8'), fs.readFileSync(fixture('errors.txt'), 'utf8'));
+    assert.deepEqual(fs.readdirSync(dir), ['debuglog.txt']);
+    assert.equal(fs.readFileSync(log, 'utf8'), fs.readFileSync(fixture('errors.txt'), 'utf8'));
+    fs.rmSync(dir, { recursive: true });
 });
 
-test("a log that isn't there is an error, not a pass", () => {
+test("a log that can't be read is couldn't-check (exit 2), not a pass or a failure", () => {
     const r = run([path.join(os.tmpdir(), 'hh-log-reader-no-such-dir', 'debuglog.txt')]);
     assert.equal(r.code, 2, r.out + r.err);
-    assert.match(r.err, /no-such-dir.*debuglog\.txt not found/);
+    assert.match(r.err, /no-such-dir.*debuglog\.txt/);
     assert.doesNotMatch(r.out, /failing/);
 });
 
-test('unlisted Head Hunter, patch and helper errors fail the run, each printed with its context lines', () => {
+test("with no install configured it can't check (exit 2)", () => {
+    const r = run([fixture('clean.txt')], {}, null);
+    assert.equal(r.code, 2, r.out + r.err);
+    assert.match(r.err, /X4_PATH/);
+    assert.doesNotMatch(r.out, /failing/);
+});
+
+test('unlisted Head Hunter, patch and helper errors fail the run, each printed with its continuation lines', () => {
     const r = run([fixture('errors.txt')]);
     assert.equal(r.code, 1, r.out + r.err);
     assert.match(r.out, /^FAIL 2: .*No matching node .* in patch file 'extensions\\hh_swi_patch\\/m);
     assert.match(r.out, /^FAIL 5: .*Error in MD cue md\.HeadHunterHunted\.HuntersCreated: /m);
+    assert.match(r.out, /^ {5}\* Expression: \$Leader$/m);
     assert.match(r.out, /^ {5}\* Action: <create_order>, line 212$/m);
     assert.match(r.out, /^FAIL 11: .*Error in MD cue md\.HH_SWI_Checks\.ForceBail: /m);
     assert.match(r.out, /^9: .*\[hh-swi-check\] send hunters: /m);
-    // the same cue as the known-harmless line, but another error: not harmless
+    // the same cue as a known-harmless line, but another error: not harmless
     assert.match(r.out, /^FAIL 14: .*md\.HeadHunterMD\.SCapturedHandler: Property lookup failed/m);
     assert.match(r.out, /^4 failing$/m);
 });
 
-test("the known-harmless lines (the text=\"null\" map-label clears, the difficulty-1 shield and weapon mods on SWI hunters, the HeadHunter order's missing $debugchance, the general-bounty watch on a bailed ship, the stand-down line a voiceless leader can't speak, the board's By Distance sort on ships no gate path reaches) don't fail the run, and are listed with why they're harmless", () => {
+test("errors from other mods and the game don't fail the run: SWI's own, an unknown mod's, the game's", () => {
+    const r = run([fixture('other-mods.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.doesNotMatch(r.out, /^FAIL/m);
+    assert.match(r.out, /^7: .*\[hh-swi-check\] make wanted: /m);
+    assert.match(r.out, /^2 error lines from the game or other mods, not judged$/m);
+    assert.match(r.out, /^0 failing$/m);
+    // the kuertee error in the clean log too
+    assert.equal(run([fixture('clean.txt')]).code, 0);
+});
+
+test("#34: the File I/O signature lines aren't errors, and a known-harmless error with an instance suffix passes", () => {
+    const r = run([fixture('signature.txt')]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^harmless 4: .*SCapturedHandler<inst:61a6432>: Can not use add_holomap_text/m);
+    assert.match(r.out, /^0 failing$/m);
+});
+
+test('the known-harmless lines pass, each listed with the reason from x4-allowlist.json, printed once per entry', () => {
     const r = run([fixture('harmless.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
     assert.doesNotMatch(r.out, /^FAIL/m);
     assert.match(r.out, /^harmless 5: .*md\.HeadHunterMD\.SCapturedHandler<inst:1c038d>: Evaluated value 'null' is not a string$/m);
     assert.match(r.out, /^harmless 11: .*md\.HeadHunterMD\.LCapturedHandler: Evaluated value 'null' is not a string$/m);
     assert.match(r.out, /^harmless 15: .*md\.HeadHunterMD\.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open\.$/m);
-    assert.match(r.out, /clears the ship's map label with a null text/);
-    assert.match(r.out, /logged this way while the map is closed/);
-    assert.match(r.out, /^harmless 20: .*md\.HeadHunterHunted\.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group$/m);
-    assert.match(r.out, /SWI's M\/L shields have none \(delay 0\).*#36/);
+    assert.match(r.out, /^harmless 20: .*HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group$/m);
     assert.match(r.out, /^harmless 25: .*Error in AI script headhunter on entity 0x1d945e: Property lookup failed: \$debugchance$/m);
-    assert.match(r.out, /off-by-default debug line is lost.*#37/);
-    assert.match(r.out, /^harmless 30: .*md\.HeadHunterMD\.WatcherExpire<inst:41e5bcb>: Property lookup failed: \$enemy\.pilot\.\$attackedtime$/m);
+    assert.match(r.out, /^harmless 30: .*WatcherExpire<inst:41e5bcb>: Property lookup failed: \$enemy\.pilot\.\$attackedtime$/m);
     assert.match(r.out, /^harmless 34: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$beenattacked$/m);
     assert.match(r.out, /^harmless 37: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$attackedtime$/m);
-    assert.match(r.out, /a bailed ship is ownerless/);
-    assert.match(r.out, /^harmless 41: .*md\.HeadHunterHunted\.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
-    assert.match(r.out, /skips only the weapon-damage mod.*#36/);
-    assert.match(r.out, /^harmless 46: .*md\.HeadHunterHunted\.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
+    assert.match(r.out, /^harmless 41: .*HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
+    assert.match(r.out, /^harmless 46: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
     assert.match(r.out, /^harmless 51: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 \(list element #3\)$/m);
-    assert.match(r.out, /after every hunter has its MoveDie/);
-    assert.match(r.out, /^harmless 56: .*md\.HeadHunterBoard\.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted \(e\.g\. disconnected or unreachable\): member \{135\} = SITH Star Fighter Supremacy \(VIX-857\) \[0x61410ef\]$/m);
-    assert.match(r.out, /no gate path from the player's sector reaches.*#55/);
+    assert.match(r.out, /^harmless 56: .*HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted/m);
+    // each entry's reason once, with its issue when it has one
+    const notes = r.out.split('\n').filter((l) => l.startsWith('     (known harmless: '));
+    assert.equal(notes.length, 8, r.out);
+    assert.equal(new Set(notes).size, 8);
+    assert.match(r.out, /clears the ship's map label with a null text/);
+    assert.match(r.out, /SWI's M\/L shields have none \(delay 0\).*issues\/36\)$/m);
+    assert.match(r.out, /off-by-default debug line is lost.*issues\/37\)$/m);
+    assert.match(r.out, /no gate path from the player's sector reaches.*issues\/55\)$/m);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);
     assert.match(r.out, /^0 failing$/m);
@@ -91,9 +123,10 @@ test("the known-harmless lines (the text=\"null\" map-label clears, the difficul
 
 // Self-test runs (spec #42, "Verdict lines"): each test's start and its one verdict, and the
 // run's closing "test run:" line
-test("a self-test run's verdicts are listed, and a run of PASSes with its closing line passes", () => {
+test("a self-test run's verdicts are listed, and a run of PASSes with its closing line passes; the autostart lines print in order", () => {
     const r = run([fixture('selftest-pass.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
+    assert.match(r.out, /^2: .*\[hh-swi-check\] autostart: starting gamestart hh_swi_selftest_showcase$/m);
     assert.match(r.out, /^self-tests: 2 passed, 0 failed, 0 skipped$/m);
     assert.match(r.out, /^ {2}PASS hq-spike \(line 6\): hapes eligible and a hunter spawns in Coruscant \/ hapes eligible, hunter XYZ-123 in Coruscant$/m);
     assert.match(r.out, /^ {2}PASS 19\+ destroyed \(line 8\): /m);
@@ -122,6 +155,7 @@ test('a PASS verdict does not cover an MD error in the self-tests: the error sti
     const r = run([fixture('selftest-pass-with-error.txt')]);
     assert.equal(r.code, 1, r.out + r.err);
     assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Tests\.HQ_Spike/m);
+    assert.match(r.out, /^ {5}\* Expression: \$hq\.sector$/m);
     assert.match(r.out, /^ {2}PASS hq-spike \(line 7\): a \/ b$/m);
     assert.match(r.out, /^1 failing$/m);
 });
