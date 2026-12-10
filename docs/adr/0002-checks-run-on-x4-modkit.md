@@ -1,0 +1,24 @@
+# The offline checks run on x4-modkit
+
+`npm run check` used to be this repo's own checker: its own well-formed, sel, base-diff (with a hand-kept load-order table), content id, own-MD and text-place checks, reading pinned, unpacked copies of vanilla and SWI. Three sibling mod repos each built the same tooling in their own way, so a bug found in one was fixed in one. The published `x4-modkit` package (core) now does that job, with each of this repo's past checker bugs pinned as a regression case. So the checks run on core: `npm run check` is a thin command that runs core's patch check over every load order the dependencies allow, with strict `if` from `x4-allowlist.json`, then core's layer-files check, on Head Hunter, SWI and vanilla read from the install `X4_PATH` names (core's config, `~/.config/x4-modkit/x4.env`), the one the game plays.
+
+Only named repo-specific checks stay here, and each is either Head Hunter's own business or waiting on a named x4-modkit issue:
+
+- the **copy check** and its hh-copy marker: the standing rule is this repo's;
+- the **hunter roster comparison**: the patch's and the check helper's rosters are this repo's;
+- the **content.xml policy** (each extension ships off; the dependencies that fix the load order are required, not optional): core checks only the id, and the required-dependency rule waits on x4-modkit#185;
+- **three load-error lints** (a property lookup on a unit value, an unescaped `<t>` parenthesis, a cue with only non-event conditions): until x4-modkit#191 ships them in core.
+
+The stack is passed explicitly: the check helper on top with the patch as an extra layer, both judged, and each self-test extension stacked on the helper and judged alone. Core's discovery (x4-modkit's ADR 0005) doesn't fit this layout: with no `X4_MOD_PATH` it finds five mod candidates and no test extension, since `hh_swi_checks` has no `tests.xml`.
+
+## Considered options
+
+- **Keep the local checker and fix it alongside core.** Every fix would be made twice, and the local base-diff check only knew the load orders its table listed.
+- **Let core discover the stack.** It can't pick between five candidates, and pinning `X4_MOD_PATH` to one would leave the helper or the self-test extensions unchecked.
+
+## Consequences
+
+- The check judges whatever SWI version is installed, not a pinned one, because that's the version the game plays. The reference unpacks and `HH_PATH`, `SWI_PATH` and `X4_XSD_PATH` are retired.
+- With no install configured or found, the check says it couldn't check (exit 2), distinct from a failure (exit 1).
+- A self-test extension that ships no diff (the real-timings switch) has nothing for the patch check; its own files are still judged by the layer-files check.
+- The command, the MCP `check_patches` tool and the patch-reviewer agent judge `if` the same way, because strict `if` lives in the allowlist file, not in an option.

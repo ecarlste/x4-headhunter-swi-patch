@@ -100,8 +100,20 @@ The tool that reads a session's game log and says which errors from Head Hunter,
 _Avoid_: log parser, log checker
 
 **Known-harmless list**:
-The errors in a session's game log that are known not to break anything, each with a note saying why. The log reader passes them; every other error fails. It covers log errors only, not findings of the offline check.
+The errors in a session's game log that are known not to break anything, each with a note saying why. The log reader passes them; every other error fails. It covers log errors only, not findings of the offline check. It is kept as the `log` entries in `x4-allowlist.json`; that file name is core's word, not this repo's.
 _Avoid_: allowlist, ignore list
+
+**Core**:
+The `x4-modkit` package the offline check and the log reader run on. It reads the game install and the mods in it, and its checks are shared with other X4 mod repos; this repo keeps only the checks that are Head Hunter's own or wait on a named x4-modkit issue.
+_Avoid_: modkit, the library
+
+**Stack**:
+The layers the game loads, in order: vanilla, the installed mods the checked extensions depend on, then the checked extensions themselves (the patch, the check helper over it, a self-test extension over the helper). The checks read every file as the stack merges it.
+_Avoid_: load list, mod list
+
+**Judged layer**:
+A layer of the stack whose problems a check fails: the patch and the check helper (or a self-test extension) in the offline check, and Head Hunter, the patch and the check helper in the log reader. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
+_Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:
 The rule that a commit is refused while the repo's offline tests or checks fail.

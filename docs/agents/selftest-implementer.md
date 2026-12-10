@@ -16,7 +16,7 @@ Call the Skill tool with `mattpocock-skills:tdd`. Host-side changes get offline 
 
 A run costs the orchestrator minutes to hours, and you never see one until it's back, so each test is right before it leaves you:
 
-- Verify every Head Hunter cue, variable and order name against the installed Head Hunter, and every MD element and attribute against X4 8.00's XSD (paths in `tools/offline-check/paths.mjs`).
+- Verify every Head Hunter cue, variable and order name against the installed Head Hunter, and every MD element and attribute against X4 8.00's XSD, both read from the install `X4_PATH` names (`~/.config/x4-modkit/x4.env`; the x4-modkit MCP tools read them for you).
 - A test that proves a patch fix must be **seen to fail** on the build without the fix: say which commit to install for that run.
 - A timeout's text says what the test was waiting for and the live state of each ship it needs, so one failing run is enough to diagnose it.
 

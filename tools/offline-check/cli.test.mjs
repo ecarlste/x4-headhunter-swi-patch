@@ -1,115 +1,236 @@
-// Tests for the offline checker's command line, on hand-written fixtures in temp dirs.
+// Tests for npm run check, spawned as a user runs it, in a fixture repo (the patch, the check
+// helper and the self-test extensions at their repo folders, plus x4-allowlist.json) over a
+// fixture install from x4-modkit/testing. Every file is hand-written, never Head Hunter's.
+// Core's own behaviour is pinned by core's tests; these prove the command wires it: the explicit
+// stack, every load order, strict if from the allowlist file and the layer-files check, with one
+// failing smoke case per bug core harvested from this repo.
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { tree } from './temp-tree.mjs';
+import { diff } from 'x4-modkit/testing';
+import { HH, HUNTED, MODS, NUKES, STARTS, SWI, content, install as fixtureInstall, repo, run } from './fixture-repo.mjs';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-const cli = path.join(here, 'cli.mjs');
+// Head Hunter's hunted script as the fixtures have it: one cue with one action
+const hhHunted = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><actions><set_value name="$size" exact="1"/></actions></cue></cues></mdscript>`;
 
-const run = (args, env = {}) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
-    return { code: r.status, out: r.stdout, err: r.stderr };
-};
+const install = (layers = {}) => fixtureInstall({ hunted: hhHunted, ...layers });
 
-const hh = () => tree({ 'md/hunted.xml': `<mdscript name="H"><cues><cue name="Init"><actions/></cue></cues></mdscript>` });
-
-test('passes when every extension given is well-formed and its chillheadhunter diffs match one node each', () => {
-    const ext = tree({
-        'content.xml': '<content id="p"/>',
-        'extensions/chillheadhunter/md/hunted.xml': `<diff><add sel="//cue[@name='Init']/actions"/></diff>`,
+test('passes the patch and the check helper when every op applies, printing the patches and layer-files reports', async () => {
+    await using x4 = await install();
+    const cwd = repo({
+        [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'replace', sel: "//cue[@name='Spawn']/actions/set_value[@name='$size']/@exact", content: '2' }),
+        [`checks/hh_swi_checks/${HUNTED}`]: diff({ op: 'add', sel: "//cue[@name='Spawn']/actions", content: '<debug_text text="\'size\'"/>' }),
     });
-    const r = run([ext], { HH_PATH: hh() });
-    assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /matches 1 node in chillheadhunter\/md\/hunted\.xml/);
-    assert.match(r.out, /0 bad/);
+    const r = await run(cwd, x4);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /patches check: PASS/);
+    assert.match(r.out, /layer-files check: PASS/);
+    assert.match(r.out, /> hh_swi_patch > hh_swi_checks/);
 });
 
-test('fails, listing each bad line, when a diff misses or a file is broken', () => {
-    const ext = tree({
-        'content.xml': '<content id="p">',
-        'extensions/chillheadhunter/md/hunted.xml': `<diff><add sel="//cue[@name='Gone']"/></diff>`,
+test("says it couldn't check, and exits 2, when no install is configured", async () => {
+    const r = await run(repo());
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /NOT CHECKED/);
+    assert.match(r.out, /X4_PATH/);
+    assert.match(r.out, /couldn't check/);
+});
+
+test("says it couldn't check, and exits 2, when X4_PATH names no install", async () => {
+    const r = await run(repo(), { path: path.join(os.tmpdir(), 'no-such-x4-install') });
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /install-missing-catalog/);
+    assert.match(r.out, /Head Hunter isn't installed at .*no-such-x4-install/);
+});
+
+// Head Hunter's hunted script with two cues that each set $size
+const twoSizes = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><actions><set_value name="$size" exact="1"/></actions></cue><cue name="Respawn"><actions><set_value name="$size" exact="1"/></actions></cue></cues></mdscript>`;
+
+test('#3: fails a patch sel that matches two nodes in Head Hunter', async () => {
+    await using x4 = await install({ hh: { 'md/headhunterhunted.xml': twoSizes } });
+    const r = await run(repo({ [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'replace', sel: "//set_value[@name='$size']/@exact", content: '2' }) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /patches check: FAIL/);
+    assert.match(r.out, /unallowed .*multi-match.*hh_swi_patch extensions\/chillheadhunter\/md\/headhunterhunted\.xml/);
+});
+
+test("#21: fails a patch sel that matches nothing in Head Hunter's loose file, reached by its folder", async () => {
+    await using x4 = await install();
+    const r = await run(repo({ [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'add', sel: "//cue[@name='Gone']/actions", content: '<debug_text text="\'x\'"/>' }) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /unallowed .*no-match.*hh_swi_patch extensions\/chillheadhunter\/md\/headhunterhunted\.xml/);
+});
+
+// The radar mod (#5): Head Hunter adds its entry to equipmentmods, SWI replaces the whole root,
+// and the two don't depend on each other, so which one loads first decides whether the entry
+// survives. The patch re-adds it under a guard (#25).
+const radar = '<radarrange ware="hh"/>';
+const radarInstall = () =>
+    install({
+        hh: { [MODS]: diff({ op: 'add', sel: '/equipmentmods/ship', content: radar }) },
+        swi: { [MODS]: diff({ op: 'replace', sel: '/equipmentmods', content: '<equipmentmods><ship/></equipmentmods>' }) },
     });
-    const r = run([ext], { HH_PATH: hh() });
-    assert.equal(r.code, 1);
-    assert.match(r.out, /BAD .*content\.xml: /);
-    assert.match(r.out, /BAD .*matches 0 nodes in chillheadhunter\/md\/hunted\.xml/);
-    assert.match(r.out, /2 bad/);
+const reAdd = (guard) => ({
+    [`patch/hh_swi_patch/${MODS}`]: diff({ op: 'add', sel: '/equipmentmods/ship', if: guard, content: radar }).replace('<add', '<!-- hh-copy: re-creates the entry SWI wipes --><add'),
 });
 
-test('fails when Head Hunter is not installed where HH_PATH says', () => {
-    const ext = tree({ 'extensions/chillheadhunter/md/hunted.xml': `<diff><add sel="/a"/></diff>` });
-    const r = run([ext], { HH_PATH: path.join(os.tmpdir(), 'no-such-hh-install') });
-    assert.equal(r.code, 1);
-    assert.match(r.out, /chillheadhunter isn't installed at .*no-such-hh-install/);
+test("#25: passes the radar mod's guarded re-add, which leaves the entry once in every load order", async () => {
+    await using x4 = await radarInstall();
+    const r = await run(repo(reAdd("not(//radarrange[@ware='hh'])")), x4);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /info {6}if-false: hh_swi_patch libraries\/equipmentmods\.xml/);
+    assert.match(r.out, /copies <radarrange> from Head Hunter \(hh-copy: re-creates the entry SWI wipes\)/);
 });
 
-test('skips an extension folder that does not exist yet, saying so', () => {
-    const r = run([path.join(os.tmpdir(), 'no-such-ext')], { HH_PATH: hh() });
-    assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /no-such-ext: not there yet, skipped/);
+// In the default order (Head Hunter before SWI) the entry is there once: only the other orders
+// show the copy SWI didn't wipe getting a second one
+test('#5: fails a guarded re-add that leaves the entry twice in a load order other than the default one', async () => {
+    await using x4 = await radarInstall();
+    const r = await run(repo(reAdd("not(//radarrange[@ware='other'])")), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /runs: default = vanilla > ws_2992233767 > ws_2042901274 > SW Interworlds > hh_swi_patch/);
+    assert.match(r.out, /unallowed if guarded-add: hh_swi_patch libraries\/equipmentmods\.xml/);
 });
 
-const xsd = () => tree({
-    'md.xsd': '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="mdscript"/><xs:element name="cues"/></xs:schema>',
-    'common.xsd': '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>',
+test("#25: fails a guard that is false in every load order, with strict if from the repo's x4-allowlist.json", async () => {
+    await using x4 = await radarInstall();
+    const never = reAdd('not(//ship)');
+    const strict = await run(repo(never), x4);
+    assert.equal(strict.code, 1, strict.out);
+    assert.match(strict.out, /unallowed .*never-runs.*hh_swi_patch libraries\/equipmentmods\.xml/);
+    const lax = await run(repo(never, { entries: [] }), x4);
+    assert.doesNotMatch(lax.out, /never-runs/);
 });
 
-test("checks the helper's and the patch's content.xml by folder name: the helper must require the patch", () => {
-    const parent = tree({
-        'hh_swi_checks/content.xml': '<content id="hh_swi_checks" enabled="0"><dependency id="ws_2042901274"/></content>',
+test("#32: fails a check helper sel whose target the patch removes, counting the helper's sels on Head Hunter as patched", async () => {
+    await using x4 = await install();
+    const helper = { [`checks/hh_swi_checks/${HUNTED}`]: diff({ op: 'add', sel: "//cue[@name='Spawn']/actions/set_value[@name='$size']", pos: 'after', content: '<debug_text text="\'x\'"/>' }) };
+    const removes = { [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'remove', sel: "//cue[@name='Spawn']/actions/set_value[@name='$size']" }) };
+    const r = await run(repo({ ...helper, ...removes }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /unallowed .*no-match.*hh_swi_checks extensions\/chillheadhunter\/md\/headhunterhunted\.xml/);
+    assert.doesNotMatch(r.out, /unallowed .*hh_swi_patch/);
+});
+
+test('#14: fails a patch whose dependency names a folder, not a content id', async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [['chillheadhunter'], [SWI], [NUKES, true]]) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /stack-missing-dependency \{"dependency":"chillheadhunter","requiredBy":"hh_swi_patch"\}/);
+    assert.match(r.out, /BAD patch\/hh_swi_patch: content\.xml: no dependency on ws_2992233767/);
+});
+
+// SWI's gamestarts.xml starts with a byte-order mark and replaces the root, keeping only its own
+// gamestart; a self-test gamestart is added after SWI, stacked on the check helper
+const swiStarts = { [STARTS]: `﻿${diff({ op: 'replace', sel: '/gamestarts', content: '<gamestarts><gamestart id="swi"/></gamestarts>' })}` };
+const showcase = (sel) => ({
+    'checks/hh_swi_selftest_showcase/content.xml': content('hh_swi_selftest_showcase', [[SWI], ['hh_swi_checks']]),
+    [`checks/hh_swi_selftest_showcase/${STARTS}`]: diff({ op: 'add', sel, pos: 'after', content: '<gamestart id="hh_swi_selftest_showcase"/>' }),
+});
+
+test("#42: checks a self-test extension's gamestarts diff on SWI's (byte-order mark and all), stacked on the check helper", async () => {
+    await using x4 = await install({ swi: swiStarts });
+    const ok = await run(repo(showcase("/gamestarts/gamestart[@id='swi']")), x4);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /> hh_swi_patch > hh_swi_checks > hh_swi_selftest_showcase/);
+    const gone = await run(repo(showcase("/gamestarts/gamestart[@id='v']")), x4);
+    assert.equal(gone.code, 1, gone.out);
+    assert.match(gone.out, /unallowed .*no-match.*hh_swi_selftest_showcase libraries\/gamestarts\.xml/);
+});
+
+test("#42: passes a self-test extension that ships no diff (the real-timings switch), still judging its own MD", async () => {
+    await using x4 = await install();
+    const timings = (cues) => ({
+        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
+        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': `<mdscript name="HH_SWI_Selftest_Real_Timings"><cues>${cues}</cues></mdscript>`,
     });
-    const r = run([path.join(parent, 'hh_swi_checks')], { HH_PATH: hh(), X4_XSD_PATH: xsd() });
-    assert.equal(r.code, 1);
-    assert.match(r.out, /BAD .*content\.xml: no dependency on hh_swi_patch/);
+    const ok = await run(repo(timings('<cue name="On"/>')), x4);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /patches check: nothing to check in hh_swi_selftest_real_timings/);
+    const twice = await run(repo(timings('<cue name="On"/><cue name="On"/>')), x4);
+    assert.equal(twice.code, 1, twice.out);
+    assert.match(twice.out, /unallowed .*duplicate-cue.*hh_swi_selftest_real_timings/);
 });
 
-test("counts the helper's sels on Head Hunter patched by the patch it requires, so a patch op that removes a helper target goes red", () => {
-    const helperOp = `<diff><add sel="//cue[@name='Init']/actions/set_value" pos="after"/></diff>`;
-    const parent = tree({
-        'hh_swi_patch/extensions/chillheadhunter/md/hunted.xml': `<diff><add sel="//cue[@name='Init']/actions"><set_value name="$x"/></add></diff>`,
-        'hh_swi_checks/extensions/chillheadhunter/md/hunted.xml': helperOp,
-    });
-    const exts = ['hh_swi_patch', 'hh_swi_checks'].map((f) => path.join(parent, f));
-    const r = run(exts, { HH_PATH: hh() });
-    assert.match(r.out, /ok {2}.*hh_swi_checks: .*matches 1 node in chillheadhunter\/md\/hunted\.xml patched by hh_swi_patch/);
-    assert.doesNotMatch(r.out, /BAD .*hunted\.xml/);
-    const breaking = tree({
-        'hh_swi_patch/extensions/chillheadhunter/md/hunted.xml': `<diff><remove sel="//cue[@name='Init']/actions"/></diff>`,
-        'hh_swi_checks/extensions/chillheadhunter/md/hunted.xml': helperOp,
-    });
-    const broken = run(['hh_swi_patch', 'hh_swi_checks'].map((f) => path.join(breaking, f)), { HH_PATH: hh() });
-    assert.equal(broken.code, 1);
-    assert.match(broken.out, /BAD .*hh_swi_checks: .*matches 0 nodes in chillheadhunter\/md\/hunted\.xml patched by hh_swi_patch/);
-    assert.match(broken.out, /ok {2}.*hh_swi_patch: .*<remove sel="\/\/cue\[@name='Init'\]\/actions"> matches 1 node in chillheadhunter\/md\/hunted\.xml$/m);
+test("fails a check helper MD script that names a cue twice, through core's layer-files check", async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="A"/><cue name="A"/></cues></mdscript>' }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /layer-files check: FAIL/);
+    assert.match(r.out, /unallowed .*duplicate-cue.*hh_swi_checks md\/hh_swi_checks\.xml/);
 });
 
-test("checks libraries/equipmentmods.xml on vanilla (X4_PATH) + Timelines, with Head Hunter's and SWI's (SWI_PATH) diffs in either order", () => {
-    const x4 = tree({
-        'base/libraries/equipmentmods.xml': '<equipmentmods><engine/><ship><hull ware="v"/></ship></equipmentmods>',
-        'ego_dlc_timelines/libraries/equipmentmods.xml': '<diff><add sel="/equipmentmods/engine"><travel ware="t"/></add></diff>',
-    });
-    const swi = tree({ 'libraries/equipmentmods.xml': '<diff><replace sel="/equipmentmods"><equipmentmods><ship><hull ware="s"/></ship></equipmentmods></replace></diff>' });
-    const hhWithMod = tree({ 'libraries/equipmentmods.xml': '<diff><add sel="//equipmentmods/ship"><radar ware="hh"/></add></diff>' });
-    const ext = tree({ 'libraries/equipmentmods.xml': `<diff><!-- hh-copy: re-adds Head Hunter's entry --><add sel="/equipmentmods/ship" if="not(//radar[@ware='hh'])"><radar ware="hh"/></add></diff>` });
-    const r = run([ext], { HH_PATH: hhWithMod, X4_PATH: x4, SWI_PATH: swi });
-    assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /ok {2}.*matches 1 node in Head Hunter before SWI; after it, \/\/radar\[@ware='hh'\] matches 1 node/);
-    assert.match(r.out, /ok {2}.*skipped in SWI before Head Hunter \(its if is false\); \/\/radar\[@ware='hh'\] matches 1 node/);
-    const noSwi = run([ext], { HH_PATH: hhWithMod, X4_PATH: x4, SWI_PATH: path.join(os.tmpdir(), 'no-such-swi') });
-    assert.equal(noSwi.code, 1);
-    assert.match(noSwi.out, /BAD .*no-such-swi.* isn't there/);
+test("#57: fails text the patch ships under extensions/<folder>/t/, which the game never reads", async () => {
+    await using x4 = await install({ hh: { 't/0001-l044.xml': '<language id="44"><page id="8008574"><t id="112">hh</t></page></language>' } });
+    const r = await run(repo({ 'patch/hh_swi_patch/extensions/chillheadhunter/t/0001-l044.xml': diff({ op: 'replace', sel: "//page[@id='8008574']/t[@id='112']/text()", content: 'patched' }) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /unallowed .*unread.*hh_swi_patch extensions\/chillheadhunter\/t\/0001-l044\.xml/);
 });
 
-test("checks an extension's own MD scripts against X4's schema at X4_XSD_PATH", () => {
-    const ext = tree({ 'md/mine.xml': '<mdscript name="Mine"><cues><cue name="A"/></cues></mdscript>' });
-    const r = run([ext], { HH_PATH: hh(), X4_XSD_PATH: xsd() });
-    assert.equal(r.code, 1);
-    assert.match(r.out, /BAD .*md\/mine\.xml: <cue> is not an element in X4's md\.xsd/);
-    const missing = run([ext], { HH_PATH: hh(), X4_XSD_PATH: path.join(os.tmpdir(), 'no-such-xsd') });
-    assert.equal(missing.code, 1);
-    assert.match(missing.out, /BAD .*X4's md\.xsd isn't at .*no-such-xsd/);
+// The content.xml policy (repo-specific, on core's parseContentXml): each extension ships off, and
+// the dependencies that fix its load order are required, until x4-modkit#185 says whether X4
+// orders a layer after an optional dependency
+test('content.xml policy: fails an extension that ships on (enabled="1")', async () => {
+    await using x4 = await install();
+    const on = content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]).replace('enabled="0"', 'enabled="1"');
+    const r = await run(repo({ 'checks/hh_swi_checks/content.xml': on }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD checks\/hh_swi_checks: content\.xml: it ships on: it must ship off \(enabled="0"\)$/m);
+});
+
+test('content.xml policy: fails a load-order dependency marked optional', async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'patch/hh_swi_patch/content.xml': content('hh_swi_patch', [[HH], [SWI, true], [NUKES, true]]) }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD patch\/hh_swi_patch: content\.xml: the dependency on SW Interworlds is optional; it must be required$/m);
+    assert.doesNotMatch(r.out, /BAD .*ws_2042901274/); // SirNukes doesn't fix the patch's load order
+});
+
+test('content.xml policy: passes the extensions as they ship, noting each one off and its required ids', async () => {
+    await using x4 = await install();
+    const r = await run(repo(), x4);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^ok {2}patch\/hh_swi_patch: content\.xml: id hh_swi_patch, off by default, requires ws_2992233767, SW Interworlds$/m);
+    assert.match(r.out, /^ok {2}checks\/hh_swi_checks: content\.xml: id hh_swi_checks, off by default, requires hh_swi_patch, ws_2992233767, ws_2042901274$/m);
+});
+
+// The hunter roster (#65): Head Hunter's $HunterFactions as the patch replaces it, against the
+// check helper's Roster cue
+const rosters = (patchList, helperList) => ({
+    hh: { 'md/headhunterhunted.xml': `<mdscript name="HeadHunterHunted"><cues><cue name="SpawnHunters"><actions><set_value name="$HunterFactions" exact="[faction.hh]"/></actions></cue></cues></mdscript>` },
+    files: {
+        [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'replace', sel: "//cue[@name='SpawnHunters']/actions/set_value[@name='$HunterFactions']/@exact", content: `[${patchList}]` }),
+        'checks/hh_swi_checks/md/hh_swi_checks.xml': `<mdscript name="HH_SWI_Checks"><cues><cue name="Roster"><actions><set_value name="$factions" exact="[${helperList}]"/></actions></cue></cues></mdscript>`,
+    },
+});
+
+test('fails when the patch and the check helper name different hunter factions, saying which side names each', async () => {
+    const same = rosters('faction.a, faction.b', 'faction.b, faction.a');
+    await using x4 = await install({ hh: same.hh });
+    const ok = await run(repo(same.files), x4);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /^ok {2}roster: the patch and the check helper name the same 2 hunter factions$/m);
+    const r = await run(repo(rosters('faction.a, faction.b', 'faction.a, faction.c').files), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: only the patch names faction\.b$/m);
+    assert.match(r.out, /^BAD roster: only the check helper names faction\.c$/m);
+});
+
+// A missing roster means a sel broke: Head Hunter renamed what the patch replaces, or the helper's
+// Roster cue is gone
+test('fails when the check helper has no Roster cue', async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="Other"/></cues></mdscript>' }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: no Roster cue \$factions in the helper's md\/hh_swi_checks\.xml$/m);
+});
+
+test("fails when Head Hunter's roster isn't where the patch's $HunterFactions replace looks", async () => {
+    const renamed = `<mdscript name="HeadHunterHunted"><cues><cue name="SpawnHunters"><actions><set_value name="$Factions" exact="[faction.hh]"/></actions></cue></cues></mdscript>`;
+    await using x4 = await install({ hh: { 'md/headhunterhunted.xml': renamed } });
+    const r = await run(repo(), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^BAD roster: no \$HunterFactions replace in the patch's extensions\/chillheadhunter\/md\/headhunterhunted\.xml$/m);
 });

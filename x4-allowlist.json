@@ -1,0 +1,73 @@
+{
+  "$schema": "./node_modules/x4-modkit/schemas/allowlist.schema.json",
+  "strictIf": true,
+  "entries": [
+    {
+      "log": {
+        "match": "^\\[hh-swi-check\\] autostart: ",
+        "example": "[=ERROR=] 1.00 [hh-swi-check] autostart: starting gamestart hh_swi_selftest_showcase"
+      },
+      "reason": "Not an error: the self-test gamestarts' autostart Lua (checks/hh_swi_selftest_*/ui/hh_swi_selftest_autostart.lua, log()) writes its progress lines through DebugError, the only Lua logger that reaches debuglog.txt, so they land on [=ERROR=]. The log reader prints them in order with the other [hh-swi-check] lines."
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterMD\\.[SL]CapturedHandler(<inst:[0-9a-f]+>)?: Evaluated value 'null' is not a string$",
+        "example": "[=ERROR=] 120.40 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:1c038d>: Evaluated value 'null' is not a string"
+      },
+      "reason": "Where: add_holomap_text with text=\"null\" in Head Hunter's SCapturedHandler (md/headhuntermd.xml:420) and LCapturedHandler, the full-capture handler (:406); its * Expression is null. Why: Head Hunter clears the ship's map label with a null text; the cue carries on. Seen on an unpatched run, 2026-11-23 (#13)."
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterMD\\.[SL]CapturedHandler(<inst:[0-9a-f]+>)?: Can not use add_holomap_text while the map is not open\\.$",
+        "example": "[=ERROR=] 74.40 Error in MD cue md.HeadHunterMD.SCapturedHandler<inst:1b9835>: Can not use add_holomap_text while the map is not open."
+      },
+      "reason": "Where: the same add_holomap_text with text=\"null\" in Head Hunter's SCapturedHandler (md/headhuntermd.xml:420) and LCapturedHandler (:406), when the map is closed. Why: the same map-label clear as the null-text entry, logged this way while the map is closed; the cue carries on: the helper's capture line, added after PayoutEffect (which follows the add_holomap_text), came right after it. Seen when an NPC Lambda Shuttle bailed, 2026-11-25 (#24, run A)."
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any shield group$",
+        "example": "[=ERROR=] 1770.65 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group"
+      },
+      "reason": "Where: the difficulty-1 add_equipment_mods in Head Hunter's HuntersCreated (md/headhunterhunted.xml:199), on an M or L hunter; its * Expression is ware.mod_shield_rechargedelay_01_mk1. Why: Head Hunter's difficulty-1 shield mod cuts recharge delay, and SWI's M/L shields have none (delay 0), so X4 skips that one mod; the radar, engine and weapon mods still go on and the hunter still gets its HeadHunter order. Seen on a CR-90A and a Defender Corvette, 2026-11-25 (#25, run A). Take this entry out when #36 is fixed.",
+      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/36"
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any weapon$",
+        "example": "[=ERROR=] 800.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon"
+      },
+      "reason": "Where: the same difficulty-1 add_equipment_mods in Head Hunter's HuntersCreated (md/headhunterhunted.xml:199), on a hunter whose SWI loadout has no weapon the damage mod fits; its * Expression is ware.mod_weapon_damage_01_mk1. Why: like the shield mod, X4 skips only the weapon-damage mod; the radar and engine mods still go on (the helper's hunter mods line lists them) and the hunter still gets its HeadHunter order. SWI's loadouts vary per spawn: of two NRL Nebulon-C (nebulonc_macro) hunters, RZL-974 took the mod and MQL-521 logged this. Seen 2026-11-27 (#26, run A). Take this entry out when #36 is fixed.",
+      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/36"
+    },
+    {
+      "log": {
+        "match": "Error in AI script headhunter on entity 0x[0-9a-f]+: Property lookup failed: \\$debugchance$",
+        "example": "[=ERROR=] 600.00 Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance"
+      },
+      "reason": "Where: a debug_text with chance=\"$debugchance\" in the vanilla attacked handler (aiscripts/interrupt.attacked.xml, its * Action: <debug_text>, line 140), run by Head Hunter's HeadHunter order (aiscripts/headhunter.assassinate.xml), which declares no debugchance param. Why: only an off-by-default debug line is lost; the handler carries on with its attack and flee logic and the hunter keeps its order. Seen once on a difficulty-2 hunt, 2026-11-25 (#25, run A). Take this entry out when #37 is fixed.",
+      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/37"
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterMD\\.WatcherExpire(<inst:[0-9a-f]+>)?: (Property lookup failed: \\$enemy\\.pilot\\.\\$attackedtime|Failed to remove null\\.\\$(beenattacked|attackedtime))$",
+        "example": "[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime"
+      },
+      "reason": "Where: WatcherExpire, the 10-minute expiry of the general-bounty watch HHAttackTagger starts on a ship the player attacks (Head Hunter's md/headhuntermd.xml:106-118); the note it keeps is on the ship's pilot. Its * $enemy.pilot == null, then Failed to remove null.$beenattacked and null.$attackedtime (remove_value, lines 115, 116). Why: upstream Head Hunter, not touched by the patch: once the attacked ship's crew bails it has no pilot, so the check reads a null note, passes, fails to erase it, and cancels the watch as it would anyway. Only that ship's general bounty is lost, and a bailed ship is ownerless, which the bounty never pays for. Seen when a Hapes hunter bailed in row 25, 2026-11-27 (#26, run A)."
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterHunted\\.TargetClaimed(<inst:[0-9a-f]+>)?: Non-existing voice text on page 0, text ID (1008|10038|12206) \\(list element #[123]\\)$",
+        "example": "[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1)"
+      },
+      "reason": "Where: the speak by the leader's pilot (global.$HHHunters.{1}.pilot, line=\"[1008,10038,12206]\") at the end of Head Hunter's TargetClaimed (md/headhunterhunted.xml:329), upstream, not touched by the patch; one line per text ID. Why: only the leader's spoken stand-down line is lost: the speak comes after every hunter has its MoveDie (the do_for_each before it), so the stand-down is done. X4 finds no voice text on page 0 for that pilot: seen once per TargetClaimed instance when the lone hunter, and so the leader, was an SWI IMP Probe droid (imp_probe_droid_macro); the same speak raised nothing in the run's other stand-downs. Seen in real-timings run 1, 2026-11-29 (#30)."
+    },
+    {
+      "log": {
+        "match": "Error in MD cue md\\.HeadHunterBoard\\.HHBoard(<inst:[0-9a-f]+>)?: There are [0-9]+ members in group of size [0-9]+ that could not be sorted \\(e\\.g\\. disconnected or unreachable\\): member \\{[0-9]+\\} = .*$",
+        "example": "[=ERROR=] 1633.65 Error in MD cue md.HeadHunterBoard.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted (e.g. disconnected or unreachable): member {135} = SITH Star Fighter Supremacy (VIX-857) [0x61410ef]"
+      },
+      "reason": "Where: the By Distance sort in Head Hunter's PopulateWantedRows (md/headhunterboard.xml:174, sort_group sortbygatedistanceto=\"player.entity\"; its * Expression is $AllWantedCopy), upstream, not touched by the patch. Why: X4 can't rank wanted ships in sectors that no gate path from the player's sector reaches, which SWI has (here a Sith ship); the board still lists its rows and the rest still sort by distance. Seen in the eyes-and-ears pass of rows 16, 17, 2026-11-30 (#42). Take this entry out when #55 is fixed.",
+      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/55"
+    }
+  ]
+}

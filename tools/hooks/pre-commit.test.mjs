@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO } from '../offline-check/paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const hooks = path.join(REPO, '.githooks');
 

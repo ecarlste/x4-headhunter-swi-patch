@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO } from '../offline-check/paths.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
 
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const tests = read('checks/hh_swi_checks/md/hh_swi_tests.xml');
@@ -143,11 +144,10 @@ test("in a real-timings run, SETA goes on only while a test waits on Head Hunter
 
 // npm run check reads every extension this repo ships, the real-timings switch included
 test('the offline check covers every extension folder under checks/ and patch/', async () => {
-    const { DEFAULT_EXTENSIONS, REQUIRES } = await import('../offline-check/paths.mjs');
+    const { REQUIRES } = await import('../offline-check/check.mjs');
     for (const top of ['checks', 'patch']) {
         for (const name of fs.readdirSync(path.join(REPO, top))) {
             if (!fs.existsSync(path.join(REPO, top, name, 'content.xml'))) continue;
-            assert.ok(DEFAULT_EXTENSIONS.includes(path.join(REPO, top, name)), `${top}/${name} isn't in DEFAULT_EXTENSIONS`);
             assert.ok(REQUIRES[name], `${name} has no REQUIRES entry`);
         }
     }
