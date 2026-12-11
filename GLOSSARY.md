@@ -116,5 +116,5 @@ A layer of the stack whose problems a check fails: the patch and the check helpe
 _Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:
-The rule that a commit is refused while the repo's offline tests or checks fail.
+The rule that a commit is refused while the repo's fast offline tests fail, and a push while any offline test fails, the real-install check included.
 _Avoid_: commit hook, CI
