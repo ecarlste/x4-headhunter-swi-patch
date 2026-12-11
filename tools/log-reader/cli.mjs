@@ -3,13 +3,11 @@
 // a play or check session's debuglog.txt, with x4-modkit core's log check
 // (docs/adr/0002-checks-run-on-x4-modkit.md). Core judges the log's error lines against the
 // known-harmless list (the log entries in x4-allowlist.json) on an explicit stack: the check
-// helper over the patch, with Head Hunter, the patch and the helper judged; lines another layer
-// owns (SWI, SirNukes, vanilla) are not.
-// Core also judges lines no layer owns, which on a real session are mostly the game's and other
-// mods' noise. So the reader fails only an unallowed line a judged layer owns, or one naming
-// Head Hunter or one of this repo's extensions (headhunter, hh_swi_), as the failure rule says;
-// the rest are counted, not failed. This post-filter goes when core can scope the log check to
-// judged layers (x4-modkit#193).
+// helper over the patch, with the self-test extensions beside it, and Head Hunter, the patch, the
+// helper and the self-test extensions judged; lines another layer owns (SWI, SirNukes, vanilla)
+// are not.
+// A line no layer owns, on a real session mostly the game's and other mods' noise, is info
+// (core's unowned: "info"): counted, not failed.
 // It prints the [hh-swi-check] lines in order, the known-harmless lines with their reason (once
 // per entry) and each failing line with its continuation lines. Self-test verdicts (spec #42) are
 // judged here, on core's readLog, until #60 moves the self-tests onto x4-mod-runner: a FAIL
@@ -23,16 +21,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkLog, readLog } from 'x4-modkit';
-import { HELPER_DIR, HELPER_ID, HH_ID, PATCH_DIR, PATCH_ID } from '../ids.mjs';
+import { HELPER_DIR, HELPER_ID, HH_ID, PATCH_DIR, PATCH_ID, selftestDirs } from '../ids.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 
-const JUDGE = [HH_ID, PATCH_ID, HELPER_ID];
-const stack = { top: path.join(REPO, HELPER_DIR), extraLayers: [path.join(REPO, PATCH_DIR)] };
-// An unowned line counts when it names Head Hunter (its HeadHunter* scripts, its chillheadhunter
-// folder) or one of this repo's extensions (hh_swi_patch, hh_swi_checks, the self-test
-// extensions hh_swi_selftest_*, the scripts HH_SWI_Checks and HH_SWI_Tests)
-const namesOurs = /headhunter|hh_swi_/i;
+// Every other extension under checks/ is a self-test extension (a run's gamestart, or the
+// real-timings switch), judged so its errors fail the log like the helper's (#71)
+const selftests = selftestDirs(REPO);
+const JUDGE = [HH_ID, PATCH_ID, HELPER_ID, ...selftests.map((rel) => path.basename(rel))];
+const stack = {
+    top: path.join(REPO, HELPER_DIR),
+    extraLayers: [path.join(REPO, PATCH_DIR), ...selftests.map((rel) => path.join(REPO, rel))],
+};
 
 // A self-test's lines (spec #42, "Verdict lines"): "test <id>: start", then exactly one
 // "test <id>: PASS|FAIL|SKIP: <expected> / <saw>", and the run's last line
@@ -51,6 +51,7 @@ const report = await checkLog({
     cwd: REPO,
     stack,
     judge: JUDGE,
+    unowned: 'info',
     allowlist: path.join(REPO, 'x4-allowlist.json'),
     path: process.argv[2] && path.resolve(process.argv[2]),
 });
@@ -68,7 +69,6 @@ console.log(`reading ${logPath}`);
 
 // Core's findings by line number
 const findings = new Map(report.findings.filter((f) => f.subject.kind === 'log').map((f) => [f.subject.line.line, f]));
-const judged = (f) => f.verdict === 'unallowed' && (JUDGE.includes(f.subject.line.layer) || (!f.subject.line.layer && namesOurs.test(f.subject.line.text)));
 
 let failing = 0;
 let notJudged = 0;
@@ -108,7 +108,7 @@ for (const entry of log.lines) {
         }
     }
     // A failing line counts once, whether core fails it, it's a FAIL verdict or both
-    if (finding && judged(finding)) {
+    if (finding?.verdict === 'unallowed') {
         failing++;
         console.log(`FAIL ${at}: ${line}`);
         for (const more of entry.continuation ?? []) console.log(`     ${more}`);

@@ -112,7 +112,7 @@ The layers the game loads, in order: vanilla, the installed mods the checked ext
 _Avoid_: load list, mod list
 
 **Judged layer**:
-A layer of the stack whose problems a check fails: the patch and the check helper (or a self-test extension) in the offline check, and Head Hunter, the patch and the check helper in the log reader. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
+A layer of the stack whose problems a check fails: the patch and the check helper (or a self-test extension) in the offline check, and Head Hunter, the patch, the check helper and the self-test extensions in the log reader. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
 _Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:

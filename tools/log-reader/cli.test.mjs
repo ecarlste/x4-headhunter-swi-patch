@@ -75,6 +75,16 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
+// The self-test extensions are judged too: a run's gamestart patch error or the real-timings
+// switch's MD error fails the log like the helper's own (#71)
+test("a self-test extension's errors fail the run: its patch error and its MD script's", () => {
+    const r = run([fixture('selftest-ext-errors.txt')]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /^FAIL 2: .*in patch file 'extensions\\hh_swi_selftest_showcase\\/m);
+    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Selftest_Real_Timings\.Init: /m);
+    assert.match(r.out, /^2 failing$/m);
+});
+
 test("errors from other mods and the game don't fail the run: SWI's own, an unknown mod's, the game's", () => {
     const r = run([fixture('other-mods.txt')]);
     assert.equal(r.code, 0, r.out + r.err);

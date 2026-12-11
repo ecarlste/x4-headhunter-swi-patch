@@ -1,6 +1,6 @@
-// The fixtures npm run check's command tests share (cli, copies and lints): a fixture install from
-// x4-modkit/testing, a fixture repo laid out as this one, and the command spawned as a user runs
-// it. Every file is hand-written, never Head Hunter's.
+// The fixtures npm run check's command tests share (cli, copies and load-errors): a fixture
+// install from x4-modkit/testing, a fixture repo laid out as this one, and the command spawned as
+// a user runs it. Every file is hand-written, never Head Hunter's.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

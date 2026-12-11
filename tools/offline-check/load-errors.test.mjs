@@ -1,6 +1,8 @@
-// Tests for the three load-error lints in npm run check (until x4-modkit#191 ships them in core),
-// spawned as a user runs it, in a fixture repo over a fixture install from x4-modkit/testing.
-// One hand-written failing fixture per lint; every file is hand-written, never Head Hunter's.
+// npm run check fails the three load errors that each cost an in-game run, through core's
+// layer-files check (x4-modkit 1.3.0's text-paren, unit-lookup and nonevent-cue rules,
+// x4-modkit#191; #71): spawned as a user runs it, in a fixture repo over a fixture install from
+// x4-modkit/testing.
+// One hand-written failing fixture per rule; every file is hand-written, never Head Hunter's.
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +14,7 @@ const hhHunted = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><con
 
 const install = () => fixtureInstall({ hunted: hhHunted });
 
-// The patch's own MD script and text, which the lints read, with the given lines in them
+// The patch's own MD script and text, which the rules read, with the given lines in them
 const patchMd = (actions) => `<mdscript name="HH_SWI_Patch"><cues><cue name="Init"><conditions><event_cue_signalled/></conditions><actions>${actions}</actions></cue></cues></mdscript>`;
 const patchText = (text) => `<language id="44"><page id="8008575"><t id="1">${text}</t></page></language>`;
 
@@ -25,7 +27,7 @@ const repo = (files = {}) =>
         ...files,
     });
 
-test('passes a patch whose unit-value lookups, text parentheses and cues keep to the three lints', async () => {
+test('passes a patch whose unit-value lookups, text parentheses and cues keep to the three load-error rules', async () => {
     await using x4 = await install();
     const r = await run(repo(), x4);
     assert.equal(r.code, 0, r.out);
@@ -38,28 +40,29 @@ test('fails a property lookup straight on a unit value, naming the file and line
     await using x4 = await install();
     const r = await run(repo({ 'patch/hh_swi_patch/md/hh_swi_patch.xml': patchMd(`\n<set_value name="$ok" exact="'(x)s.y'"/>\n<set_value name="$bad" exact="($p.$reward)Cr.formatted.default"/>`) }), x4);
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /^BAD hh_swi_patch: md\/hh_swi_patch\.xml:3: a property lookup on a numeric unit expression needs parentheses: \(\$p\.\$reward\)Cr\.formatted\.default$/m);
+    assert.match(r.out, /^unallowed unit-lookup: hh_swi_patch md\/hh_swi_patch\.xml:3 \(loose\): exact="\(\$p\.\$reward\)Cr\.formatted\.default": a property lookup on a numeric unit expression needs parentheses$/m);
     assert.doesNotMatch(r.out, /\(x\)s\.y/);
 });
 
 // X4's text files read "(...)" as a comment and drop it (showcase run 9: line 112 lost its
 // parenthesis); the game's own files write \( and \).
-test('fails an unescaped parenthesis in a <t>, naming its page and id', async () => {
+test('fails an unescaped parenthesis in a <t>, naming its file and id', async () => {
     await using x4 = await install();
     const r = await run(repo({ 'patch/hh_swi_patch/t/0001-l044.xml': patchText('Half \\(open)') }), x4);
     assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /^BAD hh_swi_patch: t\/0001-l044\.xml:1: t 8008575\/1 has an unescaped parenthesis \(X4 drops "\(\.\.\.\)" as a comment; write \\\( and \\\)\): Half \\\(open\)$/m);
+    assert.match(r.out, /^unallowed text-paren: hh_swi_patch t\/0001-l044\.xml:1 \(loose\): t 1 has an unescaped parenthesis .*: Half \\\(open\)$/m);
 });
 
 // X4 refuses a cue whose conditions are all non-event ones unless it is checked by time or
 // once: "Found non-event condition 'check_value', event condition required" (showcase runs 9
-// and 10). Read on Head Hunter's script as the patch leaves it.
+// and 10). Core reads a cue the patch's diff adds whole; it doesn't see a diff that only adds
+// conditions to, or removes checkinterval from, a cue Head Hunter already has.
 test('fails a cue the patch adds to Head Hunter with only non-event conditions, and passes one checked by time', async () => {
     await using x4 = await install();
     const cue = (attrs) => diff({ op: 'add', sel: '/mdscript/cues', content: `<cue name="Polled"${attrs}><conditions><check_value value="$hit"/></conditions></cue>` });
     const bad = await run(repo({ [`patch/hh_swi_patch/${HUNTED}`]: cue('') }), x4);
     assert.equal(bad.code, 1, bad.out);
-    assert.match(bad.out, /^BAD hh_swi_patch: extensions\/chillheadhunter\/md\/headhunterhunted\.xml:3: cue Polled has only non-event conditions: give it checkinterval, checktime or onfail \(X4: event condition required\)$/m);
+    assert.match(bad.out, /^unallowed nonevent-cue: hh_swi_patch extensions\/chillheadhunter\/md\/headhunterhunted\.xml:3 \(loose\): cue "Polled" has only non-event conditions: give it checkinterval, checktime or onfail \(X4: event condition required\)$/m);
     const ok = await run(repo({ [`patch/hh_swi_patch/${HUNTED}`]: cue(' checkinterval="1s"') }), x4);
     assert.equal(ok.code, 0, ok.out);
 });
