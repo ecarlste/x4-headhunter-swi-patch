@@ -1,0 +1,6 @@
+[General] 0.00 Logfile started, time Mon Nov 23 10:00:00 2026
+[=ERROR=] 0.00 No matching node for path '//gamestart[@id='swi_custom']' in patch file 'extensions\hh_swi_selftest_showcase\libraries\gamestarts.xml'. Skipping node.
+[General] 1.00 ======================================
+[=ERROR=] 1.00 Error in MD cue md.HH_SWI_Selftest_Real_Timings.Init: Property lookup failed: $Timings
+* Expression: $Timings.on
+[General] 1.00 ======================================

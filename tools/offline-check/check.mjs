@@ -1,6 +1,6 @@
 // The repo-specific offline check x4-modkit core doesn't run: the content.xml policy, tested
-// through npm run check (cli.test.mjs). The copy check is in copies.mjs and the three load-error
-// lints in lints.mjs. It returns { notes, bad }: notes are fine, bad lines fail the check.
+// through npm run check (cli.test.mjs). The copy check is in copies.mjs. It returns
+// { notes, bad }: notes are fine, bad lines fail the check.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseContentXml } from 'x4-modkit';
@@ -19,9 +19,10 @@ export const REQUIRES = {
 };
 
 // The content.xml policy, read with core's parseContentXml: the extension ships off (only profile
-// 90000401 turns it on), and requires each id in requires (an optional dependency doesn't fix the
-// load order it's there for, until x4-modkit#185 says otherwise). Core's layer-files check checks
-// the id is the folder's.
+// 90000401 turns it on), and requires each id in requires. An optional dependency would fix the
+// load order as well while it's installed (x4-modkit#185, settled in game, #70), but a required
+// one also stops X4 loading the extension when what it patches or runs on is missing, where an
+// optional one lets it load broken. Core's layer-files check checks the id is the folder's.
 export function checkContent(extDir, requires) {
     const file = path.join(extDir, 'content.xml');
     if (!fs.existsSync(file)) return { notes: [], bad: ['no content.xml'] };

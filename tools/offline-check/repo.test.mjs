@@ -43,10 +43,6 @@ test('the patch, the check helper and the self-test extensions pass on the insta
     for (const rel of ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe', 'checks/hh_swi_selftest_real_timings']) {
         assert.match(r.out, new RegExp(`^ok {2}${rel}: content\\.xml: id ${path.basename(rel)}, off by default, requires `, 'm'), `${rel}'s content.xml policy didn't pass`);
     }
-    // the three load-error lints (until x4-modkit#191) pass on every pass's judged layers
-    for (const judge of ['hh_swi_checks, hh_swi_patch', 'hh_swi_selftest_real_timings', 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe']) {
-        assert.match(r.out, new RegExp(`^ok {2}${judge}: load-error lints: \\d+ MD and AI scripts, \\d+ texts and \\d+ cues pass`, 'm'), `the load-error lints didn't pass on ${judge}`);
-    }
     // the radar mod's guarded re-add (#25): skipped in the orders where Head Hunter's entry
     // survived SWI's replace, run in the rest, and never leaving the entry twice or not at all
     assert.match(r.out, /^info {6}if-false: hh_swi_patch libraries\/equipmentmods\.xml:\d+ .*\{order-/m);

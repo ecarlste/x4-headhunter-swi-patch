@@ -170,8 +170,8 @@ test("#57: fails text the patch ships under extensions/<folder>/t/, which the ga
 });
 
 // The content.xml policy (repo-specific, on core's parseContentXml): each extension ships off, and
-// the dependencies that fix its load order are required, until x4-modkit#185 says whether X4
-// orders a layer after an optional dependency
+// the dependencies that fix its load order are required, so X4 doesn't load it when one is
+// missing (#70)
 test('content.xml policy: fails an extension that ships on (enabled="1")', async () => {
     await using x4 = await install();
     const on = content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]).replace('enabled="0"', 'enabled="1"');
