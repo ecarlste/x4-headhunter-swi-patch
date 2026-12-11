@@ -19,17 +19,23 @@ Before every install of the patch or the helper:
 npm install        # once
 npm run check      # node tools/offline-check/cli.mjs, run in the repo root
 npm test           # every test under tools/, including the same check as a test
+npm run test:fast  # the same, without that check (seconds, not minutes)
 ```
 
 ### The pre-commit guardrail
 
-`.githooks/pre-commit` runs `npm test` and `npm run check` before every commit and refuses the commit when either fails, showing that command's output. Without `node_modules` it refuses with "run npm install". Enable it once per clone:
+Two hooks, split by cost (#72); there is no CI, so they are the guardrail:
+
+- `.githooks/pre-commit` runs `npm run test:fast` before every commit and refuses the commit when it fails, showing its output. That is `npm test` with the real-install check (`tools/offline-check/repo.test.mjs`) skipped, through `HH_SWI_SKIP_REAL_INSTALL`, so a commit takes seconds.
+- `.githooks/pre-push` runs the whole `npm test` before every push, the real-install check included (minutes), and refuses the push when it fails. That test runs `npm run check`, so the check runs once per push. A push can't skip it: the hook drops a stray `HH_SWI_SKIP_REAL_INSTALL` and sets `HH_SWI_REQUIRE_REAL_INSTALL`, which fails the check instead of skipping it where no install is configured or Head Hunter isn't in it.
+
+Without `node_modules` either hook refuses with "run npm install". Enable both once per clone:
 
 ```
 git config core.hooksPath .githooks
 ```
 
-It checks the working tree, not only what is staged. Its tests are in `tools/hooks/`.
+Both check the working tree, not only what is staged or pushed. Their tests are in `tools/hooks/`.
 
 `npm run check` runs on the `x4-modkit` package (core; `docs/adr/0002-checks-run-on-x4-modkit.md`) against the install `X4_PATH` names (`~/.config/x4-modkit/x4.env`), reading Head Hunter, SWI and vanilla from it, never copying them into the repo. It checks `patch/hh_swi_patch/`, `checks/hh_swi_checks/` and every self-test extension under `checks/`:
 

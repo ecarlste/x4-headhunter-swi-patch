@@ -2,27 +2,47 @@
 // no file names the retired path settings or the deleted modules (lints.mjs went when core's
 // layer-files check took its three rules), and the dev dependencies are x4-modkit plus at most
 // one XML library, with the reason it stays written next to it in package.json.
-// The ADRs are a record of what was decided, so they may name what was retired.
+// The ADRs are a record of what was decided, so they may name what was retired. Only what git tracks
+// is read (git ls-files: committed or staged, what a commit can change), so an untracked note that
+// names a retired file doesn't refuse an unrelated commit (#72).
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 const SELF = path.relative(REPO, import.meta.filename);
 
-// The repo's own text files: the tools, the docs, the hook and the root files
-function files(rel = '') {
-    const out = [];
-    for (const entry of fs.readdirSync(path.join(REPO, rel), { withFileTypes: true })) {
-        const child = path.join(rel, entry.name);
-        if (entry.isDirectory()) {
-            if (!['node_modules', '.git', '.scratch', '.claude', 'adr'].includes(entry.name)) out.push(...files(child));
-        } else if (/\.(mjs|js|sh|md|json|xml|lua)$|^pre-commit$/.test(entry.name) && entry.name !== 'package-lock.json') out.push(child);
-    }
-    return out;
+// The repo's own text files git tracks (committed or staged) under root: the tools, the docs, the
+// hooks and the root files, but not the ADRs. env is the child git's: this repo's own, inherited
+// from the hook when it runs in one, so a commit's index is the one read
+function files(root = REPO, env = process.env) {
+    const r = spawnSync('git', ['ls-files', '-z'], { cwd: root, env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split('\0').filter(Boolean)
+        .filter((rel) => !rel.split('/').some((part) => ['node_modules', '.scratch', '.claude', 'adr'].includes(part)))
+        .filter((rel) => /\.(mjs|js|sh|md|json|xml|lua)$|^\.githooks\/pre-(commit|push)$/.test(rel) && path.basename(rel) !== 'package-lock.json')
+        .filter((rel) => fs.existsSync(path.join(root, rel)));
 }
+
+test('the scan reads the files git tracks, committed or staged, and not an untracked one', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-retired-'));
+    // git's own variables are dropped: when this test runs inside the hook, they point at this repo
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+    const git = (...args) => spawnSync('git', args, { cwd: dir, env: { ...env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' } });
+    git('init', '-q');
+    fs.mkdirSync(path.join(dir, 'docs'));
+    fs.mkdirSync(path.join(dir, 'docs', 'adr'));
+    for (const rel of ['committed.md', 'docs/staged.mjs', 'untracked.md', 'docs/adr/0001.md', 'notes.txt', 'deleted.md']) fs.writeFileSync(path.join(dir, rel), 'x\n');
+    git('add', 'committed.md', 'docs/adr/0001.md', 'notes.txt', 'deleted.md');
+    git('commit', '-q', '-m', 'c');
+    git('add', 'docs/staged.mjs');
+    fs.rmSync(path.join(dir, 'deleted.md'));
+    assert.deepEqual(files(dir, env).sort(), ['committed.md', 'docs/staged.mjs']);
+});
 
 test('no file names a retired path setting or a deleted module of the old checker', () => {
     const retired = /\b(HH_PATH|SWI_PATH|X4_XSD_PATH|DEFAULT_EXTENSIONS)\b|paths\.mjs|temp-tree|known-harmless\.json|lints\.mjs|checkLoadErrorLints/;

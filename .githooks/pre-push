@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The pre-commit guardrail's push half (#72): refuses the push while npm test is red. npm test is the whole
+# suite, the real-install check (tools/offline-check/repo.test.mjs, minutes) included, so the
+# real check runs once per push; the pre-commit hook runs the rest in seconds. A push can't skip
+# it: a stray HH_SWI_SKIP_REAL_INSTALL is dropped, and HH_SWI_REQUIRE_REAL_INSTALL makes the check
+# fail, not skip, where no install is configured or Head Hunter isn't in it.
+# Enable both hooks once per clone: git config core.hooksPath .githooks
+# It checks the working tree, not only what is pushed.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if [ ! -d node_modules ]; then
+    echo "pre-push: node_modules is missing: run npm install, then push again" >&2
+    exit 1
+fi
+
+echo "pre-push: running npm test, the real-install check included (minutes)" >&2
+out=$(env -u HH_SWI_SKIP_REAL_INSTALL HH_SWI_REQUIRE_REAL_INSTALL=1 npm test 2>&1) || {
+    printf '%s\n' "$out" >&2
+    echo "pre-push: npm test failed: push refused" >&2
+    exit 1
+}
