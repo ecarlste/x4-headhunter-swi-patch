@@ -64,8 +64,10 @@ It edits only `90000401`'s `content.xml` and `config.xml`, and the lock files. I
 | `X4_EXE` | `X4_nonsteam.exe` |
 | `GAME_LOCK_SH` | `~/workspace/x4-pirates-life-mod/tools/game-lock.sh` |
 | `X4_GAME_LOCK_WAIT` | unset: wait in line with no limit. `0` refuses at once if the lock is held |
+| `HH_SELFTEST_LIMIT` | `5400` showcase, `7200` universe, `43200` with `--real-timings`: a self-test run's limit, in whole seconds |
+| `HH_SELFTEST_POLL` | `1`: a self-test run checks on the game (its exit, its log, its limit) once a second. Seconds, fractions allowed |
 
-`X4_LAUNCH` runs a different command in place of the game. The tests use it.
+`X4_LAUNCH` runs a different command in place of the game, and `X4_KILL` one in place of `taskkill.exe`. The tests use them, with `HH_SELFTEST_POLL=0.05` so a run against the stub game ends in a fraction of a second (#74).
 
 ### By hand, if the script can't be used
 
@@ -77,7 +79,7 @@ Do the same steps yourself: check steps 1–4, then hold the lock for the whole 
 node --test tools/play/
 ```
 
-They run the script against temp folders: a fake install, a fake profile root and a stub in place of the game. They use the real `game-lock.sh` from A Pirate's Life's checkout (`GAME_LOCK_SH` overrides where), and are skipped when it isn't there. Never point the tests at the real install or profiles.
+They run the script against temp folders: a fake install, a fake profile root and a stub in place of the game. They use the real `game-lock.sh` from A Pirate's Life's checkout (`GAME_LOCK_SH` overrides where), and are skipped when it isn't there. Each test has its own temp folders, so its own game lock, and they run concurrently. Never point the tests at the real install or profiles.
 
 ## Checks in game
 

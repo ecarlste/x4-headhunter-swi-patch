@@ -1,8 +1,8 @@
 // Tests for tools/play/play.sh, the 90000401 play setup, run against temp dirs only:
 // a fake install, a fake profile root and a stub in place of the game. Run: node --test tools/play/
-import { test as nodeTest } from 'node:test';
+import { suite, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,15 @@ const script = path.join(here, 'play.sh');
 const gameLockSh = process.env.GAME_LOCK_SH || path.join(os.homedir(), 'workspace/x4-pirates-life-mod/tools/game-lock.sh');
 const skip = !fs.existsSync(gameLockSh) &&
     `A Pirate's Life's game-lock script not found at ${gameLockSh}: clone that repo there or set GAME_LOCK_SH (see docs/play-setup.md)`;
-const test = (name, fn) => nodeTest(name, { skip }, fn);
+// Each test runs play.sh in its own temp folders (its own install, so its own game lock), so they
+// run concurrently: test() queues it, and the suite at the end of the file runs the queue. A test
+// queued after that suite would never run, so test() refuses one
+const tests = [];
+let queueRun = false;
+const test = (name, fn) => {
+    if (queueRun) throw new Error(`test "${name}" comes after the suite at the end of play.test.mjs: move it above`);
+    tests.push([name, fn]);
+};
 
 // A fake world: install with extensions, profile root with 90000401 and the other profiles
 function world({ extensions = defaultExtensions(), profileConfig = defaultConfig() } = {}) {
@@ -68,36 +76,47 @@ function defaultConfig() {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<root>\n  <fullscreen>false</fullscreen>\n  <uisafemode>true</uisafemode>\n  <gamespeed>0.5</gamespeed>\n</root>\n';
 }
 
+// A self-test run checks on the stub game every 50 ms here, not every second as for the real game.
+// The child drops every GIT_* variable: under the pre-commit hook they would point game-lock.sh's
+// git at this repo's commit (docs/agents/building.md, "The guardrail hooks")
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
 function run(w, args = [], env = {}) {
-    const r = spawnSync('bash', [script, ...args], {
-        encoding: 'utf8',
+    const child = spawn('bash', [script, ...args], {
         env: {
-            ...process.env,
+            ...cleanEnv,
             X4_PATH: w.x4,
             X4_PROFILE_ROOT: w.profiles,
             X4_LAUNCH: w.stub,
             X4_GAME_LOCK_WAIT: '0',
+            HH_SELFTEST_POLL: '0.05',
             ...env,
         },
     });
-    return { code: r.status, out: r.stdout, err: r.stderr };
+    let out = '';
+    let err = '';
+    child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { err += d; });
+    return new Promise((resolve, reject) => {
+        child.on('error', reject);
+        child.on('close', (code) => resolve({ code, out, err }));
+    });
 }
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 const launched = (w) => fs.existsSync(path.join(w.root, 'game-args'));
 
-test('refuses to launch while a leftover swibh_tests extension is in the install', () => {
+test('refuses to launch while a leftover swibh_tests extension is in the install', async () => {
     const w = world();
     fs.mkdirSync(path.join(w.x4, 'extensions', 'swibh_tests'));
-    const r = run(w);
+    const r = await run(w);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /swibh_tests/);
     assert.equal(launched(w), false);
 });
 
-test("writes the profile's content.xml: the play mods on, the other mods off, by id", () => {
+test("writes the profile's content.xml: the play mods on, the other mods off, by id", async () => {
     const w = world();
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     assert.equal(read(path.join(w.profile, 'content.xml')), `<?xml version="1.0" encoding="utf-8"?>
 <content>
@@ -116,9 +135,9 @@ test("writes the profile's content.xml: the play mods on, the other mods off, by
 `);
 });
 
-test('with --checks, switches the check helper on as well', () => {
+test('with --checks, switches the check helper on as well', async () => {
     const w = world();
-    const r = run(w, ['--checks']);
+    const r = await run(w, ['--checks']);
     assert.equal(r.code, 0, r.err);
     assert.equal(read(path.join(w.profile, 'content.xml')), `<?xml version="1.0" encoding="utf-8"?>
 <content>
@@ -144,9 +163,9 @@ for (const [args, on, off] of [
     [['--checks', '--selftest=universe'], 'hh_swi_selftest_universe', 'hh_swi_selftest_showcase'],
     [['--selftest=showcase'], 'hh_swi_selftest_showcase', 'hh_swi_selftest_universe'],
 ]) {
-    test(`with ${args.join(' ')}, switches on the helper and ${on} only`, () => {
+    test(`with ${args.join(' ')}, switches on the helper and ${on} only`, async () => {
         const w = world();
-        const r = run(w, args);
+        const r = await run(w, args);
         assert.equal(r.code, 0, r.err);
         const content = read(path.join(w.profile, 'content.xml'));
         assert.match(content, /<extension id="hh_swi_checks" enabled="true" \/>/);
@@ -158,26 +177,26 @@ for (const [args, on, off] of [
 
 // The full pass (#30): a self-test run with the helper's timing overrides off
 for (const args of [['--selftest=universe', '--real-timings'], ['--real-timings', '--selftest']]) {
-    test(`with ${args.join(' ')}, also switches on hh_swi_selftest_real_timings`, () => {
+    test(`with ${args.join(' ')}, also switches on hh_swi_selftest_real_timings`, async () => {
         const w = world();
-        const r = run(w, args);
+        const r = await run(w, args);
         assert.equal(r.code, 0, r.err);
         assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="true" \/>/);
         assert.match(r.err, /real timings: hh_swi_selftest_real_timings on/);
     });
 }
 
-test('a self-test run without --real-timings keeps hh_swi_selftest_real_timings off', () => {
+test('a self-test run without --real-timings keeps hh_swi_selftest_real_timings off', async () => {
     const w = world();
-    const r = run(w, ['--selftest=universe']);
+    const r = await run(w, ['--selftest=universe']);
     assert.equal(r.code, 0, r.err);
     assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_selftest_real_timings" enabled="false" \/>/);
 });
 
-test('refuses --real-timings without --selftest, without touching anything', () => {
+test('refuses --real-timings without --selftest, without touching anything', async () => {
     for (const args of [['--real-timings'], ['--checks', '--real-timings']]) {
         const w = world();
-        const r = run(w, args);
+        const r = await run(w, args);
         assert.notEqual(r.code, 0);
         assert.match(r.err, /--real-timings/);
         assert.equal(launched(w), false);
@@ -185,11 +204,11 @@ test('refuses --real-timings without --selftest, without touching anything', () 
     }
 });
 
-test('refuses --real-timings while hh_swi_selftest_real_timings is not installed', () => {
+test('refuses --real-timings while hh_swi_selftest_real_timings is not installed', async () => {
     const ext = defaultExtensions();
     delete ext.hh_swi_selftest_real_timings;
     const w = world({ extensions: ext });
-    const r = run(w, ['--selftest=universe', '--real-timings']);
+    const r = await run(w, ['--selftest=universe', '--real-timings']);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /hh_swi_selftest_real_timings/);
     assert.equal(launched(w), false);
@@ -197,28 +216,41 @@ test('refuses --real-timings while hh_swi_selftest_real_timings is not installed
 
 // Head Hunter's own timings make a run hours long: its default limit is longer
 for (const [args, limit] of [[['--selftest'], 5400], [['--selftest=universe'], 7200], [['--selftest', '--real-timings'], 43200], [['--selftest=universe', '--real-timings'], 43200]]) {
-    test(`with ${args.join(' ')}, X4 is killed past ${limit} s by default`, () => {
+    test(`with ${args.join(' ')}, X4 is killed past ${limit} s by default`, async () => {
         const w = world();
-        const r = run(w, args);
+        const r = await run(w, args);
         assert.equal(r.code, 0, r.err);
         assert.match(r.err, new RegExp(`X4 is killed if it runs past ${limit} s`));
     });
 }
 
-test('refuses an unknown self-test run without touching anything', () => {
+test('refuses an unknown self-test run without touching anything', async () => {
     const w = world();
-    const r = run(w, ['--selftest=galaxy']);
+    const r = await run(w, ['--selftest=galaxy']);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /--selftest=galaxy/);
     assert.equal(launched(w), false);
     assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
 });
 
-test("refuses --selftest while that run's extension is not installed", () => {
+test('refuses a self-test poll interval or limit that is not a positive number, without touching anything', async () => {
+    for (const env of [{ HH_SELFTEST_POLL: '0' }, { HH_SELFTEST_POLL: 'fast' }, { HH_SELFTEST_POLL: '-1' }, { HH_SELFTEST_POLL: '.5' },
+        { HH_SELFTEST_LIMIT: '1.5' }, { HH_SELFTEST_LIMIT: '0' }, { HH_SELFTEST_LIMIT: '010' }]) {
+        const w = world();
+        const r = await run(w, ['--selftest'], env);
+        const [name] = Object.keys(env);
+        assert.notEqual(r.code, 0, `${name}=${env[name]}`);
+        assert.match(r.err, new RegExp(name));
+        assert.equal(launched(w), false);
+        assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
+    }
+});
+
+test("refuses --selftest while that run's extension is not installed", async () => {
     const ext = defaultExtensions();
     delete ext.hh_swi_selftest_universe;
     const w = world({ extensions: ext });
-    const r = run(w, ['--selftest=universe']);
+    const r = await run(w, ['--selftest=universe']);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /hh_swi_selftest_universe/);
     assert.equal(launched(w), false);
@@ -231,24 +263,25 @@ function hangingGame(w) {
     fs.writeFileSync(stub, `#!/usr/bin/env bash\necho $$ > "${w.root}/game-pid"\nexec sleep 60\n`, { mode: 0o755 });
     const kill = path.join(w.root, 'kill-game.sh');
     fs.writeFileSync(kill, `#!/usr/bin/env bash\necho killed >> "${w.root}/kill-ran"\nkill "$(cat "${w.root}/game-pid")"\n`, { mode: 0o755 });
-    return { X4_LAUNCH: stub, X4_KILL: kill, HH_SELFTEST_LIMIT: '2' };
+    return { X4_LAUNCH: stub, X4_KILL: kill, HH_SELFTEST_LIMIT: '1' };
 }
 
-test('kills X4 once a self-test run outlasts its limit, fails, and releases the game lock', () => {
+test('kills X4 once a self-test run outlasts its limit, fails, and releases the game lock', async () => {
     const w = world();
     const started = Date.now();
-    const r = run(w, ['--selftest'], hangingGame(w));
+    const r = await run(w, ['--selftest'], hangingGame(w));
     assert.notEqual(r.code, 0);
     assert.ok(Date.now() - started < 30000, 'it waited for the game instead of killing it');
-    assert.match(r.err, /self-test run outlasted its limit of 2 s: X4 killed/);
+    assert.ok(Date.now() - started >= 1000, 'it killed the game before the limit');
+    assert.match(r.err, /self-test run outlasted its limit of 1 s: X4 killed/);
     assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
     assert.equal(fs.existsSync(path.join(w.x4, 'game.lock')), false);
 });
 
-test('a self-test run that quits in time is not killed, and passes on the exit code', () => {
+test('a self-test run that quits in time is not killed, and passes on the exit code', async () => {
     const w = world();
     const kill = hangingGame(w).X4_KILL;
-    const r = run(w, ['--selftest'], { X4_KILL: kill, HH_SELFTEST_LIMIT: '30' });
+    const r = await run(w, ['--selftest'], { X4_KILL: kill, HH_SELFTEST_LIMIT: '30' });
     assert.equal(r.code, 0, r.err);
     assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
@@ -263,10 +296,10 @@ function loggingGame(w, lines) {
 
 // Showcase run 9: the player died mid-run, X4 started a new game and its autostart ran the whole
 // queue again until the limit. A death ends the run there instead.
-test('kills X4 when the player dies mid-run, and fails', () => {
+test('kills X4 when the player dies mid-run, and fails', async () => {
     const w = world();
     const started = Date.now();
-    const r = run(w, ['--selftest'], loggingGame(w, [
+    const r = await run(w, ['--selftest'], loggingGame(w, [
         "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)",
         '[General] 4134.98 Game Over - Player has died (killmethod=suffocated) at 01:08:54 (4135.0s)',
     ]));
@@ -276,109 +309,111 @@ test('kills X4 when the player dies mid-run, and fails', () => {
     assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
 });
 
-test('kills X4 when a second game starts mid-run, and fails', () => {
+test('kills X4 when a second game starts mid-run, and fails', async () => {
     const w = world();
     const start = "[Init   ] 0.00 Starting new game using gamestart 'hh_swi_selftest_showcase' in 8.00 (590967)";
-    const r = run(w, ['--selftest'], loggingGame(w, [start, '[Scripts] 5.01 *** test hq-spike: start', start]));
+    const r = await run(w, ['--selftest'], loggingGame(w, [start, '[Scripts] 5.01 *** test hq-spike: start', start]));
     assert.notEqual(r.code, 0);
     assert.match(r.err, /a new game started during the self-test run: X4 killed/);
     assert.equal(read(path.join(w.root, 'kill-ran')), 'killed\n');
 });
 
-test("a dead player in an earlier session's log doesn't end the run", () => {
+test("a dead player in an earlier session's log doesn't end the run", async () => {
     const w = world();
     const log = path.join(w.profile, 'debuglog.txt');
     fs.writeFileSync(log, '[General] 9.00 Game Over - Player has died (killmethod=suffocated)\n');
     fs.utimesSync(log, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
     const env = hangingGame(w);
-    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
-    const r = run(w, ['--selftest'], { ...env, HH_SELFTEST_LIMIT: '30' });
+    // The game runs for 20 polls, each of which would end the run on that old log
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 1\n', { mode: 0o755 });
+    const r = await run(w, ['--selftest'], { ...env, HH_SELFTEST_LIMIT: '30' });
     assert.equal(r.code, 0, r.err);
     assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
 
-test('a play session (no --selftest) is never killed', () => {
+test('a play session (no --selftest) is never killed', async () => {
     const w = world();
     const env = hangingGame(w);
-    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 3\n', { mode: 0o755 });
-    const r = run(w, ['--checks'], { ...env, HH_SELFTEST_LIMIT: '1' });
+    // The game outlasts a self-test run's limit
+    fs.writeFileSync(env.X4_LAUNCH, '#!/usr/bin/env bash\nsleep 2\n', { mode: 0o755 });
+    const r = await run(w, ['--checks'], { ...env, HH_SELFTEST_LIMIT: '1' });
     assert.equal(r.code, 0, r.err);
     assert.equal(fs.existsSync(path.join(w.root, 'kill-ran')), false);
 });
 
-test('without --checks, the check helper stays off even when it is not installed', () => {
+test('without --checks, the check helper stays off even when it is not installed', async () => {
     const ext = defaultExtensions();
     delete ext.hh_swi_checks;
     const w = world({ extensions: ext });
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     assert.match(read(path.join(w.profile, 'content.xml')), /<extension id="hh_swi_checks" enabled="false" \/>/);
 });
 
-test('refuses --checks while the check helper is not installed', () => {
+test('refuses --checks while the check helper is not installed', async () => {
     const ext = defaultExtensions();
     delete ext.hh_swi_checks;
     const w = world({ extensions: ext });
-    const r = run(w, ['--checks']);
+    const r = await run(w, ['--checks']);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /hh_swi_checks/);
     assert.equal(launched(w), false);
 });
 
-test('refuses an unknown argument without touching anything', () => {
+test('refuses an unknown argument without touching anything', async () => {
     const w = world();
-    const r = run(w, ['--check']);
+    const r = await run(w, ['--check']);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /--check/);
     assert.equal(launched(w), false);
     assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
 });
 
-test('refuses when an installed mod is in neither list, so nothing loads just by its default', () => {
+test('refuses when an installed mod is in neither list, so nothing loads just by its default', async () => {
     const w = world({ extensions: { ...defaultExtensions(), newmod: '<content id="some_new_mod" enabled="1">' } });
-    const r = run(w);
+    const r = await run(w);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /some_new_mod/);
     assert.equal(launched(w), false);
     assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
 });
 
-test("turns Protected UI Mode off in the profile's config.xml before launch, keeping the other settings", () => {
+test("turns Protected UI Mode off in the profile's config.xml before launch, keeping the other settings", async () => {
     const w = world();
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     assert.equal(read(path.join(w.profile, 'config.xml')),
         defaultConfig().replace('<uisafemode>true</uisafemode>', '<uisafemode>false</uisafemode>'));
 });
 
-test('adds uisafemode to a config.xml that has none', () => {
+test('adds uisafemode to a config.xml that has none', async () => {
     const w = world({ profileConfig: '<?xml version="1.0" encoding="UTF-8"?>\n<root>\n  <gamespeed>0.5</gamespeed>\n</root>\n' });
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     assert.equal(read(path.join(w.profile, 'config.xml')),
         '<?xml version="1.0" encoding="UTF-8"?>\n<root>\n  <gamespeed>0.5</gamespeed>\n  <uisafemode>false</uisafemode>\n</root>\n');
 });
 
-test('refuses while the profile has no config.xml yet', () => {
+test('refuses while the profile has no config.xml yet', async () => {
     const w = world({ profileConfig: null });
-    const r = run(w);
+    const r = await run(w);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /config\.xml/);
     assert.equal(launched(w), false);
 });
 
-test("refuses while the profile's own extensions folder isn't empty (it would load Head Hunter twice)", () => {
+test("refuses while the profile's own extensions folder isn't empty (it would load Head Hunter twice)", async () => {
     const w = world();
     fs.mkdirSync(path.join(w.profile, 'extensions', 'chillheadhunter'));
-    const r = run(w);
+    const r = await run(w);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /90000401.extensions/);
     assert.equal(launched(w), false);
 });
 
-test('starts the game in profile 90000401 from the install folder, holding the game lock while it runs', () => {
+test('starts the game in profile 90000401 from the install folder, holding the game lock while it runs', async () => {
     const w = world();
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(read(path.join(w.root, 'game-args')).trim().split('\n'),
         ['-skipintro', '-debug', 'all', '-logfile', 'debuglog.txt', '-scriptlogfiles', '-personalfolderid', '90000401']);
@@ -388,19 +423,19 @@ test('starts the game in profile 90000401 from the install folder, holding the g
     assert.match(lock, /^what=play 90000401$/m);
 });
 
-test('releases the game lock when the game ends, and passes on its exit code', () => {
+test('releases the game lock when the game ends, and passes on its exit code', async () => {
     const w = world();
-    const r = run(w, [], { STUB_EXIT: '3' });
+    const r = await run(w, [], { STUB_EXIT: '3' });
     assert.equal(r.code, 3);
     assert.equal(launched(w), true);
     assert.equal(fs.existsSync(path.join(w.x4, 'game.lock')), false);
 });
 
-test('waits its turn: with the lock held elsewhere it neither launches nor touches the profile', () => {
+test('waits its turn: with the lock held elsewhere it neither launches nor touches the profile', async () => {
     const w = world();
     const held = `token=someone-else\nwhat=game-test\nrepo=x4-swi-bounty-hunter\nbranch=main\npid=1\nhost=wsl\nstarted=2026-11-23T09:00:00Z\nheartbeat=0 2026-11-23T09:00:00Z\n`;
     fs.writeFileSync(path.join(w.x4, 'game.lock'), held);
-    const r = run(w);
+    const r = await run(w);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /game lock/);
     assert.equal(launched(w), false);
@@ -409,9 +444,9 @@ test('waits its turn: with the lock held elsewhere it neither launches nor touch
     assert.equal(read(path.join(w.profile, 'config.xml')), defaultConfig());
 });
 
-test("leaves swibh's, A Pirate's Life's and the root profile alone", () => {
+test("leaves swibh's, A Pirate's Life's and the root profile alone", async () => {
     const w = world();
-    const r = run(w);
+    const r = await run(w);
     assert.equal(r.code, 0, r.err);
     for (const other of ['90000201', '90000301']) {
         assert.deepEqual(fs.readdirSync(path.join(w.profiles, other)), ['content.xml']);
@@ -422,11 +457,11 @@ test("leaves swibh's, A Pirate's Life's and the root profile alone", () => {
 });
 
 for (const [folder, id] of [['chillheadhunter', 'ws_2992233767'], ['sn_mod_support_apis', 'ws_2042901274']]) {
-    test(`refuses while ${folder}'s installed content.xml is on by default (a reinstall reset it)`, () => {
+    test(`refuses while ${folder}'s installed content.xml is on by default (a reinstall reset it)`, async () => {
         const ext = defaultExtensions();
         ext[folder] = `<content id="${id}" name="x"${folder === 'chillheadhunter' ? ' enabled="1"' : ''}>`;
         const w = world({ extensions: ext });
-        const r = run(w);
+        const r = await run(w);
         assert.notEqual(r.code, 0);
         assert.match(r.err, new RegExp(`${folder}.*enabled="0"`));
         assert.equal(launched(w), false);
@@ -450,9 +485,9 @@ const onlyDuringGame = (w) => {
     return fs.existsSync(p) ? read(p) : null;
 };
 
-test('with --selftest and --only, the game runs with the named ids in a generated MD script, removed after', () => {
+test('with --selftest and --only, the game runs with the named ids in a generated MD script, removed after', async () => {
     const w = onlyWorld();
-    const r = run(w, ['--selftest=universe', '--only=19+ bailed', '--only=6/10 baddie victims', '--only=11, 12']);
+    const r = await run(w, ['--selftest=universe', '--only=19+ bailed', '--only=6/10 baddie victims', '--only=11, 12']);
     assert.equal(r.code, 0, r.err);
     assert.equal(onlyDuringGame(w), `<?xml version="1.0" encoding="utf-8"?>
 <!-- Generated by tools/play/play.sh for one partial self-test run (npm run selftest, its only option) and
@@ -473,33 +508,39 @@ test('with --selftest and --only, the game runs with the named ids in a generate
     assert.match(r.err, /partial run \(--only\): 3 tests/);
 });
 
-test('without --only, no generated script, and one left by a killed run is removed before launch', () => {
+test('without --only, no generated script, and one left by a killed run is removed before launch', async () => {
     const w = onlyWorld();
     fs.writeFileSync(onlyFile(w), '<mdscript/>\n');
-    const r = run(w, ['--selftest']);
+    const r = await run(w, ['--selftest']);
     assert.equal(r.code, 0, r.err);
     assert.equal(onlyDuringGame(w), null);
     assert.equal(fs.existsSync(onlyFile(w)), false);
 });
 
-test('the generated script is removed when X4 is killed past the limit too', () => {
+test('the generated script is removed when X4 is killed past the limit too', async () => {
     const w = onlyWorld();
     const env = hangingGame(w);
-    const r = run(w, ['--selftest', '--only=27'], env);
+    const r = await run(w, ['--selftest', '--only=27'], env);
     assert.notEqual(r.code, 0);
     assert.match(r.err, /outlasted its limit/);
     assert.equal(fs.existsSync(onlyFile(w)), false);
 });
 
-test('refuses --only without --selftest, or an id MD or XML would misread, without touching anything', () => {
+test('refuses --only without --selftest, or an id MD or XML would misread, without touching anything', async () => {
     for (const args of [['--only=27'], ['--checks', '--only=27'], ['--selftest', "--only=it's"], ['--selftest', '--only=a"b'],
         ['--selftest', '--only=a<b'], ['--selftest', '--only=a&b'], ['--selftest', '--only=a\\b'], ['--selftest', '--only=']]) {
         const w = onlyWorld();
-        const r = run(w, args);
+        const r = await run(w, args);
         assert.notEqual(r.code, 0, args.join(' '));
         assert.match(r.err, /--only/);
         assert.equal(launched(w), false);
         assert.equal(fs.existsSync(onlyFile(w)), false);
         assert.equal(fs.existsSync(path.join(w.profile, 'content.xml')), false);
     }
+});
+
+// 8 at a time: as fast as all at once, with less load on the test files that run beside it
+suite('play.sh', { concurrency: 8 }, () => {
+    queueRun = true;
+    for (const [name, fn] of tests) nodeTest(name, { skip }, fn);
 });

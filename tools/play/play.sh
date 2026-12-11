@@ -12,7 +12,8 @@ PROFILE="$X4_PROFILE_ROOT/$PROFILE_ID"
 #   --checks    also switch on the check helper hh_swi_checks (only while checks run, never in play)
 #   --selftest  a self-test run (implies --checks): switch on one self-test gamestart, whose
 #               autostart starts that game from the main menu; the helper runs every self-test and
-#               quits X4. X4 is killed if the run outlasts its limit (HH_SELFTEST_LIMIT seconds).
+#               quits X4. X4 is killed if the run outlasts its limit (HH_SELFTEST_LIMIT seconds;
+#               the game is checked every HH_SELFTEST_POLL seconds, 1 by default).
 #               showcase (the default) or universe; see docs/verification.md, "Self-test runs"
 #   --real-timings  with --selftest: also switch on hh_swi_selftest_real_timings, so the run has
 #               the helper's timing overrides off (Head Hunter's own timer, search and lifetime),
@@ -70,6 +71,17 @@ case $SELFTEST in
     universe) LIMIT=${HH_SELFTEST_LIMIT:-7200} ;;
 esac
 [ -z "$REAL" ] || LIMIT=${HH_SELFTEST_LIMIT:-43200}
+# How often, in seconds, a self-test run checks on the game (its exit, its log, its limit): once a
+# second for a real run, which takes minutes or hours; the tests set a fraction of a second
+POLL=${HH_SELFTEST_POLL:-1}
+if [ -n "$SELFTEST" ]; then
+    [[ $LIMIT =~ ^[1-9][0-9]*$ ]] \
+        || die "HH_SELFTEST_LIMIT=$LIMIT: give the limit in whole seconds, more than 0"
+    [[ $POLL =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ $POLL =~ [1-9] ]] \
+        || die "HH_SELFTEST_POLL=$POLL: give the poll interval in seconds, more than 0 (such as 1 or 0.05)"
+    # The limit is measured on EPOCHREALTIME's clock (bash 5): without it, X4 would never be killed
+    [ -n "${EPOCHREALTIME:-}" ] || die "a self-test run needs bash 5 or later (EPOCHREALTIME), for its limit"
+fi
 
 [ ! -e "$X4_PATH/extensions/swibh_tests" ] \
     || die "$X4_PATH/extensions/swibh_tests is left over from a killed swibh run; it hijacks the main menu. Remove it (or finish the swibh run) first"
@@ -238,13 +250,15 @@ run_ended() {
         return 1
     fi
 }
+# Wall-clock microseconds, for the limit: the polls alone would undercount it
+now_us() { echo "${EPOCHREALTIME/[.,]/}"; }
 launch &
 pid=$!
-waited=0
+deadline=$(( $(now_us) + LIMIT * 1000000 ))
 killed=''
 ended=''
 while kill -0 "$pid" 2>/dev/null; do
-    if [ "$waited" -ge "$LIMIT" ]; then
+    if [ "$(now_us)" -ge "$deadline" ]; then
         kill_game "$pid"
         killed=1
         break
@@ -253,8 +267,7 @@ while kill -0 "$pid" 2>/dev/null; do
         kill_game "$pid"
         break
     fi
-    sleep 1
-    waited=$((waited + 1))
+    sleep "$POLL"
 done
 wait "$pid" || status=$?
 if [ -n "$killed" ]; then
