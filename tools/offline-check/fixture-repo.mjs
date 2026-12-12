@@ -62,17 +62,20 @@ const tempDir = (prefix) => {
     return dir;
 };
 
-// A fixture repo: the patch and the check helper as they ship today (off, requiring what they
-// load after, each with the minimal roster), x4-allowlist.json (strict if on unless given), and the
-// given files over them. A given patch diff of Head Hunter's hunted script gets the roster replace
+// A fixture repo: a git repo (a .git folder, so core's discovery searches it as it does this one)
+// with the patch and the check helper as they ship today (off, requiring what they load after,
+// each with the minimal roster; the helper with a tests.xml, so discovery takes it for the test
+// extension), x4-allowlist.json (strict if on unless given), and the given files over them. A given patch diff of Head Hunter's hunted script gets the roster replace
 // unless it has its own; a given helper script is taken as it is.
 export function repo(files = {}, allowlist = { strictIf: true, entries: [] }) {
     const root = tempDir('hh-check-repo-');
+    fs.mkdirSync(path.join(root, '.git'));
     const hunted = `${PATCH_DIR}/${HUNTED}`;
     const all = {
         [`${PATCH_DIR}/content.xml`]: content(PATCH_ID, [[HH], [SWI], [NUKES, true]]),
         [`${HELPER_DIR}/content.xml`]: content(HELPER_ID, [[PATCH_ID], [HH], [SWI], [NUKES], ['x4modkit_harness', true]]),
         [HELPER_MD]: HELPER_ROSTER,
+        [`${HELPER_DIR}/tests.xml`]: '<tests marker="[hh-swi-test]"/>',
         'x4-allowlist.json': JSON.stringify(allowlist),
         ...files,
         [hunted]: withRosterReplace(files[hunted] ?? '<diff></diff>'),

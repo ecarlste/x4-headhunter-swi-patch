@@ -96,7 +96,7 @@ A run of every self-test in a full SWI game on a standard start. The full pass i
 _Avoid_: full tier, slow tests
 
 **Patch-off run**:
-A universe run of the current self-tests with the patch's fixes taken out. Every self-test that proves a patch fix must fail in it; the others aren't judged, since without the patch much of Head Hunter is dead on SWI. It re-proves many patch-fix tests at once, as after a rewrite; a new fix's test is still seen failing on a build without only that fix.
+A universe run of the current self-tests with the patch's fixes taken out. Every self-test that proves a patch fix and runs in a universe game must fail in it; the others aren't judged, since without the patch much of Head Hunter is dead on SWI. It re-proves many patch-fix tests at once, as after a rewrite; a new fix's test is still seen failing on a build without only that fix.
 _Avoid_: seen-to-fail run, baseline run
 
 **Log reader**:
@@ -112,11 +112,11 @@ The `x4-modkit` package the offline check and the log reader run on. It reads th
 _Avoid_: modkit, the library
 
 **Stack**:
-The layers the game loads, in order: vanilla, the installed mods the checked extensions depend on, then the checked extensions themselves (the patch, the check helper over it, a self-test extension over the helper). The checks read every file as the stack merges it.
+The layers the game loads, in order: vanilla, the installed mods the checked extensions depend on, then the checked extensions themselves (the patch, the check helper over it). The checks read every file as the stack merges it.
 _Avoid_: load list, mod list
 
 **Judged layer**:
-A layer of the stack whose problems a check fails: the patch and the check helper (or a self-test extension) in the offline check (all of them in one report in its reference check), and Head Hunter, the patch, the check helper and the self-test extensions in the log reader. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
+A layer of the stack whose problems a check fails: the patch and the check helper in the offline check, and Head Hunter, the patch and the check helper in the log reader and in a self-test run's log check. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
 _Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:

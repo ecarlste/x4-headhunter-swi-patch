@@ -1,8 +1,8 @@
-// Tests for npm run check, spawned as a user runs it, in a fixture repo (the patch, the check
-// helper and the self-test extensions at their repo folders, plus x4-allowlist.json) over a
-// fixture install from x4-modkit/testing. Every file is hand-written, never Head Hunter's.
-// Core's own behaviour is pinned by core's tests; these prove the command wires it: the explicit
-// stack, every load order, strict if from the allowlist file and the layer-files check, with one
+// Tests for npm run check, spawned as a user runs it, in a fixture repo (the patch and the check
+// helper, the test extension, at their repo folders, plus x4-allowlist.json) over a fixture
+// install from x4-modkit/testing. Every file is hand-written, never Head Hunter's.
+// Core's own behaviour is pinned by core's tests; these prove the command wires it: core's
+// discovery of the stack, every load order, strict if from the allowlist file and the layer-files check, with one
 // failing smoke case per bug core harvested from this repo.
 // Run: node --test tools/offline-check/
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { diff } from 'x4-modkit/testing';
-import { HH, HUNTED, MODS, NUKES, STARTS, SWI, content, install as fixtureInstall, repo, run } from './fixture-repo.mjs';
+import { HH, HUNTED, MODS, NUKES, SWI, content, install as fixtureInstall, repo, run } from './fixture-repo.mjs';
 
 // Head Hunter's hunted script as the fixtures have it: one cue with one action
 const hhHunted = `<mdscript name="HeadHunterHunted"><cues><cue name="Spawn"><actions><set_value name="$size" exact="1"/></actions></cue></cues></mdscript>`;
@@ -28,6 +28,17 @@ test('passes the patch and the check helper when every op applies, printing the 
     assert.match(r.out, /patches check: PASS/);
     assert.match(r.out, /layer-files check: PASS/);
     assert.match(r.out, /> hh_swi_patch > hh_swi_checks/);
+});
+
+// The stack is core's discovery (x4-modkit ADR 0005): the one test extension (the helper, which
+// has tests.xml) on top, the one mod candidate (the patch) under it, both judged. A second
+// extension folder makes the mod ambiguous, so the check can't run rather than guess
+test("finds the stack by core's discovery: a second extension beside the patch leaves the mod ambiguous, so it can't check (exit 2)", async () => {
+    await using x4 = await install();
+    const r = await run(repo({ 'checks/hh_swi_other/content.xml': content('hh_swi_other', [['hh_swi_checks']]) }), x4);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /config-ambiguous-mod-path/);
+    assert.match(r.out, /hh_swi_other/);
 });
 
 test("says it couldn't check, and exits 2, when no install is configured", async () => {
@@ -124,38 +135,6 @@ test('#14: fails a patch whose dependency names a folder, not a content id', asy
     assert.match(r.out, /BAD patch\/hh_swi_patch: content\.xml: no dependency on ws_2992233767/);
 });
 
-// SWI's gamestarts.xml starts with a byte-order mark and replaces the root, keeping only its own
-// gamestart; a self-test gamestart is added after SWI, stacked on the check helper
-const swiStarts = { [STARTS]: `﻿${diff({ op: 'replace', sel: '/gamestarts', content: '<gamestarts><gamestart id="swi"/></gamestarts>' })}` };
-const showcase = (sel) => ({
-    'checks/hh_swi_selftest_showcase/content.xml': content('hh_swi_selftest_showcase', [[SWI], ['hh_swi_checks']]),
-    [`checks/hh_swi_selftest_showcase/${STARTS}`]: diff({ op: 'add', sel, pos: 'after', content: '<gamestart id="hh_swi_selftest_showcase"/>' }),
-});
-
-test("#42: checks a self-test extension's gamestarts diff on SWI's (byte-order mark and all), stacked on the check helper", async () => {
-    await using x4 = await install({ swi: swiStarts });
-    const ok = await run(repo(showcase("/gamestarts/gamestart[@id='swi']")), x4);
-    assert.equal(ok.code, 0, ok.out);
-    assert.match(ok.out, /> hh_swi_patch > hh_swi_checks > hh_swi_selftest_showcase/);
-    const gone = await run(repo(showcase("/gamestarts/gamestart[@id='v']")), x4);
-    assert.equal(gone.code, 1, gone.out);
-    assert.match(gone.out, /unallowed .*no-match.*hh_swi_selftest_showcase libraries\/gamestarts\.xml/);
-});
-
-test("#42: passes a self-test extension that ships no diff (the real-timings switch), still judging its own MD", async () => {
-    await using x4 = await install();
-    const timings = (cues) => ({
-        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
-        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': `<mdscript name="HH_SWI_Selftest_Real_Timings"><cues>${cues}</cues></mdscript>`,
-    });
-    const ok = await run(repo(timings('<cue name="On"/>')), x4);
-    assert.equal(ok.code, 0, ok.out);
-    assert.match(ok.out, /patches check: nothing to check in hh_swi_selftest_real_timings/);
-    const twice = await run(repo(timings('<cue name="On"/><cue name="On"/>')), x4);
-    assert.equal(twice.code, 1, twice.out);
-    assert.match(twice.out, /unallowed .*duplicate-cue.*hh_swi_selftest_real_timings/);
-});
-
 test("fails a check helper MD script that names a cue twice, through core's layer-files check", async () => {
     await using x4 = await install();
     const r = await run(repo({ 'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="A"/><cue name="A"/></cues></mdscript>' }), x4);
@@ -185,37 +164,6 @@ test('#61: fails a patch that names a faction no layer defines, through core\'s 
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /references check: FAIL/);
     assert.match(r.out, /unallowed .*faction.*gone.*hh_swi_patch/);
-});
-
-// A self-test extension names the check helper's cues (the real-timings switch sets
-// md.HH_SWI_Checks.Fast), so the reference check covers each one too, stacked on the helper
-test('#61: fails a self-test extension that names a check helper cue that is gone', async () => {
-    await using x4 = await install();
-    const timings = (cue) => ({
-        'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="Fast"/><cue name="Roster"><actions><set_value name="$factions" exact="[faction.a]"/></actions></cue></cues></mdscript>',
-        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
-        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': `<mdscript name="HH_SWI_Selftest_Real_Timings"><cues><cue name="On"><actions><cancel_cue cue="md.HH_SWI_Checks.${cue}"/></actions></cue></cues></mdscript>`,
-    });
-    const ok = await run(repo(timings('Fast')), x4);
-    assert.equal(ok.code, 0, ok.out);
-    const r = await run(repo(timings('Gone')), x4);
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /references check: FAIL/);
-    assert.match(r.out, /unallowed .*Gone.*hh_swi_selftest_real_timings/);
-});
-
-// The self-test extensions never load together (showcase and universe are separate starts), so
-// each one's references resolve in its own stack, not in another's
-test("#61: fails a self-test extension that names a cue only another self-test extension defines", async () => {
-    await using x4 = await install();
-    const r = await run(repo({
-        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
-        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': '<mdscript name="HH_SWI_Selftest_Real_Timings"><cues><cue name="On"/></cues></mdscript>',
-        'checks/hh_swi_selftest_showcase/content.xml': content('hh_swi_selftest_showcase', [[SWI], ['hh_swi_checks']]),
-        'checks/hh_swi_selftest_showcase/md/hh_swi_selftest_showcase.xml': '<mdscript name="HH_SWI_Selftest_Showcase"><cues><cue name="Go"><actions><cancel_cue cue="md.HH_SWI_Selftest_Real_Timings.On"/></actions></cue></cues></mdscript>',
-    }), x4);
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /unallowed .*On.*hh_swi_selftest_showcase/);
 });
 
 // The content.xml policy (repo-specific, on core's parseContentXml): each extension ships off, and

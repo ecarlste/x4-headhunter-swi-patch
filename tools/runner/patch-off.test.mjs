@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseContentXml, resolveConfig } from 'x4-modkit';
-import { HELPER_DIR, JUDGED_IDS, PATCH_DIR, PATCH_FIX_IDS, PATCH_OFF_DIR, selftestDirs } from '../ids.mjs';
+import { HELPER_DIR, JUDGED_IDS, PATCH_DIR, PATCH_FIX_IDS, PATCH_OFF_DIR } from '../ids.mjs';
 import { isolatedEnv } from '../isolated-env.mjs';
 import { fakeRunner } from './fake-runner.mjs';
 import { runRecord } from './run-record-fixture.mjs';
@@ -26,23 +26,24 @@ test("the stub patch is only a content.xml with the patch's id and dependencies"
     assert.equal(path.basename(PATCH_OFF_DIR), patch.id);
 });
 
-// Core's mod discovery (resolveConfig with no X4_MOD_PATH), on a copy of the repo's extensions
-// at their paths: this checkout's own x4.env, or the main checkout's, may set X4_MOD_PATH and skip
-// discovery, so the copy has no x4.env and an empty home
-test("core's mod discovery never takes the stub for a mod candidate", () => {
+// Core's discovery (resolveConfig with no X4_MOD_PATH), on a copy of every content.xml and
+// tests.xml the repo has, at their paths: this checkout's own x4.env, or the main checkout's, may
+// set X4_MOD_PATH and skip discovery, so the copy has no x4.env and an empty home. npm run check,
+// npm run log and the MCP tools rely on it finding the patch alone as the mod and the helper as
+// the one test extension (spec #60), and on never taking the stub for a mod candidate
+test("core's discovery finds the patch as the mod and the helper as the test extension, never the stub", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-discovery-'));
     try {
         fs.mkdirSync(path.join(root, '.git'));
-        for (const dir of [PATCH_DIR, HELPER_DIR, PATCH_OFF_DIR, ...selftestDirs(REPO)]) {
-            for (const file of ['content.xml', 'tests.xml']) {
-                if (!fs.existsSync(path.join(REPO, dir, file))) continue;
-                fs.mkdirSync(path.join(root, dir), { recursive: true });
-                fs.copyFileSync(path.join(REPO, dir, file), path.join(root, dir, file));
-            }
+        // the glob skips dot-folders, so the stub is added by name
+        const files = [...fs.globSync('**/{content,tests}.xml', { cwd: REPO, exclude: (name) => name === 'node_modules' }), path.join(PATCH_OFF_DIR, 'content.xml')];
+        for (const file of files) {
+            fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+            fs.copyFileSync(path.join(REPO, file), path.join(root, file));
         }
-        const { modCandidates } = resolveConfig(root, { env: { HOME: root, XDG_CONFIG_HOME: root } });
-        assert.ok(modCandidates.includes(path.join(root, PATCH_DIR, 'content.xml')), `the patch isn't a candidate: ${modCandidates}`);
-        assert.ok(!modCandidates.includes(path.join(root, PATCH_OFF_DIR, 'content.xml')), 'the stub is a mod candidate');
+        const { modCandidates, testExtensions } = resolveConfig(root, { env: { HOME: root, XDG_CONFIG_HOME: root } });
+        assert.deepEqual(modCandidates, [path.join(root, PATCH_DIR, 'content.xml')]);
+        assert.deepEqual(testExtensions, [path.join(root, HELPER_DIR)]);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

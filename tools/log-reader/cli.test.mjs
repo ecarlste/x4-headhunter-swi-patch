@@ -1,7 +1,9 @@
 // Tests for the log reader (npm run log, the checklist's failure rule), spawned as a user runs it
 // on hand-written fixture logs, with the repo's x4-allowlist.json and its patch and check helper
 // over a fixture install (fixture-install.mjs). Core's own log check is pinned by core's tests;
-// these prove the command wires it: the judged layers, the known-harmless list, the self-test verdicts.
+// these prove the command wires it: core's discovery of the stack, the judged layers (Head Hunter,
+// the patch and the helper) and the known-harmless list. Self-test verdicts are x4-mod-runner's
+// (its run record, spec #60), never the reader's.
 // The reader only reads: the logs here are fixtures in this folder.
 // Run: node --test tools/log-reader/
 import { after, test } from 'node:test';
@@ -75,16 +77,6 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^4 failing$/m);
 });
 
-// The self-test extensions are judged too: a run's gamestart patch error or the real-timings
-// switch's MD error fails the log like the helper's own (#71)
-test("a self-test extension's errors fail the run: its patch error and its MD script's", () => {
-    const r = run([fixture('selftest-ext-errors.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 2: .*in patch file 'extensions\\hh_swi_selftest_showcase\\/m);
-    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Selftest_Real_Timings\.Init: /m);
-    assert.match(r.out, /^2 failing$/m);
-});
-
 test("errors from other mods and the game don't fail the run: SWI's own, an unknown mod's, the game's", () => {
     const r = run([fixture('other-mods.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
@@ -132,87 +124,22 @@ test('the known-harmless lines pass, each listed with the reason from x4-allowli
     assert.match(r.out, /^0 failing$/m);
 });
 
-// Self-test runs (spec #42, "Verdict lines"): each test's start and its one verdict, and the
-// run's closing "test run:" line
-test("a self-test run's verdicts are listed, and a run of PASSes with its closing line passes; the autostart lines print in order", () => {
-    const r = run([fixture('selftest-pass.txt')]);
+// The reader reads no verdicts (spec #60): a self-test's lines, whatever their marker, are only
+// lines; a FAIL among them fails nothing, and no self-test summary is printed
+test("a self-test's verdict lines are only lines: a FAIL verdict doesn't fail the log, and no self-test summary is printed", () => {
+    const r = run([fixture('verdict-lines.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /^2: .*\[hh-swi-check\] autostart: starting gamestart hh_swi_selftest_showcase$/m);
-    assert.match(r.out, /^self-tests: 2 passed, 0 failed, 0 skipped$/m);
-    assert.match(r.out, /^ {2}PASS hq-spike \(line 6\): hapes eligible and a hunter spawns in Coruscant \/ hapes eligible, hunter XYZ-123 in Coruscant$/m);
-    assert.match(r.out, /^ {2}PASS 19\+ destroyed \(line 8\): /m);
+    assert.match(r.out, /^3: .*\[hh-swi-check\] test hq-spike: FAIL: /m);
+    assert.doesNotMatch(r.out, /self-tests:|has no verdict|no closing/);
     assert.match(r.out, /^0 failing$/m);
 });
 
-test('each FAIL verdict counts as a failing line; a SKIP is listed but does not fail', () => {
-    const r = run([fixture('selftest-fail.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 3: .*test hq-spike: FAIL: /m);
-    assert.match(r.out, /^ {2}FAIL hq-spike \(line 3\): .*timed out waiting for the hunter pick$/m);
-    assert.match(r.out, /^ {2}SKIP 19\+ bailed \(line 5\): an eligible roster HQ \/ none in this game$/m);
-    assert.match(r.out, /^self-tests: 0 passed, 1 failed, 1 skipped$/m);
-    assert.match(r.out, /^1 failing$/m);
-});
-
-test("a test that started with no verdict, and a run with no closing 'test run:' line, fail the log", () => {
-    const r = run([fixture('selftest-stalled.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 4: test 19\+ sold started and has no verdict$/m);
-    assert.match(r.out, /^FAIL: the self-test run has no closing 'test run:' line \(it stalled, or X4 quit or was killed\)$/m);
-    assert.match(r.out, /^2 failing$/m);
-});
-
-test('a PASS verdict does not cover an MD error in the self-tests: the error still fails the log', () => {
-    const r = run([fixture('selftest-pass-with-error.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Tests\.HQ_Spike/m);
-    assert.match(r.out, /^ {5}\* Expression: \$hq\.sector$/m);
-    assert.match(r.out, /^ {2}PASS hq-spike \(line 7\): a \/ b$/m);
-    assert.match(r.out, /^1 failing$/m);
-});
-
-test("a verdict on an error line core fails still counts as the test's verdict: the error fails once, the test has its verdict", () => {
-    const r = run([fixture('selftest-verdict-on-error.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 4: .*Error in MD cue md\.HH_SWI_Checks\.Log<inst:1c>: \[hh-swi-check\] test hq-spike: PASS: a \/ b$/m);
-    assert.doesNotMatch(r.out, /has no verdict/);
-    assert.match(r.out, /^self-tests: 1 passed, 0 failed, 0 skipped$/m);
-    assert.match(r.out, /^ {2}PASS hq-spike \(line 4\): a \/ b$/m);
-    assert.match(r.out, /^1 failing$/m);
-});
-
-test('a log with no self-tests in it prints no self-test summary', () => {
-    const r = run([fixture('clean.txt')]);
-    assert.doesNotMatch(r.out, /self-tests:/);
-});
-
-// A partial run (npm run selftest --only): the tests not named log SKIP "not in --only"; they
-// are expected, not failing, and the last line says the run is partial, so never a verdict
-test("a partial run's not-in-only skips don't fail it, are counted not listed, and its last line says it is partial", () => {
-    const r = run([fixture('selftest-partial.txt')]);
+// The helper's own Lua logs its map self-test lines through DebugError, so they land on [=ERROR=]
+// (the showcase tier run of 2026-12-11): they print in order and fail nothing
+test("the helper's own Lua lines on [=ERROR=] print in order and don't fail the log", () => {
+    const r = run([fixture('helper-lua.txt')]);
     assert.equal(r.code, 0, r.out + r.err);
-    assert.match(r.out, /^self-tests: 1 passed, 0 failed, 3 skipped$/m);
-    assert.match(r.out, /^ {2}PASS 6\/10 baddie victims \(line 8\): a \/ b$/m);
-    assert.match(r.out, /^ {2}SKIP 9 Classic Baddies \(line 10\): an eligible baddie \/ none in this game$/m);
-    assert.doesNotMatch(r.out, /^ {2}SKIP 19\+ destroyed/m);
-    assert.match(r.out, /^ {2}2 not in --only \(skipped, not listed\)$/m);
-    assert.equal(r.out.trimEnd().split('\n').at(-1), '0 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
-});
-
-test('a FAIL in a partial run still fails it', () => {
-    const r = run([fixture('selftest-partial-fail.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 10: .*test 9 Classic Baddies: FAIL: c \/ d$/m);
-    assert.equal(r.out.trimEnd().split('\n').at(-1), '1 failing, in a partial run (--only): not a verdict; the final commit needs full runs');
-});
-
-// Showcase run 9: the player died in a space suit mid-run. A run that loses the player's ship
-// (the runner's guard logs the ejection) or the player fails, whatever its verdicts.
-test("the player's ejection and the player's death each fail the log", () => {
-    const r = run([fixture('selftest-player-lost.txt')]);
-    assert.equal(r.code, 1, r.out + r.err);
-    assert.match(r.out, /^FAIL 4: .*the player was ejected into a space suit during test hq-spike/m);
-    assert.match(r.out, /^FAIL 7: .*Game Over - Player has died/m);
-    assert.match(r.out, /^FAIL 6: test 20 give-up started and has no verdict$/m);
-    assert.match(r.out, /^4 failing$/m);
+    assert.match(r.out, /^2: .*\[hh-swi-check\] self-tests: map closed$/m);
+    assert.match(r.out, /^3: .*\[hh-swi-check\] self-tests: map was not open$/m);
+    assert.match(r.out, /^0 failing$/m);
 });

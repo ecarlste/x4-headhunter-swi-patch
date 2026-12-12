@@ -6,13 +6,11 @@
 
      A run: npm run selftest runs a tier of tests.xml (at the helper's root) through
      x4-mod-runner's harness (spec #60); the harness section below is this script's side of it.
-     Adding or porting a test: docs/agents/selftest-implementer.md. The old runner (Tests.$list,
-     Runner, Autostart, Start_Run, Next_Test, Report, SETA_Waits, Keep_Player_Safe, Quit, the
-     menu row) stays until #85 and never runs in a harness run; its tests signal Report once
-     and time out on multiples of Timing.$timer and Timing.$lifetime (Sure_Kill's limits are
-     fixed: a kill waits on combat, not on HunterTimer). A test on the harness says so in its
-     section's heading. A cue that signals Head Hunter runs from a sub-cue, so the test's
-     listening cues are already active when Head Hunter's instant signals come back.
+     Adding a test: docs/agents/selftest-implementer.md. A test's own phases wait on multiples
+     of Timing.$timer and Timing.$lifetime (Sure_Kill's limits are fixed: a kill waits on combat,
+     not on HunterTimer); its limit is in tests.xml. A cue that signals Head Hunter runs from a
+     sub-cue, so the test's listening cues are already active when Head Hunter's instant signals
+     come back.
 
      Shared fixtures: Make_Ship (every fixture ship), Hunt_Fixture (an HQ), Clear_Fixtures,
      Weaken_And_Attack (a board kill, finished by Sure_Kill), Strike_Until_Hit (small credited
@@ -28,7 +26,7 @@
        LC_     8c (L_Capture)                    BK_     6/10, 9 (Baddie_Kills)
        H4_-H7_ H4-H7 (the helper's rows)         ML_     11, 12 (Map_Labels)
        PX_     13 (Proximity)                    CL_     14 (NPC_Claims)
-       HG_     the hunter group rows' tests and their shared HG_Fixture, HG_End, HG_Clear
+       HG_     the hunter group rows' tests and their shared HG_Fixture, HG_Clear
        HG_SC_  19 roster, 19 lost sector, 22, 23, carrier (HG_Spawn_Check)
        HG_NH_  19 no HQ (HG_No_HQ)               HG_GU_  20 give-up (HG_Give_Up)
        HG_FO_  20 follow (HG_Follow)             HG_CT_  21 (HG_Contact)
@@ -54,7 +52,7 @@
          phases (a wait that ends a phase, not the test): $timer is HunterTimer's interval (1 min
          on fast timings, 10 min on Head Hunter's own), $lifetime the hunter lifetime (10 min or
          45 min). Set when the run is ready, from md.HH_SWI_Checks.Fast.$on, which no test
-         changes; the old runner (Next_Test, until #85) sets them too -->
+         changes -->
     <cue name="Timing" namespace="this">
       <actions>
         <set_value name="$timer" exact="1min"/>
@@ -111,9 +109,9 @@
     </cue>
 
     <!-- A test's one result, to the harness: Result 'PASS', 'FAIL' or 'SKIP', and the detail
-         '<Expected> / <Saw>', as the old runner logged it. The harness logs it and signals
-         Test_Ended within this call, so the test's Test_Ended listener clears its fixtures and
-         cancels its instance before the next action: make it the reporting cue's last action -->
+         '<Expected> / <Saw>'. The harness logs it and signals Test_Ended within this call, so
+         the test's Test_Ended listener clears its fixtures and cancels its instance before the
+         next action: make it the reporting cue's last action -->
     <library name="Harness_Report" purpose="run_actions">
       <params>
         <param name="Result"/>
@@ -125,93 +123,6 @@
       </actions>
     </library>
 
-    <!-- ===== The test list ===== -->
-
-    <!-- $id is the test's name in its verdict lines, r<row>[-<variant>] since #87 (spec #60), as
-         tests.xml names it; $row its row in docs/verification.md (the menu runs a row's tests);
-         $runs the runs it can run in, which a port keeps as its tiers in tests.xml. The old
-         runner's list, until #85: a port leaves its line here as it is -->
-    <cue name="Tests" namespace="this">
-      <actions>
-        <set_value name="$list" exact="[
-          table[$id = 'hq-spike', $row = 'hq-spike', $cue = HQ_Spike, $runs = ['showcase']],
-          table[$id = 'r19p-destroyed', $row = '19+', $cue = Stand_Down, $ending = 'destroyed', $runs = ['showcase', 'universe']],
-          table[$id = 'r19p-changed-owner', $row = '19+', $cue = Stand_Down, $ending = 'changed owner', $runs = ['showcase', 'universe']],
-          table[$id = 'r19p-bailed', $row = '19+', $cue = Stand_Down, $ending = 'bailed', $runs = ['showcase', 'universe']],
-          table[$id = 'r27', $row = '27', $cue = UI_Tab, $runs = ['showcase', 'universe']],
-          table[$id = 'r28', $row = '28', $cue = UI_Sectors, $runs = ['universe']],
-          table[$id = 'rfix', $row = 'fix', $cue = Fix_Row, $runs = ['showcase', 'universe']],
-          table[$id = 'r1-4', $row = '1, 4', $cue = General_Bounty, $check = 'base', $multiplier = 1.0, $gainrep = true, $runs = ['showcase']],
-          table[$id = 'r2', $row = '2', $cue = General_Bounty, $check = 'owner', $multiplier = 1.0, $gainrep = true, $runs = ['showcase']],
-          table[$id = 'r3-2x', $row = '3', $cue = General_Bounty, $check = 'double', $multiplier = 2.0, $gainrep = true, $runs = ['showcase']],
-          table[$id = 'r3-0x', $row = '3', $cue = General_Bounty, $check = 'none', $multiplier = 0.0, $gainrep = true, $runs = ['showcase']],
-          table[$id = 'r5', $row = '5', $cue = General_Bounty, $check = 'norep', $multiplier = 1.0, $gainrep = false, $runs = ['showcase']],
-          table[$id = 'r15a', $row = '15a', $cue = Payout_Voice, $withrep = true, $runs = ['showcase', 'universe']],
-          table[$id = 'r15b', $row = '15b', $cue = Payout_Voice, $withrep = false, $runs = ['showcase', 'universe']],
-          table[$id = 'r7-claim', $row = '7', $cue = Claim_Pays, $runs = ['showcase', 'universe']],
-          table[$id = 'r8a', $row = '8a', $cue = Bail_Pays, $hit = true, $size = class.ship_m, $runs = ['showcase', 'universe']],
-          table[$id = 'r8b', $row = '8b', $cue = Bail_Pays, $hit = false, $size = class.ship_s, $runs = ['showcase', 'universe']],
-          table[$id = 'r8c', $row = '8c', $cue = L_Capture, $runs = ['showcase', 'universe']],
-          table[$id = 'r6-10-lawful', $row = '6/10', $cue = Baddie_Kills, $plan = 'lawful', $runs = ['showcase', 'universe']],
-          table[$id = 'r6-10-baddie-victims', $row = '6/10', $cue = Baddie_Kills, $plan = 'baddie victims', $runs = ['universe']],
-          table[$id = 'r9-classic-baddies', $row = '9', $cue = Baddie_Kills, $plan = 'classic baddies', $runs = ['showcase', 'universe']],
-          table[$id = 'r9-option-text', $row = '9', $cue = Option_Text_112, $runs = ['showcase', 'universe']],
-          table[$id = 'rC2', $row = 'C2', $cue = Load_Check, $runs = ['showcase', 'universe']],
-          table[$id = 'rH1', $row = 'H1', $cue = Helper_Loads, $runs = ['showcase', 'universe']],
-          table[$id = 'rH3', $row = 'H3', $cue = Menu_Check, $runs = ['showcase', 'universe']],
-          table[$id = 'rH4', $row = 'H4', $cue = Make_Wanted_Check, $runs = ['showcase', 'universe']],
-          table[$id = 'rH5', $row = 'H5', $cue = Print_Check, $runs = ['showcase', 'universe']],
-          table[$id = 'rH6', $row = 'H6', $cue = Spawn_Check, $runs = ['showcase', 'universe']],
-          table[$id = 'rH7', $row = 'H7', $cue = Spawn_Wanted_Check, $runs = ['showcase']],
-          table[$id = 'r11-12', $row = '11, 12', $cue = Map_Labels, $runs = ['showcase', 'universe']],
-          table[$id = 'r13', $row = '13', $cue = Proximity, $runs = ['showcase', 'universe']],
-          table[$id = 'r14', $row = '14', $cue = NPC_Claims, $runs = ['showcase', 'universe']],
-          table[$id = 'r16-17', $row = '16, 17', $cue = Board, $runs = ['showcase', 'universe']],
-          table[$id = 'r18', $row = '18', $cue = Board_Text, $runs = ['showcase', 'universe']],
-          table[$id = 'r19-roster', $row = '19', $cue = HG_Spawn_Check, $check = 'roster', $runs = ['showcase', 'universe']],
-          table[$id = 'r19-no-hq', $row = '19', $cue = HG_No_HQ, $runs = ['showcase']],
-          table[$id = 'r19-lost-sector', $row = '19', $cue = HG_Spawn_Check, $check = 'lost sector', $runs = ['showcase', 'universe']],
-          table[$id = 'r20-follow', $row = '20', $cue = HG_Follow, $runs = ['universe']],
-          table[$id = 'r21', $row = '21', $cue = HG_Contact, $runs = ['showcase', 'universe']],
-          table[$id = 'r22a', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [], $far = false, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
-          table[$id = 'r22b', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [class.ship_s, class.ship_s, class.ship_m], $far = false, $expect = table[$S = 2, $M = 2, $L = 0], $runs = ['showcase', 'universe']],
-          table[$id = 'r22c', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.trader, $fighter = false, $support = [class.ship_s, class.ship_s, class.ship_m], $far = true, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
-          table[$id = 'r22d', $row = '22', $cue = HG_Spawn_Check, $check = 'fleet', $size = class.ship_m, $tags = tag.military, $fighter = true, $support = [], $far = false, $expect = table[$S = 0, $M = 1, $L = 0], $runs = ['showcase', 'universe']],
-          table[$id = 'r23-1', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 100000Cr, $difficulty = 1, $runs = ['showcase', 'universe']],
-          table[$id = 'r23-2', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 1500000Cr, $difficulty = 2, $runs = ['showcase', 'universe']],
-          table[$id = 'r23-3', $row = '23', $cue = HG_Spawn_Check, $check = 'difficulty', $value = 6000000Cr, $difficulty = 3, $runs = ['showcase', 'universe']],
-          table[$id = 'rcarrier', $row = 'carrier', $cue = HG_Spawn_Check, $check = 'carrier', $runs = ['showcase', 'universe']],
-          table[$id = 'r24', $row = '24', $cue = HG_Payoff, $runs = ['showcase', 'universe']],
-          table[$id = 'r25-enabled', $row = '25', $cue = HG_Capturable, $capturable = true, $runs = ['showcase', 'universe']],
-          table[$id = 'r25-disabled', $row = '25', $cue = HG_Capturable, $capturable = false, $runs = ['showcase', 'universe']],
-          table[$id = 'r26-en', $row = '26 en', $cue = HG_Hunter_Kill, $runs = ['showcase', 'universe']],
-          table[$id = 'r20-give-up', $row = '20', $cue = HG_Give_Up, $runs = ['showcase', 'universe']],
-        ]"/>
-      </actions>
-    </cue>
-
-    <!-- ===== The runner ===== -->
-
-    <!-- The run's state: $queue (the entries to run), $index (the one running), the counts, $quit
-         (quit to the desktop at the end), $saved (the state each test may change, restored after
-         it) and $protected (the ships and space suits Keep_Player_Safe made unkillable for the
-         run); the limits' units are Timing's -->
-    <cue name="Runner" namespace="this">
-      <actions>
-        <set_value name="$running" exact="false"/>
-        <set_value name="$queue" exact="[]"/>
-        <set_value name="$index" exact="0"/>
-        <set_value name="$passed" exact="0"/>
-        <set_value name="$failed" exact="0"/>
-        <set_value name="$skipped" exact="0"/>
-        <set_value name="$quit" exact="false"/>
-        <set_value name="$saved" exact="table[]"/>
-        <set_value name="$protected" exact="[]"/>
-        <!-- A test waiting on Head Hunter's own timer or search (SETA_Waits) -->
-        <set_value name="$wait" exact="false"/>
-      </actions>
-    </cue>
-
     <!-- The run kind: 'showcase' on the showcase tier's gamestart (SWI's one-sector showcase
          galaxy), else 'universe' (the universe and real tiers). The tier says the run (spec #60):
          the harness's gamestart, not the galaxy -->
@@ -220,280 +131,6 @@
         <return value="if @md.X4Modkit_Harness.Run.$gamestart == 'hh_swi_test_showcase' then 'showcase' else 'universe'"/>
       </actions>
     </library>
-
-    <!-- A run from a self-test gamestart: once Head Hunter and the helper have set up their state
-         (or after 2 min, so a broken setup still ends in verdicts), every test this game can run,
-         then quit -->
-    <cue name="Autostart" namespace="this">
-      <conditions>
-        <event_cue_signalled cue="md.Setup.GameStart"/>
-        <check_value value="player.module == 'hh_swi_selftest_showcase' or player.module == 'hh_swi_selftest_universe'"/>
-      </conditions>
-      <actions>
-        <set_value name="$since" exact="player.age"/>
-      </actions>
-      <cues>
-        <cue name="Autostart_Ready" checkinterval="1s">
-          <conditions>
-            <check_value value="(global.$HeadHunterWantedTracker? and global.$HHAllWanted? and global.$HHAllPlayerWanted? and global.$HHHunters? and md.HH_SWI_Checks.Roster.state == cuestate.complete) or player.age gt $since + 120s"/>
-          </conditions>
-          <!-- Let the game settle after loading -->
-          <delay exact="5s"/>
-          <actions>
-            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: gamestart %s ready (Head Hunter wanted table %s, hunter group %s)'.[player.module, global.$HeadHunterWantedTracker?, global.$HHHunters?]"/>
-            <!-- A real-timings run (npm run selftest with its real-timings option, #30): the flag
-                 is hh_swi_selftest_real_timings' (checks/hh_swi_selftest_real_timings/); the run
-                 saves and restores the switch as it finds it here -->
-            <do_if value="@global.$HHSWISelftestRealTimings">
-              <set_value name="md.HH_SWI_Checks.Fast.$on" exact="false"/>
-              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: real timings (hh_swi_selftest_real_timings on): fast timings off: HunterTimer every 10 min at 25 percent, search give-up 20 min, lifetime 45 min; SETA on during the waits on them'"/>
-            </do_if>
-            <signal_cue_instantly cue="Start_Run" param="table[$row = null, $quit = true]"/>
-          </actions>
-        </cue>
-      </cues>
-    </cue>
-
-    <!-- Starts a run: event.param = table[$row (one row's tests, or null for all), $quit] -->
-    <cue name="Start_Run" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <do_if value="Runner.$running">
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: a run is already going, none started'"/>
-        </do_if>
-        <do_else>
-          <run_actions ref="Run_Kind" result="$kind"/>
-          <set_value name="$queue" exact="[]"/>
-          <set_value name="$names" exact="''"/>
-          <do_for_each name="$t" in="Tests.$list">
-            <do_if value="$t.$runs.indexof.{$kind} and (not event.param.$row or $t.$row == event.param.$row)">
-              <append_to_list name="$queue" exact="$t"/>
-              <set_value name="$names" exact="$names + (if $names == '' then '' else ', ') + $t.$id"/>
-            </do_if>
-          </do_for_each>
-          <set_value name="Runner.$queue" exact="$queue"/>
-          <set_value name="Runner.$index" exact="0"/>
-          <set_value name="Runner.$passed" exact="0"/>
-          <set_value name="Runner.$failed" exact="0"/>
-          <set_value name="Runner.$skipped" exact="0"/>
-          <!-- A partial run (npm run selftest with its only option): in a run from a self-test
-               gamestart, global.$HHSWISelftestOnly (the ids, set by hh_swi_selftest_only.xml,
-               which tools/play/play.sh writes in the installed helper for that run only) keeps
-               the named tests in the queue, in the list's order; each other one logs SKIP -->
-          <do_if value="event.param.$quit and @global.$HHSWISelftestOnly.count gt 0">
-            <set_value name="$named" exact="[]"/>
-            <set_value name="$names" exact="''"/>
-            <do_for_each name="$t" in="$queue">
-              <do_if value="global.$HHSWISelftestOnly.indexof.{$t.$id}">
-                <append_to_list name="$named" exact="$t"/>
-                <set_value name="$names" exact="$names + (if $names == '' then '' else ', ') + $t.$id"/>
-              </do_if>
-              <do_else>
-                <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test %s: SKIP: not in --only / not run (a partial run)'.[$t.$id]"/>
-                <set_value name="Runner.$skipped" operation="add"/>
-              </do_else>
-            </do_for_each>
-            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: partial run (--only): %s of %s tests run, %s skipped as not in --only'.[$named.count, $queue.count, $queue.count - $named.count]"/>
-            <set_value name="$queue" exact="$named"/>
-          </do_if>
-          <set_value name="Runner.$queue" exact="$queue"/>
-          <set_value name="Runner.$quit" exact="event.param.$quit"/>
-          <set_value name="Runner.$running" exact="true"/>
-          <set_value name="Runner.$saved" exact="table[$pin = @md.HH_SWI_Checks.Roster.$pin, $fast = @md.HH_SWI_Checks.Fast.$on, $hunters = @global.$HeadHunterHuntersEnabled, $shipmacro = if @player.ship.isclass.spacesuit then null else @player.ship.macro]"/>
-          <set_value name="Runner.$protected" exact="[]"/>
-          <run_actions ref="Keep_Player_Safe"/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s to run in the %s run: %s'.[$queue.count, $kind, if $names == '' then 'none' else $names]"/>
-          <signal_cue_instantly cue="Next_Test"/>
-        </do_else>
-      </actions>
-    </cue>
-
-    <!-- Starts the next test, or ends the run with its summary line -->
-    <cue name="Next_Test" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <!-- The test before is still Runner.$index: a player it left in a space suit is named -->
-        <run_actions ref="Keep_Player_Safe"/>
-        <set_value name="Runner.$index" operation="add"/>
-        <do_if value="Runner.$index le Runner.$queue.count">
-          <set_value name="$t" exact="Runner.$queue.{Runner.$index}"/>
-          <do_if value="@global.$HHHunters.count gt 0">
-            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s hunters were out before %s; destroyed'.[global.$HHHunters.count, $t.$id]"/>
-            <run_actions ref="Clear_Hunters"/>
-          </do_if>
-          <set_value name="Timing.$timer" exact="if @md.HH_SWI_Checks.Fast.$on then 1min else 10min"/>
-          <set_value name="Timing.$lifetime" exact="if @md.HH_SWI_Checks.Fast.$on then 10min else 45min"/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test %s: start'.[$t.$id]"/>
-          <signal_cue_instantly cue="$t.$cue" param="$t"/>
-        </do_if>
-        <do_else>
-          <set_value name="Runner.$running" exact="false"/>
-          <!-- A run from the menu leaves the player's ships as they were -->
-          <do_for_each name="$p" in="Runner.$protected">
-            <do_if value="@$p.exists">
-              <set_object_min_hull object="$p" exact="0"/>
-              <do_if value="$p.isclass.spacesuit">
-                <unpause_spacesuit_oxygen object="$p"/>
-              </do_if>
-            </do_if>
-          </do_for_each>
-          <set_value name="Runner.$protected" exact="[]"/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test run: %s passed, %s failed, %s skipped'.[Runner.$passed, Runner.$failed, Runner.$skipped]"/>
-          <do_if value="Runner.$quit">
-            <signal_cue cue="Quit"/>
-          </do_if>
-        </do_else>
-      </actions>
-    </cue>
-
-    <!-- A test's verdict: event.param = table[$id, $verdict ('PASS', 'FAIL' or 'SKIP'), $expected,
-         $saw]. Logs it, restores the state the test may have changed, and moves on a moment
-         later (so its destroyed fixtures are gone) -->
-    <cue name="Report" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'test %s: %s: %s / %s'.[event.param.$id, event.param.$verdict, event.param.$expected, event.param.$saw]"/>
-        <do_if value="event.param.$verdict == 'PASS'">
-          <set_value name="Runner.$passed" operation="add"/>
-        </do_if>
-        <do_elseif value="event.param.$verdict == 'SKIP'">
-          <set_value name="Runner.$skipped" operation="add"/>
-        </do_elseif>
-        <do_else>
-          <set_value name="Runner.$failed" operation="add"/>
-        </do_else>
-        <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="@Runner.$saved.$pin"/>
-        <set_value name="md.HH_SWI_Checks.Fast.$on" exact="@Runner.$saved.$fast"/>
-        <set_value name="global.$HeadHunterHuntersEnabled" exact="@Runner.$saved.$hunters"/>
-        <set_value name="Runner.$wait" exact="false"/>
-        <signal_cue cue="Next_Test_Later"/>
-      </actions>
-    </cue>
-
-    <cue name="Next_Test_Later" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <delay exact="3s"/>
-      <actions>
-        <signal_cue_instantly cue="Next_Test"/>
-      </actions>
-    </cue>
-
-    <!-- A heartbeat each minute while a run goes, so a quiet log (hunters waiting out their
-         lifetime log nothing for ten minutes) can be told from a frozen game: the host's stall
-         check goes by these lines, not by the log's size -->
-    <cue name="Heartbeat" instantiate="true" checkinterval="60s" namespace="this">
-      <conditions>
-        <check_value value="Runner.$running"/>
-      </conditions>
-      <actions>
-        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: heartbeat at %s, test %s of %s (%s)'.[player.age, Runner.$index, Runner.$queue.count, @Runner.$queue.{Runner.$index}.$id]"/>
-      </actions>
-    </cue>
-
-    <!-- SETA during a real-timings run's long waits (#30): while a test waits on Head Hunter's own
-         timer (a pick at 25 percent each 10-minute tick) or search, marked by Runner.$wait (set
-         where the wait starts, cleared by Report), time warp is on; off again once the wait ends.
-         toggle_timewarp needs SETA in the player's inventory (both self-test gamestarts give
-         one) and its activation conditions (player.timewarp.available: no enemies near, no
-         conversation); when they fail, the wait runs at normal speed. Game-time limits are
-         unchanged by it. -->
-    <cue name="SETA_Waits" instantiate="true" checkinterval="10s" namespace="this">
-      <conditions>
-        <check_value value="@global.$HHSWISelftestRealTimings and (Runner.$running or player.timewarp.active)"/>
-      </conditions>
-      <actions>
-        <do_if value="Runner.$running and Runner.$wait and not player.timewarp.active and player.timewarp.available">
-          <toggle_timewarp/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: SETA on at %s for the wait in test %s (factor %s)'.[player.age, @Runner.$queue.{Runner.$index}.$id, player.timewarp.factor]"/>
-        </do_if>
-        <do_elseif value="not (Runner.$running and Runner.$wait) and player.timewarp.active">
-          <toggle_timewarp/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: SETA off at %s'.[player.age]"/>
-        </do_elseif>
-      </actions>
-    </cue>
-
-    <!-- The player stays alive through a run (showcase run 9: the player's ship was destroyed
-         between the fix test and H6, the player was ejected into a space suit and suffocated in
-         20 give-up, and X4 started a new game). The player's ship can't be destroyed while a run
-         goes (minimum hull 25%, as vanilla's invincibility does it); if the player is in a space
-         suit anyway, its oxygen is paused and the player is teleported into a new player-owned
-         ship (the macro the player started the run in, else an S fighter), and the line naming
-         the test that lost the ship fails the run's log (the log reader); once per space suit.
-         Run at the run's start, before each test, and on an ejection. -->
-    <library name="Keep_Player_Safe" purpose="run_actions">
-      <actions>
-        <set_value name="$ship" exact="@player.ship"/>
-        <do_if value="@$ship.isclass.spacesuit and not Runner.$protected.indexof.{$ship}">
-          <pause_spacesuit_oxygen object="$ship"/>
-          <set_object_min_hull object="$ship" exact="25"/>
-          <append_to_list name="Runner.$protected" exact="$ship"/>
-          <set_value name="$new" exact="null"/>
-          <do_if value="@Runner.$saved.$shipmacro">
-            <create_ship name="$new" macro="Runner.$saved.$shipmacro" sector="$ship.sector">
-              <owner exact="faction.player" overridenpc="true"/>
-              <loadout>
-                <level exact="0.5"/>
-              </loadout>
-              <safepos object="$ship" space="$ship.sector" x="300m" allowyaxis="false"/>
-            </create_ship>
-          </do_if>
-          <do_if value="not @$new.exists">
-            <get_ship_definition reference="$def" faction="faction.galempire" size="class.ship_s" tags="tag.military"/>
-            <do_if value="$def">
-              <create_ship name="$new" ref="$def" sector="$ship.sector">
-                <owner exact="faction.player" overridenpc="true"/>
-                <loadout>
-                  <level exact="0.5"/>
-                </loadout>
-                <safepos object="$ship" space="$ship.sector" x="300m" allowyaxis="false"/>
-              </create_ship>
-            </do_if>
-          </do_if>
-          <do_if value="@$new.exists">
-            <set_object_min_hull object="$new" exact="25"/>
-            <append_to_list name="Runner.$protected" exact="$new"/>
-            <teleport_player object="$new" control="true" instant="true" force="true"/>
-          </do_if>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: the player was ejected into a space suit during test %s: oxygen paused; teleported into %s %s %s'.[if Runner.$index gt 0 then @Runner.$queue.{Runner.$index}.$id else 'none (before the run)', @$new.idcode, @$new.knownname, @$new.exists]"/>
-        </do_if>
-        <do_elseif value="@$ship.exists and not Runner.$protected.indexof.{$ship}">
-          <set_object_min_hull object="$ship" exact="25"/>
-          <append_to_list name="Runner.$protected" exact="$ship"/>
-        </do_elseif>
-      </actions>
-    </library>
-
-    <!-- An ejection mid-run: a moment later (the player is in the space suit then) -->
-    <cue name="Player_Ejected" instantiate="true" namespace="this">
-      <conditions>
-        <event_player_ejected/>
-        <check_value value="Runner.$running"/>
-      </conditions>
-      <delay exact="1s"/>
-      <actions>
-        <run_actions ref="Keep_Player_Safe"/>
-      </actions>
-    </cue>
-
-    <cue name="Quit" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <!-- Give the log a moment to flush -->
-      <delay exact="3s"/>
-      <actions>
-        <quit_to_desktop/>
-      </actions>
-    </cue>
 
     <!-- ===== Fixtures ===== -->
 
@@ -3534,34 +3171,6 @@
       </actions>
     </library>
 
-    <!-- Ends a test: stops listening to the helper's log, puts the spawn dropdown's faction back
-         (SpawnFaction, when the test changed it), reports the verdict, clears Ships and cancels
-         Test (the test's instance) -->
-    <library name="Finish" purpose="run_actions">
-      <params>
-        <param name="Test"/>
-        <param name="Id"/>
-        <param name="Verdict"/>
-        <param name="Expected"/>
-        <param name="Saw"/>
-        <param name="Ships" default="[]"/>
-        <param name="SpawnFaction" default="null"/>
-      </params>
-      <actions>
-        <run_actions ref="Hear">
-          <param name="On" value="false"/>
-        </run_actions>
-        <do_if value="$SpawnFaction">
-          <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="$SpawnFaction"/>
-        </do_if>
-        <signal_cue_instantly cue="Report" param="table[$id = $Id, $verdict = $Verdict, $expected = $Expected, $saw = $Saw]"/>
-        <run_actions ref="Clear_Fixtures">
-          <param name="Ships" value="$Ships"/>
-        </run_actions>
-        <cancel_cue cue="$Test"/>
-      </actions>
-    </library>
-
     <!-- C2 (rC2; on the harness since #87): Head Hunter's PapaCue has run (its wanted table and
          board groups are there) and the patch's own script is loaded. The row's other half, no
          parse or patch error naming Head Hunter, the patch or the helper, is the run record's log
@@ -4957,32 +4566,6 @@
           </do_if>
         </do_else>
         <return value="$fx"/>
-      </actions>
-    </library>
-
-    <!-- Ends a hunter group test in the old runner (until its port): its one verdict (Report),
-         then HG_Clear, and Test cancelled, with its listening cues -->
-    <library name="HG_End" purpose="run_actions">
-      <params>
-        <param name="Test"/>
-        <param name="Id"/>
-        <param name="Verdict"/>
-        <param name="Expected"/>
-        <param name="Saw"/>
-        <param name="Ships"/>
-        <param name="Hunters" default="[]"/>
-        <param name="Station" default="null"/>
-        <param name="Restore" default="table[]"/>
-      </params>
-      <actions>
-        <signal_cue_instantly cue="Report" param="table[$id = $Id, $verdict = $Verdict, $expected = $Expected, $saw = $Saw]"/>
-        <run_actions ref="HG_Clear">
-          <param name="Ships" value="$Ships"/>
-          <param name="Hunters" value="$Hunters"/>
-          <param name="Station" value="$Station"/>
-          <param name="Restore" value="$Restore"/>
-        </run_actions>
-        <cancel_cue cue="$Test"/>
       </actions>
     </library>
 
@@ -6861,71 +6444,6 @@
           </actions>
         </cue>
       </cues>
-    </cue>
-
-    <!-- ===== Menu: "Run self-tests" in "HH SWI checks" (Fill_Menu in md/hh_swi_checks.xml) ===== -->
-
-    <!-- The row the dropdown has chosen (null: every test this game can run), and the choices -->
-    <cue name="Menu" namespace="this">
-      <actions>
-        <set_value name="$row" exact="null"/>
-        <set_value name="$rows" exact="[null]"/>
-      </actions>
-    </cue>
-
-    <!-- A dropdown of every test this game can run, or one row, and a button that runs the choice.
-         Never starts a run by itself. -->
-    <cue name="Add_Menu_Row" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <run_actions ref="Run_Kind" result="$kind"/>
-        <set_value name="$rows" exact="[null]"/>
-        <set_value name="$options" exact="[table[$text = 'All self-tests (%s run)'.[$kind]]]"/>
-        <do_for_each name="$t" in="Tests.$list">
-          <do_if value="$t.$runs.indexof.{$kind} and not $rows.indexof.{$t.$row}">
-            <append_to_list name="$rows" exact="$t.$row"/>
-            <append_to_list name="$options" exact="table[$text = 'Self-test ' + $t.$row]"/>
-          </do_if>
-        </do_for_each>
-        <set_value name="Menu.$rows" exact="$rows"/>
-        <set_value name="$start" exact="if Menu.$row then $rows.indexof.{Menu.$row} else 1"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Dropdown" param="table[
-          $col = 1,
-          $options = $options,
-          $startOption = if $start gt 0 then $start else 1,
-          $mouseOverText = 'The self-tests the button runs: every one this game can run, or one row',
-          $onDropDownConfirmed = Choose_Row,
-        ]"/>
-        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
-          $col = 2,
-          $text = table[$text = 'Run self-tests', $halign = 'center'],
-          $mouseOverText = 'Runs the chosen self-tests one at a time and logs their verdicts (test lines in debuglog.txt); the game is not quit',
-          $onClick = Button_Run_Self_Tests,
-        ]"/>
-      </actions>
-    </cue>
-
-    <!-- The dropdown's choice: event.param.$option_index into Menu.$rows -->
-    <cue name="Choose_Row" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <set_value name="Menu.$row" exact="@Menu.$rows.{event.param.$option_index}"/>
-        <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: chosen %s'.[if Menu.$row then 'row ' + Menu.$row else 'all']"/>
-      </actions>
-    </cue>
-
-    <cue name="Button_Run_Self_Tests" instantiate="true" namespace="this">
-      <conditions>
-        <event_cue_signalled/>
-      </conditions>
-      <actions>
-        <signal_cue_instantly cue="Start_Run" param="table[$row = Menu.$row, $quit = false]"/>
-      </actions>
     </cue>
 
   </cues>

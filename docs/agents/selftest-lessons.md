@@ -26,17 +26,17 @@ x4-modkit reads an MD or AI script's name from its first 4096 bytes. A script it
 
 ### Its own marker
 
-The harness logs under `[hh-swi-test]`, not the helper's `[hh-swi-check]`: the old runner's lines, `test <id>: PASS: ...` through `md.HH_SWI_Checks.Log`, would otherwise read as harness verdicts.
+The harness logs under `[hh-swi-test]`, not the helper's `[hh-swi-check]`, so a helper line such as `test <id>: PASS: ...` through `md.HH_SWI_Checks.Log` never reads as a harness verdict.
 
 ### SETA is per test, at every timing
 
-`speed="seta"` puts SETA on for the whole test, in the default-timing tiers too, where the old runner never used it (it switched SETA on only for a real-timings wait). A fight under SETA lands about a third of its damage, so a seta test's kills end through `Sure_Kill` or `Player_Strike`.
+`speed="seta"` puts SETA on for the whole test, in the default-timing tiers too, not only during a real-timings wait. A fight under SETA lands about a third of its damage, so a seta test's kills end through `Sure_Kill` or `Player_Strike`.
 
 ## Cue timing
 
 ### A cue that resets itself fires again in the same frame
 
-A cue that runs `reset_cue cue="this"` while its conditions still hold fires again at once, so game time never moves on and X4 freezes (the first showcase run). Every self-resetting cue has a `<delay>` after its `<conditions>`. `tools/selftest/repo.test.mjs` enforces it.
+A cue that runs `reset_cue cue="this"` while its conditions still hold fires again at once, so game time never moves on and X4 freezes (the first showcase run). Every self-resetting cue has a `<delay>` after its `<conditions>`. `tools/runner/tests-md.test.mjs` enforces it.
 
 ### `reset_cue` misses events raised in its own frame
 

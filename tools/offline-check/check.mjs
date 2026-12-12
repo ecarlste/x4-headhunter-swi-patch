@@ -9,14 +9,10 @@ import { HELPER_ID, HH_ID, PATCH_ID } from '../ids.mjs';
 // The content ids each of this repo's extensions must require, keyed by its folder (= its id).
 // The patch loads after Head Hunter and SWI (SirNukes is optional for it); the helper after the
 // patch and SWI (its test gamestarts must load after SWI's), and it needs SirNukes for its menu;
-// its harness dependency is optional (play loads it without one). A self-test gamestart loads after SWI and needs the
-// helper, which runs the self-tests.
+// its harness dependency is optional (play loads it without one).
 export const REQUIRES = {
     [PATCH_ID]: [HH_ID, 'SW Interworlds'],
     [HELPER_ID]: [PATCH_ID, HH_ID, 'SW Interworlds', 'ws_2042901274'],
-    hh_swi_selftest_showcase: ['SW Interworlds', HELPER_ID],
-    hh_swi_selftest_universe: ['SW Interworlds', HELPER_ID],
-    hh_swi_selftest_real_timings: [HELPER_ID],
 };
 
 // The content.xml policy, read with core's parseContentXml: the extension ships off (only profile

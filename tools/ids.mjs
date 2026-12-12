@@ -1,10 +1,8 @@
 // The content ids and repo folders the tools share: Head Hunter's id, the patch's and the check
 // helper's ids and folders (each folder named after its id, relative to the repo root), the layers
 // every self-test run judges besides the patch and the helper (JUDGED_IDS), the patch-off run's
-// stub patch and patch-fix list (PATCH_OFF_DIR, PATCH_FIX_IDS), and selftestDirs, which finds the
-// self-test extensions' folders.
-import fs from 'node:fs';
-import path from 'node:path';
+// stub patch and patch-fix list (PATCH_OFF_DIR, PATCH_FIX_IDS). The stack the offline tools
+// check is core's discovery (x4-modkit's ADR 0005), not a list here.
 
 export const HH_ID = 'ws_2992233767';
 export const PATCH_ID = 'hh_swi_patch';
@@ -36,15 +34,3 @@ export const PATCH_FIX_IDS = [
     'r22a', 'r22b', 'r22c', 'r22d',
     'r23-1', 'r23-2', 'r23-3',
 ];
-
-// The self-test extensions: every folder under checks/ with a content.xml except the check
-// helper's, as repo-relative folders (checks/<id>), sorted; none when checks/ is missing
-export const selftestDirs = (repo) => {
-    const checks = path.join(repo, 'checks');
-    if (!fs.existsSync(checks)) return [];
-    return fs
-        .readdirSync(checks)
-        .filter((name) => name !== HELPER_ID && fs.existsSync(path.join(checks, name, 'content.xml')))
-        .sort()
-        .map((name) => `checks/${name}`);
-};
