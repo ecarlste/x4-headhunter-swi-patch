@@ -10,6 +10,8 @@
     "copy-log": "node tools/logs/copy-log-cli.mjs",
     "watch-log": "node tools/logs/watch-log-cli.mjs",
     "selftest": "node tools/runner/selftest.mjs",
+    "selftest:final": "node tools/runner/final.mjs",
+    "selftest:patch-off": "node tools/runner/patch-off.mjs",
     "selftest:old": "node tools/selftest/cli.mjs",
     "install-patch": "npm run check && bash tools/install/install.sh"
   },
