@@ -23,7 +23,7 @@ test("the reader sees tests.xml's tests and their tiers", async () => {
 });
 
 test('the patch-fix list names each seen-to-fail test once, in the id scheme', () => {
-    assert.ok(PATCH_FIX_IDS.length >= 20, `only ${PATCH_FIX_IDS.length} ids`);
+    assert.ok(PATCH_FIX_IDS.length >= 19, `only ${PATCH_FIX_IDS.length} ids`);
     assert.equal(new Set(PATCH_FIX_IDS).size, PATCH_FIX_IDS.length, 'an id is listed twice');
     for (const id of PATCH_FIX_IDS) assert.match(id, /^r[0-9A-Za-z]+(-[0-9a-z]+)*$/, id);
 });
@@ -44,4 +44,19 @@ test('every patch-fix id is a test tests.xml declares in the universe tier', asy
     assert.deepEqual(missing, [], `not in tests.xml: ${missing.join(', ')}`);
     const notUniverse = PATCH_FIX_IDS.filter((id) => !tests.get(id).includes('universe'));
     assert.deepEqual(notUniverse, [], `not in the universe tier: ${notUniverse.join(', ')}`);
+});
+
+// The patch-fix tests the patch-off run can't see, each re-proved instead by a targeted revert run
+// on its own seen-to-fail branch (#86): r8b's fix (the 60 s player-hit guard) matters only with
+// bug fix 1 in, which the stub takes out too; r19-no-hq runs in the showcase tier only
+const REVERT_RUNS = { r8b: 'seen-to-fail/60-r8b', 'r19-no-hq': 'seen-to-fail/60-r19-no-hq' };
+
+test("a test re-proved by a targeted revert run is off the patch-fix list, and its row names the run's branch", () => {
+    const rows = fs.readFileSync(path.join(REPO, 'docs/verification.md'), 'utf8').split('\n').filter((l) => l.startsWith('| `'));
+    for (const [id, branch] of Object.entries(REVERT_RUNS)) {
+        assert.ok(!PATCH_FIX_IDS.includes(id), `${id} is in PATCH_FIX_IDS`);
+        const row = rows.find((l) => l.split('|')[1].includes(`\`${id}\``));
+        assert.ok(row, `${id}: no row in docs/verification.md`);
+        assert.ok(row.includes(branch), `${id}: its row doesn't name ${branch}`);
+    }
 });
