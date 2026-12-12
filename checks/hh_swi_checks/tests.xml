@@ -24,6 +24,9 @@
   <!-- ===== Foundation (#87): the load checks and the HQ spike ===== -->
 
   <!-- C2: Head Hunter's state and the patch's script are loaded. Reads state once -->
+  <test id="r19-no-hq" cue="md.HH_SWI_Tests.HG_No_HQ" tiers="showcase" speed="realtime">
+    <limit timing="default" value="70s"/>
+  </test>
   <test id="rC2" cue="md.HH_SWI_Tests.Load_Check" tiers="showcase universe real" speed="realtime">
     <limit timing="default" value="10s"/>
     <limit timing="real" value="10s"/>
@@ -260,9 +263,6 @@
     <limit timing="default" value="70s"/>
     <limit timing="real" value="610s"/>
     <param name="check" value="'roster'"/>
-  </test>
-  <test id="r19-no-hq" cue="md.HH_SWI_Tests.HG_No_HQ" tiers="showcase" speed="realtime">
-    <limit timing="default" value="70s"/>
   </test>
   <test id="r19-lost-sector" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
     <limit timing="default" value="70s"/>
