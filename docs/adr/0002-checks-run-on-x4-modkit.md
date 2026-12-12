@@ -11,6 +11,8 @@ Only named repo-specific checks stay here, and each is either Head Hunter's own 
 
 The stack is passed explicitly: the check helper on top with the patch as an extra layer, both judged, and each self-test extension stacked on the helper and judged alone. Core's discovery (x4-modkit's ADR 0005) doesn't fit this layout: with no `X4_MOD_PATH` it finds five mod candidates and no test extension, since `hh_swi_checks` has no `tests.xml`.
 
+Update, #52: the **`@`-with-`?` check** (an MD or AI script expression term combining `@` with `?`, which X4 refuses at load) is a repo check until x4-modkit#232 ships it in core. It moved out of `tools/selftest/repo.test.mjs`, so `npm run check`, `install-patch` and pre-push run it, over the patch's diffs too.
+
 Update, x4-modkit 1.3.0 (#71): core's layer-files check took the three load-error lints (x4-modkit#191), so the repo's went. The required-dependency rule stays on another ground: x4-modkit#185 showed an optional dependency orders the load too, but a required one also keeps X4 from loading an extension whose dependency is missing (#70).
 
 ## Considered options

@@ -4,27 +4,12 @@
 // Head Hunter is read from the install X4_PATH names, through core's stack and source readers
 // (its loose files and catalogs alike), never copied into the repo. The repo's diffs are parsed
 // here: core's merged view doesn't expose a diff's ops or the hh-copy comment above one, so
-// @xmldom/xmldom stays a dependency for this check.
+// @xmldom/xmldom (xml.mjs) stays a dependency for this check.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DOMParser } from '@xmldom/xmldom';
 import { listSourceFiles, readSourceFile, resolveStack } from 'x4-modkit';
 import { HH_ID } from '../ids.mjs';
-
-// The root element of XML text, or null if it doesn't parse (core's layer-files check reports
-// the repo's own broken files). A leading byte-order mark is skipped.
-function xmlRoot(text) {
-    try {
-        const doc = new DOMParser({
-            onError: (level, message) => {
-                throw new Error(`${level}: ${message}`);
-            },
-        }).parseFromString(text.replace(/^﻿/, ''), 'text/xml');
-        return doc.documentElement ?? null;
-    } catch {
-        return null;
-    }
-}
+import { xmlFiles, xmlRoot } from './xml.mjs';
 
 const elementChildren = (el) => Array.from(el.childNodes).filter((n) => n.nodeType === 1);
 
@@ -62,21 +47,6 @@ function copyMarker(op) {
 function opLabel(rel, op) {
     const cond = op.getAttribute('if');
     return `${rel}: <${op.tagName} sel="${op.getAttribute('sel') ?? ''}"${cond === null ? '' : ` if="${cond}"`}>`;
-}
-
-// Every *.xml under dir, at any depth, sorted, as paths relative to dir with / separators
-function xmlFiles(dir) {
-    const found = [];
-    const walk = (rel) => {
-        for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
-            if (entry.name.startsWith('.')) continue;
-            const child = rel ? `${rel}/${entry.name}` : entry.name;
-            if (entry.isDirectory()) walk(child);
-            else if (entry.name.endsWith('.xml')) found.push(child);
-        }
-    };
-    walk('');
-    return found.sort();
 }
 
 // Head Hunter's code as the install has it: every element of every XML file in its layer, as a
