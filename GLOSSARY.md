@@ -76,12 +76,24 @@ _Avoid_: sanity check, spot check
 A feature that fails on vanilla X4 too, not only with SWI. It is Chillmatica's to fix, not the patch's, unless a decision says otherwise.
 
 **Check helper**:
-A test-only extension, separate from the patch and off in normal play, that adds log lines, shorter timings and shortcut buttons so checks are quick to run and their results can be seen.
-_Avoid_: test harness, debug mode, test mod
+A test-only extension, separate from the patch and off in normal play, that adds log lines, shorter timings and shortcut buttons so checks are quick to run and their results can be seen. It is ours and holds the self-tests; the **harness** that starts them is x4-mod-runner's.
+_Avoid_: test harness (that is the runner's extension), debug mode, test mod
 
 **Self-test**:
 A check the game runs on itself: it sets up a check's scenario, reads the game's state, and writes a pass or fail verdict to the log. It proves a check's state half.
 _Avoid_: game test, automated check, unit test
+
+**Harness**:
+x4-mod-runner's own extension (`x4modkit_harness`), deployed by the runner for a self-test run: it starts each self-test the check helper declares, owns its limit and game speed, takes its verdict and quits the game. The check helper talks to it but doesn't ship it.
+_Avoid_: test harness (for the check helper), runner (for the extension alone)
+
+**Tier**:
+A named set of self-tests run together in one game, as the check helper's `tests.xml` declares it: `showcase` (the showcase run), `universe` (the universe run) and `real` (the universe tests with the check helper's timing overrides off). A run of a whole tier is what proves a row; a run of a few of its tests (`--only`) never is.
+_Avoid_: full tier, suite, level
+
+**Run record**:
+What x4-mod-runner writes for each self-test run: its summary (`summary.json`: the verdict, each test's result and detail, the log check, the end reason, and the checkout's `commit` and `dirty`) and the run's whole game log. It is the proof a run cell cites, by its run id.
+_Avoid_: run log, results file, report
 
 **Eyes-and-ears check**:
 The part of a check that only the screen or the speakers can show (voice, notifications, map and menu text), and so is done by hand once per full pass.
@@ -98,6 +110,18 @@ _Avoid_: full tier, slow tests
 **Patch-off run**:
 A universe run of the current self-tests with the patch's fixes taken out. Every self-test that proves a patch fix and runs in a universe game must fail in it, unless its fix matters only with another fix in (`r8b`), which the run takes out too: that one, and a showcase-only patch-fix test, is re-proved by a targeted revert run instead; the others aren't judged, since without the patch much of Head Hunter is dead on SWI. It re-proves many patch-fix tests at once, as after a rewrite; a new fix's test is still seen failing on a build without only that fix.
 _Avoid_: seen-to-fail run, baseline run
+
+**Stub patch**:
+The stand-in the patch-off run loads instead of the patch: the patch's `content.xml` alone (its id and dependencies, no diffs), so the check helper's required dependency on the patch still resolves. It sits at `tools/patch-off/.stub/hh_swi_patch/`, in a dot-folder that core's discovery skips, so it is never taken for a second patch.
+_Avoid_: empty patch, dummy mod, patch-off patch
+
+**Patch-fix list**:
+The self-tests the patch-off run must see fail (`PATCH_FIX_IDS`): each patch-fix test with a seen-to-fail result that the universe run reaches and whose fix still matters with every other fix out. A PASS, a SKIP or no verdict for one of them fails the patch-off run.
+_Avoid_: fail list, expected failures
+
+**Targeted revert run**:
+A self-test run on the tip with only one fix taken out, one commit on a throwaway `seen-to-fail/` branch run from a detached worktree, that shows that fix's self-test fail; the run record's `commit` and `dirty: false` prove the build. It proves a new patch-fix test, and re-proves a patch-fix test the patch-off run can't see fail (`r8b`, `r19-no-hq`).
+_Avoid_: revert build, seen-to-fail build (for one fix alone)
 
 **Log reader**:
 The tool that reads a session's game log and says which errors from Head Hunter, the patch or the check helper fail the checklist and which are known harmless.

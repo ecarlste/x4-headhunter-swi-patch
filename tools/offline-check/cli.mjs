@@ -17,9 +17,9 @@
 // Run: node tools/offline-check/cli.mjs   (npm run check)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { checkLayerFiles, checkPatches, checkReferences, formatReport, resolveConfig } from 'x4-modkit';
 import { HELPER_DIR as HELPER, PATCH_DIR as PATCH } from '../ids.mjs';
+import { HARNESS_DIR } from '../runner/x4-mod-runner.mjs';
 import { checkAtOptional } from './at-optional.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
@@ -30,9 +30,9 @@ const at = (rel) => path.join(cwd, rel);
 
 // The harness x4-mod-runner deploys for a self-test run (spec #60), which the helper's tests
 // talk to (md.X4Modkit_Harness): an optional dependency of the helper, never installed, so it
-// joins the stack, from the runner's package, for the references check to resolve it. Only there: it has no
-// dependencies, so in the patches check it would multiply the load orders
-const harness = path.join(path.dirname(fileURLToPath(import.meta.resolve('x4-mod-runner/package.json'))), 'harness', 'x4modkit_harness');
+// joins the stack, from the runner's package, for the references check to resolve it. Only there:
+// it has no dependencies, so in the patches check it would multiply the load orders
+const harness = HARNESS_DIR;
 
 const results = [];
 const patches = await checkPatches({ cwd, orders: 'all' });

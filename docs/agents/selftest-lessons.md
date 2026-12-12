@@ -108,7 +108,7 @@ X4 refuses `@$x?` at load ("'@' cannot be combined with '?'"), and the log reade
 
 ### '--' inside an XML comment makes X4 refuse the file
 
-XML forbids `--` inside a comment, and X4 then refuses the whole file and every cue in it (universe partial run 1: the script `--only` generates named the flag in its comment). `npm run check`'s well-formed check catches it in the repo's files; a file a script writes at run time has its own test, as `tools/play/play.test.mjs` has for that one. Name a flag in a comment without its dashes.
+XML forbids `--` inside a comment, and X4 then refuses the whole file and every cue in it (universe partial run 1: a script the old runner generated for a partial run named its flag in a comment). `npm run check`'s well-formed check catches it in every file of the patch and the check helper, which are all the game loads from the repo now that no repo script writes MD (x4-mod-runner selects tests through `tests.xml`). A script that writes XML for the game, as `tools/play/play.sh` writes `content.xml`, needs its own test for it. Name a flag in a comment without its dashes.
 
 ### Text goes in the patch's own t/, parentheses escaped
 

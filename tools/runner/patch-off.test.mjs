@@ -10,9 +10,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseContentXml, resolveConfig } from 'x4-modkit';
-import { HELPER_DIR, JUDGED_IDS, PATCH_DIR, PATCH_FIX_IDS, PATCH_OFF_DIR } from '../ids.mjs';
+import { HELPER_DIR, JUDGED_IDS, PATCH_DIR, PATCH_OFF_DIR } from '../ids.mjs';
 import { isolatedEnv } from '../isolated-env.mjs';
 import { fakeRunner } from './fake-runner.mjs';
+import { PATCH_FIX_IDS } from './patch-fix-list.mjs';
 import { runRecord } from './run-record-fixture.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');

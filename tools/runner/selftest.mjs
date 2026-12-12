@@ -13,20 +13,11 @@
 // X4_MOD_RUNNER_BIN overrides the runner's bin (the tests use a fake one).
 // Run: node tools/runner/selftest.mjs --tier <tier> [...]   (npm run selftest -- --tier <tier>)
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JUDGED_IDS, PATCH_DIR } from '../ids.mjs';
+import { runnerBin } from './x4-mod-runner.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
-
-// x4-mod-runner's bin, from its package.json (the package exports no entry point)
-function runnerBin() {
-    if (process.env.X4_MOD_RUNNER_BIN) return process.env.X4_MOD_RUNNER_BIN;
-    const pkgFile = fileURLToPath(import.meta.resolve('x4-mod-runner/package.json'));
-    const { bin } = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
-    return path.join(path.dirname(pkgFile), typeof bin === 'string' ? bin : bin['x4-mod-runner']);
-}
 
 const args = ['run', ...process.argv.slice(2), '--judge', JUDGED_IDS.join(',')];
 const env = { ...process.env, X4_MOD_PATH: process.env.X4_MOD_PATH || path.join(REPO, PATCH_DIR) };

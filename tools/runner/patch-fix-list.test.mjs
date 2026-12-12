@@ -1,22 +1,25 @@
-// The patch-fix list (PATCH_FIX_IDS in tools/ids.mjs, spec #60): the tests the patch-off run must
+// The patch-fix list (PATCH_FIX_IDS in tools/runner/patch-fix-list.mjs, spec #60): the tests the patch-off run must
 // see FAIL. Each listed id must be a test tests.xml declares in the universe tier, the tier the
 // patch-off run runs, or the run can never see it fail. Run: node --test tools/runner/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { HELPER_DIR, PATCH_FIX_IDS } from '../ids.mjs';
+import { HELPER_DIR } from '../ids.mjs';
+import { PATCH_FIX_IDS } from './patch-fix-list.mjs';
+import { readTestsXml } from './x4-mod-runner.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 
-// Each test tests.xml declares, as id -> its tiers, read by the runner's own reader (as in
-// tests-xml.test.mjs: x4-mod-runner exports no module)
+// Each test tests.xml declares, as id -> its tiers, read by the runner's own reader
 async function declared() {
-    const { readTestsXml } = await import(pathToFileURL(path.join(REPO, 'node_modules/x4-mod-runner/dist/tests-xml.js')).href);
-    const { plan } = readTestsXml(path.join(REPO, HELPER_DIR, 'tests.xml'));
+    const { plan } = await readTestsXml(path.join(REPO, HELPER_DIR, 'tests.xml'));
     return new Map(plan.tests.map((t) => [t.id, t.tiers]));
 }
+
+// The row of docs/verification.md's self-test table whose test cell names id, or undefined
+const rows = fs.readFileSync(path.join(REPO, 'docs/verification.md'), 'utf8').split('\n').filter((l) => l.startsWith('| `'));
+const rowOf = (id) => rows.find((l) => l.split('|')[1].includes(`\`${id}\``));
 
 test("the reader sees tests.xml's tests and their tiers", async () => {
     assert.deepEqual((await declared()).get('rC2'), ['showcase', 'universe', 'real']);
@@ -29,9 +32,8 @@ test('the patch-fix list names each seen-to-fail test once, in the id scheme', (
 });
 
 test("every patch-fix id's row in docs/verification.md says it was seen to fail", () => {
-    const rows = fs.readFileSync(path.join(REPO, 'docs/verification.md'), 'utf8').split('\n').filter((l) => l.startsWith('| `'));
     for (const id of PATCH_FIX_IDS) {
-        const row = rows.find((l) => l.split('|')[1].includes(`\`${id}\``));
+        const row = rowOf(id);
         assert.ok(row, `${id}: no row in docs/verification.md`);
         assert.match(row, /seen to fail/i, `${id}: its row has no seen-to-fail result`);
     }
@@ -52,10 +54,9 @@ test('every patch-fix id is a test tests.xml declares in the universe tier', asy
 const REVERT_RUNS = { r8b: 'seen-to-fail/60-r8b', 'r19-no-hq': 'seen-to-fail/60-r19-no-hq' };
 
 test("a test re-proved by a targeted revert run is off the patch-fix list, and its row names the run's branch", () => {
-    const rows = fs.readFileSync(path.join(REPO, 'docs/verification.md'), 'utf8').split('\n').filter((l) => l.startsWith('| `'));
     for (const [id, branch] of Object.entries(REVERT_RUNS)) {
         assert.ok(!PATCH_FIX_IDS.includes(id), `${id} is in PATCH_FIX_IDS`);
-        const row = rows.find((l) => l.split('|')[1].includes(`\`${id}\``));
+        const row = rowOf(id);
         assert.ok(row, `${id}: no row in docs/verification.md`);
         assert.ok(row.includes(branch), `${id}: its row doesn't name ${branch}`);
     }
