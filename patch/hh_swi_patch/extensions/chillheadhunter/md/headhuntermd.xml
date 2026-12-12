@@ -49,8 +49,10 @@
     <set_value name="$hhswiPaid" exact="false"/>
   </add>
   <!-- Pay before the payout voice, as the destroy claim does -->
+  <!-- SEEN-TO-FAIL 60-r8b: the 60 s player-hit guard ($hhswiPlayerHit != null and player.age lt
+       $hhswiPlayerHit + 60s) is taken out, as fcb70fd did, for r8b; bug fix 1 (the pay) stays -->
   <add sel="//cue[@name='SCapturedHandler']/actions/signal_cue_instantly[@cue='PayoutEffect']" pos="before">
-    <do_if value="$hhswiPlayerHit != null and player.age lt $hhswiPlayerHit + 60s and not event.object.isplayerowned and not @global.$HHAllPlayerWanted.indexof.{event.object} and @$rewardCr gt 0Cr">
+    <do_if value="not event.object.isplayerowned and not @global.$HHAllPlayerWanted.indexof.{event.object} and @$rewardCr gt 0Cr">
       <transfer_money from="faction.civilian" to="faction.player" amount="$rewardCr"/>
       <set_value name="$hhswiPaid" exact="true"/>
     </do_if>
