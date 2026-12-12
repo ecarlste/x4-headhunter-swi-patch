@@ -1165,7 +1165,7 @@
       </cues>
     </cue>
 
-    <!-- ===== 27, 28: the map's Head Hunter tab (docs/verification.md, UI smoke rows) ===== -->
+    <!-- ===== 27, 28: the map's Head Hunter tab (docs/verification.md, UI smoke rows); on the harness since #81 ===== -->
 
     <!-- The tab (Head Hunter's ch.txt) draws its table from player.entity.$headhunterWantedShips,
          which Head Hunter's BuildHunterLuaTable fills from the board each time the map opens
@@ -1242,10 +1242,16 @@
         <run_actions ref="Tab_Ships" result="$ships"/>
         <set_value name="$A" exact="$ships.{1}"/>
         <set_value name="$B" exact="$ships.{2}"/>
+        <!-- Its sub-cues, the Test_Ended listener among them, start only after these actions: a
+             setup failure clears its own fixtures, reports and cancels the test here -->
         <do_if value="not $A or not $B or not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed (A %s, B %s, wanted table %s, board %s)'.[$A, $B, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$A, $B]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="'setup failed (A %s, B %s, wanted table %s, board %s)'.[$A, $B, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
@@ -1261,9 +1267,24 @@
               <param name="VictimFaction" value="$w.$victim"/>
             </run_actions>
           </do_for_each>
+          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'A %s %s (operational %s) and B %s %s (operational %s) wanted, %s board ships; reading the tab list in 1 s'.[$A.idcode, $A.knownname, $A.isoperational, $B.idcode, $B.knownname, $B.isoperational, global.$HHAllWanted.count]"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="UI_Tab_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$A, $B]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="UI_Tab_Check">
           <delay exact="1s"/>
           <actions>
@@ -1297,11 +1318,11 @@
                 </do_if>
               </do_else>
             </do_for_each>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $problems == '' then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s entries for %s board ships;%s%s'.[$list.count, global.$HHAllWanted.count, $fixtures, if $problems == '' then '' else ' problems:' + $problems]]"/>
-            <run_actions ref="Clear_Fixtures">
-              <param name="Ships" value="[$A, $B]"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $problems == '' then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s entries for %s board ships;%s%s'.[$list.count, global.$HHAllWanted.count, $fixtures, if $problems == '' then '' else ' problems:' + $problems]"/>
             </run_actions>
-            <cancel_cue cue="$Test"/>
           </actions>
         </cue>
       </cues>
@@ -1332,17 +1353,26 @@
         <run_actions ref="Tab_Ships" result="$ships"/>
         <set_value name="$K" exact="$ships.{1}"/>
         <set_value name="$U" exact="$ships.{2}"/>
+        <!-- A setup failure clears, reports and cancels here: the sub-cues aren't listening yet -->
         <do_if value="not $unknown">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'SKIP', $expected = $expected, $saw = 'every one of %s sectors is known to the player'.[$sectors.count]]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$K, $U]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'SKIP'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="'every one of %s sectors is known to the player'.[$sectors.count]"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
         <do_elseif value="not $K or not $U or not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'setup failed (K %s, U %s, wanted table %s, board %s)'.[$K, $U, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$K, $U]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="'setup failed (K %s, U %s, wanted table %s, board %s)'.[$K, $U, global.$HeadHunterWantedTracker?, global.$HHAllWanted?]"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_elseif>
@@ -1355,9 +1385,24 @@
             </run_actions>
           </do_for_each>
           <set_value name="global.$HeadHunterWantedTracker.{$U}.$lastseen" exact="$unknown"/>
+          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'K %s (operational %s) in %s and U %s (operational %s) wanted, U last seen in %s (known %s); reading the tab list in 1 s'.[$K.idcode, $K.isoperational, $K.sector.knownname, $U.idcode, $U.isoperational, $unknown.knownname, $unknown.isknown]"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="UI_Sectors_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$K, $U]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="UI_Sectors_Check">
           <delay exact="1s"/>
           <actions>
@@ -1371,17 +1416,17 @@
               <param name="Ship" value="$U"/>
             </run_actions>
             <set_value name="$ok" exact="$k and $u and @$k.$lastseensector == $K.sector and @$k.$lastseensector.isknown and @$u.$lastseensector == $unknown and not @$u.$lastseensector.isknown"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'K %s last seen %s (known %s; player sector %s); U %s last seen %s (known %s; the unknown sector %s)'.[$K.idcode, if $k then @$k.$lastseensector.knownname else 'no entry', @$k.$lastseensector.isknown, $K.sector.knownname, $U.idcode, if $u then @$u.$lastseensector.knownname else 'no entry', @$u.$lastseensector.isknown, $unknown.knownname]]"/>
-            <run_actions ref="Clear_Fixtures">
-              <param name="Ships" value="[$K, $U]"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'K %s last seen %s (known %s; player sector %s); U %s last seen %s (known %s; the unknown sector %s)'.[$K.idcode, if $k then @$k.$lastseensector.knownname else 'no entry', @$k.$lastseensector.isknown, $K.sector.knownname, $U.idcode, if $u then @$u.$lastseensector.knownname else 'no entry', @$u.$lastseensector.isknown, $unknown.knownname]"/>
             </run_actions>
-            <cancel_cue cue="$Test"/>
           </actions>
         </cue>
       </cues>
     </cue>
 
-    <!-- ===== fix: the hunt target stays fixed (docs/verification.md row fix, #26) ===== -->
+    <!-- ===== fix: the hunt target stays fixed (docs/verification.md row fix, #26); on the harness since #81 ===== -->
 
     <!-- Bug fixes 6 and 8. Near a roster faction's HQ, A (an M ship) is a player-owned wanted
          ship and "Send hunters now" goes at it. Once the hunter group is out, B (an L ship, so
@@ -1392,8 +1437,9 @@
          leader's HeadHunter order target are still A; no pick comes while A's hunters are out;
          when A is destroyed every hunter gets MoveDie; and once the group is gone the next pick
          is B. Before bug fix 6 each tick moved the hunt target to B.
-         $phase: send, spawn, settle, hunt, end, orders, empty, pick, cleanup; $deadline is the
-         current phase's limit. -->
+         $phase: send, spawn, settle, hunt, end, orders, empty, pick, cleanup. Its limit
+         (tests.xml) is the sum of the old phases' limits; the pin and the hunters option go back
+         with After_Test. -->
     <cue name="Fix_Row" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -1418,11 +1464,16 @@
             <param name="Label" value="'target'"/>
           </run_actions>
         </do_if>
+        <!-- A setup failure clears, reports and cancels here: the sub-cues aren't listening yet -->
         <do_if value="$fx.$problem != '' or not $A">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL', $expected = $expected, $saw = if $fx.$problem != '' then $fx.$problem else 'creating A failed']"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$A]"/>
             <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating A failed'"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
@@ -1441,24 +1492,29 @@
           <set_value name="$ordersaw" exact="'no check yet'"/>
           <set_value name="$next" exact="null"/>
           <set_value name="$phase" exact="'send'"/>
-          <set_value name="$deadline" exact="player.age + Timing.$timer"/>
-          <set_value name="$waiting" exact="table[
-            $send = 'the hunters to be sent',
-            $spawn = 'the hunter group to spawn',
-            $settle = 'the hunter group to spawn',
-            $hunt = 'two HunterTimer ticks',
-            $end = 'the end of A',
-            $orders = 'every hunter to get MoveDie',
-            $empty = 'the hunter group to empty',
-            $pick = 'the next hunt target',
-          ]"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="FX_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$A, $B]"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="FX_Send">
           <delay exact="1s"/>
           <actions>
             <set_value name="$phase" exact="'spawn'"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'spawn: hunters sent at A %s %s (operational %s, hull %s), %s from the %s HQ %s in %s; waiting for the hunter group'.[$A.idcode, $A.knownname, $A.isoperational, $A.hullpercentage, $A.distanceto.{$fx.$hq}, $fx.$faction.id, @$fx.$hq.knownname, @$fx.$sector.knownname]"/>
             <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$A"/>
           </actions>
         </cue>
@@ -1472,6 +1528,7 @@
             <reset_cue cue="md.HeadHunterHunted.TargetClaimed"/>
             <set_value name="$phase" exact="'settle'"/>
             <set_value name="$settle" exact="player.age + 5s"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'settle: %s hunters out (leader %s %s, order %s, %s from A); B in 5 s'.[global.$HHHunters.count, @global.$HHHunters.{1}.idcode, @global.$HHHunters.{1}.knownname, @global.$HHHunters.{1}.order.id, @global.$HHHunters.{1}.distanceto.{$A}]"/>
           </actions>
         </cue>
 
@@ -1491,12 +1548,11 @@
               <param name="Label" value="'target'"/>
             </run_actions>
             <do_if value="not $B or @$B.value le $A.value">
-              <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = if not $B then 'creating B (an L ship) failed' else 'B %s (value %s) is not more valuable than A %s (value %s)'.[$B.idcode, $B.value.formatted.default, $A.idcode, $A.value.formatted.default]]"/>
-              <run_actions ref="Clear_Fixtures">
-                <param name="Ships" value="[$A, $B]"/>
-                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <run_actions ref="Harness_Report">
+                <param name="Result" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="if not $B then 'creating B (an L ship) failed' else 'B %s (value %s) is not more valuable than A %s (value %s)'.[$B.idcode, $B.value.formatted.default, $A.idcode, $A.value.formatted.default]"/>
               </run_actions>
-              <cancel_cue cue="$Test"/>
             </do_if>
             <do_else>
               <set_object_min_hull object="$B" exact="100"/>
@@ -1511,11 +1567,10 @@
                 <param name="Value" value="100000Cr"/>
                 <param name="VictimFaction" value="faction.galempire"/>
               </run_actions>
-              <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s hunters after A %s %s (value %s); B %s %s (value %s) now wanted; HunterTimer on for two ticks'.[$id, $hunters.count, $A.idcode, $A.knownname, $A.value.formatted.default, $B.idcode, $B.knownname, $B.value.formatted.default]"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'hunt: %s hunters after A %s %s (value %s, operational %s, hull %s); B %s %s (value %s, operational %s) now wanted; HunterTimer on for two ticks'.[$hunters.count, $A.idcode, $A.knownname, $A.value.formatted.default, $A.isoperational, $A.hullpercentage, $B.idcode, $B.knownname, $B.value.formatted.default, $B.isoperational]"/>
               <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
               <set_value name="$phase" exact="'hunt'"/>
               <set_value name="$checkat" exact="player.age + Timing.$timer * 2"/>
-              <set_value name="$deadline" exact="$checkat + Timing.$timer"/>
             </do_else>
           </actions>
         </cue>
@@ -1545,12 +1600,11 @@
             </do_for_each>
             <set_value name="$huntsaw" exact="'after two ticks the hunt target was %s %s, leader %s %s HeadHunter order target %s'.[@$target.idcode, @$target.knownname, @$leader.idcode, @$leader.knownname, if $found then @$ordertarget.idcode else 'none (no HeadHunter order)']"/>
             <do_if value="$target != $A or $ordertarget != $A">
-              <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = $huntsaw + (if $target == $B then ', moved to B' else '')]"/>
-              <run_actions ref="Clear_Fixtures">
-                <param name="Ships" value="[$A, $B]"/>
-                <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <run_actions ref="Harness_Report">
+                <param name="Result" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="$huntsaw + (if $target == $B then ', moved to B' else '')"/>
               </run_actions>
-              <cancel_cue cue="$Test"/>
             </do_if>
             <do_else>
               <!-- Their floor off before A's end, so MoveDie and the orphan check clear them as
@@ -1563,6 +1617,7 @@
               <reset_cue cue="md.HeadHunterHunted.TargetClaimed"/>
               <set_value name="$phase" exact="'end'"/>
               <set_value name="$endat" exact="player.age + 5s"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'end: %s; A destroyed in 5 s'.[$huntsaw]"/>
             </do_else>
           </actions>
         </cue>
@@ -1573,12 +1628,11 @@
           </conditions>
           <actions>
             <set_value name="$hunters" exact="global.$HHHunters.list"/>
-            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s; destroying A with %s hunters out'.[$id, $huntsaw, $hunters.count]"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'orders: destroying A %s (operational %s) with %s hunters out; waiting for MoveDie on each'.[$A.idcode, $A.isoperational, $hunters.count]"/>
             <set_object_min_hull object="$A" exact="0"/>
             <destroy_object object="$A" explosion="true"/>
             <set_value name="$endedat" exact="player.age"/>
             <set_value name="$phase" exact="'orders'"/>
-            <set_value name="$deadline" exact="player.age + Timing.$timer"/>
           </actions>
         </cue>
 
@@ -1599,18 +1653,16 @@
             </do_for_each>
             <set_value name="$earlysaw" exact="'a hunter pick (target %s %s) while the hunters for A were out (phase %s; %s of the %s hunters for A there, %s in the group)'.[@event.param.$target.idcode, @event.param.$target.knownname, $phase, $there, $hunters.count, @global.$HHHunters.count]"/>
             <set_value name="$phase" exact="'early'"/>
-            <set_value name="$deadline" exact="player.age + 60s"/>
           </actions>
           <cues>
             <cue name="FX_Early_End">
               <delay exact="1s"/>
               <actions>
-                <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = $earlysaw]"/>
-                <run_actions ref="Clear_Fixtures">
-                  <param name="Ships" value="[$A, $B]"/>
-                  <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+                <run_actions ref="Harness_Report">
+                  <param name="Result" value="'FAIL'"/>
+                  <param name="Expected" value="$expected"/>
+                  <param name="Saw" value="$earlysaw"/>
                 </run_actions>
-                <cancel_cue cue="$Test"/>
               </actions>
             </cue>
           </cues>
@@ -1644,7 +1696,7 @@
             <set_value name="$ordersaw" exact="'%s of %s hunters on MoveDie%s'.[$moving, $there, if $others == '' then '' else ', others:' + $others]"/>
             <do_if value="$moving == $there">
               <set_value name="$phase" exact="'empty'"/>
-              <set_value name="$deadline" exact="player.age + Timing.$lifetime + Timing.$timer * 2"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'empty: %s; waiting up to the lifetime %s plus two ticks for the group to empty'.[$ordersaw, Timing.$lifetime]"/>
               <!-- HunterTimer back on, for its orphan check and the next pick -->
               <set_value name="global.$HeadHunterHuntersEnabled" exact="true"/>
             </do_if>
@@ -1662,8 +1714,7 @@
             <set_value name="$emptyafter" exact="player.age - $endedat"/>
             <set_value name="$phase" exact="'pick'"/>
             <set_value name="$tick0" exact="@md.HH_SWI_Checks.Fast.$slot_used"/>
-            <set_value name="$deadline" exact="player.age + Timing.$timer * (if @md.HH_SWI_Checks.Fast.$on then 3 else 12)"/>
-            <set_value name="Runner.$wait" exact="true"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'pick: the group empty %s after the end of A; B %s operational %s, player wanted %s; waiting for the next HunterTimer pick (last tick %s)'.[$emptyafter, $B.idcode, $B.isoperational, @global.$HHAllPlayerWanted.indexof.{$B} gt 0, $tick0]"/>
           </actions>
         </cue>
 
@@ -1704,26 +1755,11 @@
           </conditions>
           <actions>
             <set_value name="$ok" exact="$next == $B"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s; %s; the group empty %s after the end of A; next hunt target %s %s (owner %s)%s'.[$huntsaw, $ordersaw, $emptyafter, @$next.idcode, @$next.knownname, @$next.owner.id, if $ok then ', B' else ', not B']]"/>
-            <run_actions ref="Clear_Fixtures">
-              <param name="Ships" value="[$A, $B]"/>
-              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; %s; the group empty %s after the end of A; next hunt target %s %s (owner %s)%s'.[$huntsaw, $ordersaw, $emptyafter, @$next.idcode, @$next.knownname, @$next.owner.id, if $ok then ', B' else ', not B']"/>
             </run_actions>
-            <cancel_cue cue="$Test"/>
-          </actions>
-        </cue>
-
-        <cue name="FX_Timeout" checkinterval="1s">
-          <conditions>
-            <check_value value="$phase != 'cleanup' and player.age gt $deadline"/>
-          </conditions>
-          <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (%s)'.[$waiting.{'$' + $phase}, if $phase == 'orders' then $ordersaw else 'hunters out: %s; player-wanted group %s; last HunterTimer tick at %s'.[@global.$HHHunters.count, @global.$HHAllPlayerWanted.count, @md.HH_SWI_Checks.Fast.$slot_used]]]"/>
-            <run_actions ref="Clear_Fixtures">
-              <param name="Ships" value="[$A, $B]"/>
-              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
-            </run_actions>
-            <cancel_cue cue="$Test"/>
           </actions>
         </cue>
       </cues>
@@ -3389,7 +3425,7 @@
       </actions>
     </cue>
 
-    <!-- ===== C2 and the check helper (docs/verification.md rows C2, H1, H3-H7; #45) ===== -->
+    <!-- ===== C2 and the check helper (docs/verification.md rows C2, H1, H3-H7; #45); on the harness since #87 (C2, H1) and #81 (H3-H7) ===== -->
 
     <!-- What the helper logged while a test listened: Hear switches it on (clearing the lines) or
          off; Hear_Log keeps every [hh-swi-check] line's text (without the prefix) meanwhile -->
@@ -3582,10 +3618,9 @@
       <actions>
         <set_value name="$menu" exact="@Menu_Heard.$menu"/>
         <set_value name="$ok" exact="$menu and @$menu.$title == 'HH SWI checks' and @$menu.$onOpen == md.HH_SWI_Checks.Fill_Menu and @$menu.$columns == 2"/>
-        <run_actions ref="Finish">
-          <param name="Test" value="this"/>
-          <param name="Id" value="event.param.$id"/>
-          <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+        <!-- One report, no fixtures: nothing to clear on Test_Ended -->
+        <run_actions ref="Harness_Report">
+          <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
           <param name="Expected" value="'an options menu hh_swi_checks registered, titled HH SWI checks, 2 columns, opened by Fill_Menu'"/>
           <param name="Saw" value="if not $menu then 'no hh_swi_checks registration heard' else 'registered %s times; title %s, columns %s, opened by Fill_Menu %s'.[@Menu_Heard.$count, @$menu.$title, @$menu.$columns, @$menu.$onOpen == md.HH_SWI_Checks.Fill_Menu]"/>
         </run_actions>
@@ -3614,20 +3649,39 @@
             <param name="Label" value="'NPC ship'"/>
           </run_actions>
         </do_if>
+        <!-- A setup failure reports and cancels here (no fixture made): the sub-cues aren't
+             listening yet -->
         <do_if value="not $npc">
-          <run_actions ref="Finish">
-            <param name="Test" value="this"/>
-            <param name="Id" value="$id"/>
-            <param name="Verdict" value="'FAIL'"/>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'FAIL'"/>
             <param name="Expected" value="$expected"/>
             <param name="Saw" value="if not global.$HeadHunterWantedTracker? then 'Head Hunter has no wanted table' else (if not @player.ship.exists then 'you are not in a ship' else 'creating the NPC ship failed')"/>
           </run_actions>
+          <cancel_cue cue="this"/>
         </do_if>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="H4_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Hear">
+              <param name="On" value="false"/>
+            </run_actions>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$npc]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="H4_Target">
           <delay exact="1s"/>
           <actions>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'target: the NPC ship %s %s (operational %s, %s from you) targeted'.[$npc.idcode, $npc.knownname, $npc.isoperational, $npc.distanceto.{player.ship}]"/>
             <set_player_target object="$npc"/>
           </actions>
           <cues>
@@ -3635,17 +3689,15 @@
               <delay exact="1s"/>
               <actions>
                 <do_if value="player.target != $npc">
-                  <run_actions ref="Finish">
-                    <param name="Test" value="$Test"/>
-                    <param name="Id" value="$id"/>
-                    <param name="Verdict" value="'FAIL'"/>
+                  <run_actions ref="Harness_Report">
+                    <param name="Result" value="'FAIL'"/>
                     <param name="Expected" value="$expected"/>
                     <param name="Saw" value="'set_player_target left the target as %s'.[@player.target.knownname]"/>
-                    <param name="Ships" value="[$npc]"/>
                   </run_actions>
                 </do_if>
                 <do_else>
                   <set_value name="$count0" exact="global.$HeadHunterWantedTracker.keys.count"/>
+                  <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'first press: target %s, %s wanted table entries'.[@player.target.idcode, $count0]"/>
                   <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Make_Target_Wanted"/>
                 </do_else>
               </actions>
@@ -3659,6 +3711,7 @@
                     <set_value name="$ok1" exact="$entry and $value1 == 100000Cr and global.$HHAllWanted.indexof.{$npc} gt 0 and not @global.$HHAllPlayerWanted.indexof.{$npc} and $count1 == $count0 + 1"/>
                     <set_value name="$saw1" exact="'first press: value %s Cr, on the board %s, player wanted %s, entries %s to %s'.[@$value1.formatted.default, global.$HHAllWanted.indexof.{$npc} gt 0, @global.$HHAllPlayerWanted.indexof.{$npc} gt 0, $count0, $count1]"/>
                     <set_value name="$already" exact="'make wanted: %s %s is already wanted, value %s Cr'.[$npc.idcode, $npc.knownname, @$value1.formatted.default]"/>
+                    <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'second press: %s'.[$saw1]"/>
                     <run_actions ref="Hear">
                       <param name="On" value="true"/>
                     </run_actions>
@@ -3677,6 +3730,7 @@
                           <delay exact="1s"/>
                           <actions>
                             <set_value name="$count2" exact="global.$HeadHunterWantedTracker.keys.count"/>
+                            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'no-target press: %s; target %s, %s entries'.[$saw2, @player.target.knownname, $count2]"/>
                             <run_actions ref="Hear">
                               <param name="On" value="true"/>
                             </run_actions>
@@ -3688,13 +3742,10 @@
                               <actions>
                                 <set_value name="$ok3" exact="Heard.$lines.indexof.{'make wanted: no ship targeted'} gt 0 and global.$HeadHunterWantedTracker.keys.count == $count2"/>
                                 <set_value name="$saw3" exact="'no target (target %s): no ship targeted heard %s, entries %s to %s'.[@player.target.knownname, Heard.$lines.indexof.{'make wanted: no ship targeted'} gt 0, $count2, global.$HeadHunterWantedTracker.keys.count]"/>
-                                <run_actions ref="Finish">
-                                  <param name="Test" value="$Test"/>
-                                  <param name="Id" value="$id"/>
-                                  <param name="Verdict" value="if $ok1 and $ok2 and $ok3 then 'PASS' else 'FAIL'"/>
+                                <run_actions ref="Harness_Report">
+                                  <param name="Result" value="if $ok1 and $ok2 and $ok3 then 'PASS' else 'FAIL'"/>
                                   <param name="Expected" value="$expected"/>
                                   <param name="Saw" value="'%s; %s; %s'.[$saw1, $saw2, $saw3]"/>
-                                  <param name="Ships" value="[$npc]"/>
                                 </run_actions>
                               </actions>
                             </cue>
@@ -3732,14 +3783,15 @@
             <param name="Label" value="'NPC ship'"/>
           </run_actions>
         </do_if>
+        <!-- A setup failure reports and cancels here (no fixture made): the sub-cues aren't
+             listening yet -->
         <do_if value="not $npc">
-          <run_actions ref="Finish">
-            <param name="Test" value="this"/>
-            <param name="Id" value="$id"/>
-            <param name="Verdict" value="'FAIL'"/>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'FAIL'"/>
             <param name="Expected" value="$expected"/>
             <param name="Saw" value="if not global.$HeadHunterWantedTracker? then 'Head Hunter has no wanted table' else (if not @player.ship.exists then 'you are not in a ship' else 'creating the NPC ship failed')"/>
           </run_actions>
+          <cancel_cue cue="this"/>
         </do_if>
         <do_else>
           <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
@@ -3750,9 +3802,27 @@
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="H5_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Hear">
+              <param name="On" value="false"/>
+            </run_actions>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$npc]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="H5_Print">
           <delay exact="1s"/>
           <actions>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'print: the NPC ship %s %s (operational %s) wanted %s; pressing Print the wanted table'.[$npc.idcode, $npc.knownname, $npc.isoperational, global.$HeadHunterWantedTracker.{$npc}?]"/>
             <!-- The lines the button writes, from the table as it is when pressed -->
             <set_value name="$entry" exact="global.$HeadHunterWantedTracker.{$npc}"/>
             <set_value name="$countline" exact="'wanted table: %s entries; on the board %s, player-owned on the board %s'.[global.$HeadHunterWantedTracker.keys.count, global.$HHAllWanted.count, @global.$HHAllPlayerWanted.count]"/>
@@ -3769,13 +3839,10 @@
               <actions>
                 <set_value name="$at1" exact="Heard.$lines.indexof.{$countline}"/>
                 <set_value name="$at2" exact="Heard.$lines.indexof.{$shipline}"/>
-                <run_actions ref="Finish">
-                  <param name="Test" value="$Test"/>
-                  <param name="Id" value="$id"/>
-                  <param name="Verdict" value="if $state and $at1 gt 0 and $at2 gt $at1 then 'PASS' else 'FAIL'"/>
+                <run_actions ref="Harness_Report">
+                  <param name="Result" value="if $state and $at1 gt 0 and $at2 gt $at1 then 'PASS' else 'FAIL'"/>
                   <param name="Expected" value="$expected"/>
                   <param name="Saw" value="'%s lines heard; the count line at %s, the line for %s %s at %s (0: not heard); value %s Cr, on the board %s'.[Heard.$lines.count, $at1, $npc.idcode, $npc.knownname, $at2, $entry.$value.formatted.default, global.$HHAllWanted.indexof.{$npc} gt 0]"/>
-                  <param name="Ships" value="[$npc]"/>
                 </run_actions>
               </actions>
             </cue>
@@ -3816,23 +3883,39 @@
         <set_value name="$old" exact="md.HH_SWI_Checks.Spawn.$faction"/>
         <set_value name="$s" exact="null"/>
         <set_value name="$m" exact="null"/>
+        <!-- Reported and cancelled here: the sub-cues aren't listening yet -->
         <do_if value="not @player.ship.exists">
-          <run_actions ref="Finish">
-            <param name="Test" value="this"/>
-            <param name="Id" value="$id"/>
-            <param name="Verdict" value="'SKIP'"/>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'SKIP'"/>
             <param name="Expected" value="$expected"/>
             <param name="Saw" value="'you are not in a ship'"/>
           </run_actions>
+          <cancel_cue cue="this"/>
         </do_if>
         <do_else>
           <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="faction.blacksun"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="H6_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="$old"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$s, $m]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <cue name="H6_Spawn_S">
           <delay exact="1s"/>
           <actions>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'spawn S: spawn faction %s; you in %s %s'.[md.HH_SWI_Checks.Spawn.$faction.id, player.ship.idcode, player.ship.knownname]"/>
             <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
             <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
           </actions>
@@ -3849,6 +3932,7 @@
                   <destroy_object object="$s"/>
                 </do_if>
                 <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'spawn M: S was %s'.[$rs.$saw]"/>
                 <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_M"/>
               </actions>
               <cues>
@@ -3860,14 +3944,10 @@
                       <param name="Ship" value="$m"/>
                       <param name="Size" value="class.ship_m"/>
                     </run_actions>
-                    <run_actions ref="Finish">
-                      <param name="Test" value="$Test"/>
-                      <param name="Id" value="$id"/>
-                      <param name="Verdict" value="if $rs.$ok and $rm.$ok then 'PASS' else 'FAIL'"/>
+                    <run_actions ref="Harness_Report">
+                      <param name="Result" value="if $rs.$ok and $rm.$ok then 'PASS' else 'FAIL'"/>
                       <param name="Expected" value="$expected"/>
                       <param name="Saw" value="'S: %s; M: %s'.[$rs.$saw, $rm.$saw]"/>
-                      <param name="Ships" value="[$s, $m]"/>
-                      <param name="SpawnFaction" value="$old"/>
                     </run_actions>
                   </actions>
                 </cue>
@@ -3883,8 +3963,8 @@
          them there and finishes the kill once the fighter has hit it) puts the fighter
          on the board, player wanted, last victim faction rebelalliance. A Black Sun spawn stays out
          of the group, and the fighter's kill of it leaves its value and last victim faction as
-         they were. HunterTimer is off meanwhile, so no hunter group goes at the fighter. Limit: 4
-         timer intervals for both spawns and kills. -->
+         they were. HunterTimer is off meanwhile, so no hunter group goes at the fighter (After_Test
+         puts the option back). Its limit (tests.xml): Sure_Kill's 10 min for each kill. -->
     <cue name="Spawn_Wanted_Check" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -3900,7 +3980,6 @@
         <set_value name="$v2" exact="null"/>
         <set_value name="$saw1" exact="''"/>
         <set_value name="$phase" exact="'the Rebel Alliance spawn'"/>
-        <set_value name="$limit" exact="Timing.$timer * 4"/>
         <!-- The kills are heard on a group: an event on $v1 or $v2 would bind to null, as its cue
              starts listening when its parent's delay starts, before the spawn sets it (run 9) -->
         <create_group groupname="$H7victims"/>
@@ -3908,14 +3987,14 @@
         <set_value name="$spawned2" exact="false"/>
         <!-- Each bail a victim's crew made before its kill (who bailed, and when) -->
         <set_value name="$bails" exact="''"/>
+        <!-- Reported and cancelled here (nothing made yet): the sub-cues aren't listening yet -->
         <do_if value="not @player.ship.exists or not global.$HeadHunterWantedTracker? or not global.$HHAllShips?">
-          <run_actions ref="Finish">
-            <param name="Test" value="this"/>
-            <param name="Id" value="$id"/>
-            <param name="Verdict" value="if @player.ship.exists then 'FAIL' else 'SKIP'"/>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if @player.ship.exists then 'FAIL' else 'SKIP'"/>
             <param name="Expected" value="$expected"/>
             <param name="Saw" value="if @player.ship.exists then 'Head Hunter has no wanted table or victim group' else 'you are not in a ship'"/>
           </run_actions>
+          <cancel_cue cue="this"/>
         </do_if>
         <do_else>
           <!-- No HunterTimer hunt at the fighter once it is wanted -->
@@ -3924,6 +4003,21 @@
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures -->
+        <cue name="H7_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <set_value name="md.HH_SWI_Checks.Spawn.$faction" exact="$old"/>
+            <run_actions ref="Clear_Fixtures">
+              <param name="Ships" value="[$v1, $v2, $killer]"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
         <!-- A victim at 1% hull under a player-owned ship's fire can bail on its own (lessons:
              "B ships do"): an abandoned ship is ownerless, and Head Hunter records the victim's
              owner at its death, so a Rebel kill after a bail read "last victim ownerless" (seen-
@@ -3938,7 +4032,7 @@
             <set_value name="$was" exact="if event.object == $v1 then faction.rebelalliance else faction.blacksun"/>
             <set_owner object="event.object" faction="$was"/>
             <set_value name="$bails" exact="$bails + '; %s %s bailed at %s, given back to %s (owner now %s)'.[event.object.idcode, event.object.knownname, player.age, $was.id, @event.object.trueowner.id]"/>
-            <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s %s bailed before its kill; given back to %s'.[$id, event.object.idcode, event.object.knownname, $was.id]"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s %s bailed before its kill; given back to %s'.[event.object.idcode, event.object.knownname, $was.id]"/>
           </actions>
         </cue>
 
@@ -3946,6 +4040,7 @@
           <delay exact="1s"/>
           <actions>
             <set_value name="md.HH_SWI_Checks.Spawn.$last" exact="null"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s: Spawn S with %s chosen'.[$phase, md.HH_SWI_Checks.Spawn.$faction.id]"/>
             <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
             <set_value name="$spawned1" exact="true"/>
           </actions>
@@ -3982,14 +4077,10 @@
                   </do_if>
                 </do_else>
                 <do_if value="$problem != ''">
-                  <run_actions ref="Finish">
-                    <param name="Test" value="$Test"/>
-                    <param name="Id" value="$id"/>
-                    <param name="Verdict" value="'FAIL'"/>
+                  <run_actions ref="Harness_Report">
+                    <param name="Result" value="'FAIL'"/>
                     <param name="Expected" value="$expected"/>
                     <param name="Saw" value="$problem"/>
-                    <param name="Ships" value="[$v1, $killer]"/>
-                    <param name="SpawnFaction" value="$old"/>
                   </run_actions>
                 </do_if>
                 <do_else>
@@ -3999,6 +4090,7 @@
                     <param name="Victim" value="$v1"/>
                   </run_actions>
                   <set_value name="$phase" exact="'the fighter to destroy the Rebel Alliance ship'"/>
+                  <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s: Rebel %s %s (operational %s, hull %s, in the victim group) and the fighter %s %s (operational %s, order %s) %s apart%s'.[$phase, $v1.idcode, $v1.knownname, $v1.isoperational, $v1.hullpercentage, $killer.idcode, $killer.knownname, $killer.isoperational, @$killer.order.id, $killer.distanceto.{$v1}, if $wa == '' then '' else '; ' + $wa]"/>
                 </do_else>
               </actions>
               <cues>
@@ -4020,14 +4112,10 @@
                         <set_value name="$value1" exact="@$entry.$value"/>
                         <set_value name="$saw1" exact="'Rebel %s destroyed by %s %s; fighter value %s Cr, last victim %s, on the board %s, player wanted %s'.[$v1.idcode, @$by1.idcode, if $by1 == $killer then '(the fighter)' else '(not the fighter)', @$value1.formatted.default, @$entry.$lastvictimfaction.id, global.$HHAllWanted.indexof.{$killer} gt 0, @global.$HHAllPlayerWanted.indexof.{$killer} gt 0]"/>
                         <do_if value="not ($by1 == $killer and $entry and $value1 gt 0 and $entry.$lastvictimfaction == faction.rebelalliance and global.$HHAllWanted.indexof.{$killer} gt 0 and @global.$HHAllPlayerWanted.indexof.{$killer} gt 0)">
-                          <run_actions ref="Finish">
-                            <param name="Test" value="$Test"/>
-                            <param name="Id" value="$id"/>
-                            <param name="Verdict" value="'FAIL'"/>
+                          <run_actions ref="Harness_Report">
+                            <param name="Result" value="'FAIL'"/>
                             <param name="Expected" value="$expected"/>
                             <param name="Saw" value="$saw1 + $bails"/>
-                            <param name="Ships" value="[$v1, $killer]"/>
-                            <param name="SpawnFaction" value="$old"/>
                           </run_actions>
                         </do_if>
                         <do_else>
@@ -4036,6 +4124,7 @@
                           <signal_cue_instantly cue="md.HH_SWI_Checks.Button_Spawn_S"/>
                           <set_value name="$spawned2" exact="true"/>
                           <set_value name="$phase" exact="'the Black Sun spawn'"/>
+                          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s: %s; Spawn S with blacksun chosen; the fighter operational %s'.[$phase, $saw1, @$killer.isoperational]"/>
                         </do_else>
                       </actions>
                       <cues>
@@ -4047,14 +4136,10 @@
                           <actions>
                             <set_value name="$v2" exact="@md.HH_SWI_Checks.Spawn.$last"/>
                             <do_if value="not @$v2.exists or global.$HHAllShips.indexof.{$v2}">
-                              <run_actions ref="Finish">
-                                <param name="Test" value="$Test"/>
-                                <param name="Id" value="$id"/>
-                                <param name="Verdict" value="'FAIL'"/>
+                              <run_actions ref="Harness_Report">
+                                <param name="Result" value="'FAIL'"/>
                                 <param name="Expected" value="$expected"/>
                                 <param name="Saw" value="'%s; Black Sun spawn %s, in the victim group %s'.[$saw1, @$v2.knownname, @global.$HHAllShips.indexof.{$v2} gt 0]"/>
-                                <param name="Ships" value="[$v1, $v2, $killer]"/>
-                                <param name="SpawnFaction" value="$old"/>
                               </run_actions>
                             </do_if>
                             <do_else>
@@ -4064,6 +4149,7 @@
                                 <param name="Victim" value="$v2"/>
                               </run_actions>
                               <set_value name="$phase" exact="'the fighter to destroy the Black Sun ship'"/>
+                              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s: Black Sun %s %s (operational %s, hull %s) and the fighter %s (operational %s, order %s) %s apart%s'.[$phase, $v2.idcode, $v2.knownname, $v2.isoperational, $v2.hullpercentage, $killer.idcode, $killer.isoperational, @$killer.order.id, $killer.distanceto.{$v2}, if $wa == '' then '' else '; ' + $wa]"/>
                             </do_else>
                           </actions>
                           <cues>
@@ -4082,14 +4168,10 @@
                                   <actions>
                                     <set_value name="$entry" exact="@global.$HeadHunterWantedTracker.{$killer}"/>
                                     <set_value name="$ok" exact="$by2 == $killer and @$entry.$value == $value1 and @$entry.$lastvictimfaction == faction.rebelalliance"/>
-                                    <run_actions ref="Finish">
-                                      <param name="Test" value="$Test"/>
-                                      <param name="Id" value="$id"/>
-                                      <param name="Verdict" value="if $ok then 'PASS' else 'FAIL'"/>
+                                    <run_actions ref="Harness_Report">
+                                      <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
                                       <param name="Expected" value="$expected"/>
                                       <param name="Saw" value="'%s; Black Sun %s destroyed by %s %s, not in the victim group; fighter value %s Cr, last victim %s%s'.[$saw1, $v2.idcode, @$by2.idcode, if $by2 == $killer then '(the fighter)' else '(not the fighter)', @$entry.$value.formatted.default, @$entry.$lastvictimfaction.id, $bails]"/>
-                                      <param name="Ships" value="[$v1, $v2, $killer]"/>
-                                      <param name="SpawnFaction" value="$old"/>
                                     </run_actions>
                                   </actions>
                                 </cue>
@@ -4105,25 +4187,10 @@
             </cue>
           </cues>
         </cue>
-
-        <cue name="H7_Timeout">
-          <delay exact="$limit"/>
-          <actions>
-            <run_actions ref="Finish">
-              <param name="Test" value="$Test"/>
-              <param name="Id" value="$id"/>
-              <param name="Verdict" value="'FAIL'"/>
-              <param name="Expected" value="$expected"/>
-              <param name="Saw" value="'timed out waiting for %s (limit %s)%s%s; the fighter operational %s'.[$phase, $limit, if $saw1 == '' then '' else '; ' + $saw1, if $wa == '' then '' else '; ' + $wa, @$killer.isoperational]"/>
-              <param name="Ships" value="[$v1, $v2, $killer]"/>
-              <param name="SpawnFaction" value="$old"/>
-            </run_actions>
-          </actions>
-        </cue>
       </cues>
     </cue>
 
-    <!-- ===== Wanted board and language smoke rows: 11-14, 16-18 (#47) ===== -->
+    <!-- ===== Wanted board and language smoke rows: 11-14, 16-18 (#47); on the harness since #81 ===== -->
 
     <!-- Head Hunter's side of these rows, signalled from the helper's diff of its MapTagger,
          WantedPlayerProximity and WantedClaimTracker (extensions/chillheadhunter/md/headhuntermd.xml,
@@ -4196,7 +4263,8 @@
          view on a map UI event) and has the helper's Lua raise one more map UI event; then with it
          on, one more. Passes when off labels N and not P, and on labels both. The labels' look
          ("(192 k)" under the icon) and their growth are the eyes-and-ears half.
-         $phase: setup, open, off, on -->
+         $phase: setup, open, off, on. Map_Labels_Finish (on Test_Ended) puts the option back and
+         closes the map -->
     <cue name="Map_Labels" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -4241,10 +4309,15 @@
             <set_value name="$problem" exact="'creating the wanted ships failed (player-owned %s, NPC %s)'.[$P, $N]"/>
           </do_if>
         </do_else>
+        <!-- A setup failure clears, reports and cancels here: the sub-cues aren't listening yet -->
         <do_if value="$problem != ''">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$P, $N]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if not @player.ship.exists then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="$problem"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
@@ -4262,14 +4335,25 @@
           <!-- "Player Wanted Ship Map Markers" off, as its toggle sets it -->
           <set_value name="global.$HeadHunterPlayerMapTag" exact="false"/>
           <set_value name="$phase" exact="'setup'"/>
-          <set_value name="$deadline" exact="player.age + Timing.$timer"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): its clean-up -->
+        <cue name="ML_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <include_actions ref="Map_Labels_Finish"/>
+          </actions>
+        </cue>
+
         <cue name="ML_Open">
           <delay exact="1s"/>
           <actions>
             <set_value name="$phase" exact="'open'"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'open: player-owned %s (operational %s, %s from you) and NPC %s (operational %s, %s from you) wanted, markers off; opening the map'.[$P.idcode, $P.isoperational, $P.distanceto.{player.ship}, $N.idcode, $N.isoperational, $N.distanceto.{player.ship}]"/>
             <!-- The map with its object list open: opening it raises map UI events at once -->
             <open_menu menu="MapMenu" param="[0, 0, true, null, null, 'infomode', ['objectlist']]"/>
           </actions>
@@ -4304,6 +4388,7 @@
           <actions>
             <set_value name="$phase" exact="'off'"/>
             <set_value name="$offat" exact="player.age"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'off: map open %s; labelled so far %s; raising a map UI event'.[player.holomap.isopen, $off.count]"/>
             <raise_lua_event name="'hh_swi_checks.map'" param="'event'"/>
           </actions>
         </cue>
@@ -4316,6 +4401,7 @@
             <set_value name="global.$HeadHunterPlayerMapTag" exact="true"/>
             <set_value name="$phase" exact="'on'"/>
             <set_value name="$onat" exact="player.age"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'on: map open %s; labelled with markers off: NPC %s, player-owned %s; markers on, raising a map UI event'.[player.holomap.isopen, $off.indexof.{$N} gt 0, $off.indexof.{$P} gt 0]"/>
             <raise_lua_event name="'hh_swi_checks.map'" param="'event'"/>
           </actions>
         </cue>
@@ -4326,24 +4412,18 @@
           </conditions>
           <actions>
             <set_value name="$ok" exact="$off.indexof.{$N} and not $off.indexof.{$P} and $on.indexof.{$N} and $on.indexof.{$P}"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'markers off: NPC %s %s labelled %s, player-owned %s %s labelled %s; on: NPC labelled %s, player-owned labelled %s'.[$N.idcode, $N.knownname, $off.indexof.{$N} gt 0, $P.idcode, $P.knownname, $off.indexof.{$P} gt 0, $on.indexof.{$N} gt 0, $on.indexof.{$P} gt 0]]"/>
-            <include_actions ref="Map_Labels_Finish"/>
-          </actions>
-        </cue>
-
-        <cue name="ML_Timeout" checkinterval="1s">
-          <conditions>
-            <check_value value="$phase != 'on' and player.age gt $deadline"/>
-          </conditions>
-          <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the map to open (limit %s, map open %s)'.[Timing.$timer, player.holomap.isopen]]"/>
-            <include_actions ref="Map_Labels_Finish"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'markers off: NPC %s %s labelled %s, player-owned %s %s labelled %s; on: NPC labelled %s, player-owned labelled %s'.[$N.idcode, $N.knownname, $off.indexof.{$N} gt 0, $P.idcode, $P.knownname, $off.indexof.{$P} gt 0, $on.indexof.{$N} gt 0, $on.indexof.{$P} gt 0]"/>
+            </run_actions>
           </actions>
         </cue>
       </cues>
     </cue>
 
-    <!-- Map_Labels' clean-up, in its context: the option back, the map closed, the fixtures gone -->
+    <!-- Map_Labels' clean-up on Test_Ended, in its context: the option back, the map closed, the
+         fixtures gone, the test cancelled -->
     <library name="Map_Labels_Finish">
       <actions>
         <set_value name="global.$HeadHunterPlayerMapTag" exact="$savedtag"/>
@@ -4364,7 +4444,8 @@
          so only the threshold can stop an alert. Passes when the scan above the value updates
          "Last Spotted" to this sector with no alert, and one below brings an alert. The
          notification's text and colour (and the computer's voice) are the eyes-and-ears half.
-         $phase: above, hold, below -->
+         $phase: above, hold, below. Proximity_Finish (on Test_Ended) puts the options and the
+         player-owned group back -->
     <cue name="Proximity" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -4401,10 +4482,15 @@
             <set_value name="$problem" exact="'creating the wanted NPC ship failed'"/>
           </do_if>
         </do_else>
+        <!-- A setup failure clears, reports and cancels here: the sub-cues aren't listening yet -->
         <do_if value="$problem != ''">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$N]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if not @player.ship.exists then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="$problem"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
@@ -4424,13 +4510,24 @@
           <set_value name="global.$HeadHunterProximityNotify" exact="true"/>
           <set_value name="global.$HeadHunterProximityThreshold" exact="50000000"/>
           <set_value name="global.$HHThrottled" exact="false"/>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: scanner %s %s (in the player-owned group already %s), threshold 50000000'.[$id, player.ship.idcode, player.ship.knownname, not $added]"/>
+          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'above: scanner %s %s (in the player-owned group already %s), threshold 50000000; the wanted NPC ship %s (operational %s) %s from it; waiting for a scan to see it'.[player.ship.idcode, player.ship.knownname, not $added, $N.idcode, $N.isoperational, $N.distanceto.{player.ship}]"/>
           <set_value name="$since" exact="player.age"/>
           <set_value name="$phase" exact="'above'"/>
-          <set_value name="$deadline" exact="player.age + Timing.$timer"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): its clean-up -->
+        <cue name="PX_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <include_actions ref="Proximity_Finish"/>
+          </actions>
+        </cue>
+
+
         <cue name="PX_Alert" instantiate="true">
           <conditions>
             <event_cue_signalled cue="Proximity_Alert"/>
@@ -4455,6 +4552,7 @@
             <set_value name="$seen" exact="@global.$HeadHunterWantedTracker.{$N}.$lastseen"/>
             <set_value name="$phase" exact="'hold'"/>
             <set_value name="$holduntil" exact="player.age + 3s"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'hold: a scan saw N: Last Spotted %s (N in %s); alerts so far:%s'.[@$seen.knownname, $N.sector.knownname, if $alerts.$above == '' then ' none' else $alerts.$above]"/>
           </actions>
         </cue>
 
@@ -4466,7 +4564,7 @@
             <set_value name="global.$HeadHunterProximityThreshold" exact="0"/>
             <set_value name="global.$HHThrottled" exact="false"/>
             <set_value name="$phase" exact="'below'"/>
-            <set_value name="$deadline" exact="player.age + Timing.$timer"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'below: threshold 0, throttle open; N operational %s, %s from the scanner; waiting for an alert'.[$N.isoperational, @$N.distanceto.{player.ship}]"/>
           </actions>
         </cue>
 
@@ -4476,18 +4574,11 @@
           </conditions>
           <actions>
             <set_value name="$ok" exact="$alerts.$above == '' and $seen == $N.sector"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'above: Last Spotted %s (N in %s), alerts:%s; below: alerts:%s'.[@$seen.knownname, $N.sector.knownname, if $alerts.$above == '' then ' none' else $alerts.$above, $alerts.$below]]"/>
-            <include_actions ref="Proximity_Finish"/>
-          </actions>
-        </cue>
-
-        <cue name="PX_Timeout" checkinterval="1s">
-          <conditions>
-            <check_value value="($phase == 'above' or $phase == 'below') and player.age gt $deadline"/>
-          </conditions>
-          <actions>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for %s (limit %s; alerts above:%s)'.[if $phase == 'above' then 'a gravidar scan to see the wanted ship' else 'an alert below the threshold', Timing.$timer, if $alerts.$above == '' then ' none' else $alerts.$above]]"/>
-            <include_actions ref="Proximity_Finish"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'above: Last Spotted %s (N in %s), alerts:%s; below: alerts:%s'.[@$seen.knownname, $N.sector.knownname, if $alerts.$above == '' then ' none' else $alerts.$above, $alerts.$below]"/>
+            </run_actions>
           </actions>
         </cue>
       </cues>
@@ -4514,7 +4605,8 @@
          W1 dies with the option Enabled, W2 with it Disabled. Passes when both claims take the
          ship off the board and only W1's brings Head Hunter's notification and logbook entry (the
          helper's line after its write_to_logbook). The notification and the logbook text are the
-         eyes-and-ears half. $phase: kill1, kill2 -->
+         eyes-and-ears half. $phase: kill1, kill2. NPC_Claims_Finish (on Test_Ended) puts the
+         option back -->
     <cue name="NPC_Claims" instantiate="true" namespace="this">
       <conditions>
         <event_cue_signalled/>
@@ -4560,10 +4652,15 @@
             <set_value name="$problem" exact="'creating the ships failed (wanted %s, killer %s)'.[$W1, $K]"/>
           </do_if>
         </do_else>
+        <!-- A setup failure clears, reports and cancels here: the sub-cues aren't listening yet -->
         <do_if value="$problem != ''">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if not @player.ship.exists then 'SKIP' else 'FAIL', $expected = $expected, $saw = $problem]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$W1, $K]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if not @player.ship.exists then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="$problem"/>
           </run_actions>
           <cancel_cue cue="this"/>
         </do_if>
@@ -4578,10 +4675,21 @@
                its claim cue watches the live wanted group -->
           <reset_cue cue="md.HeadHunterMD.WantedClaimTracker"/>
           <set_value name="$phase" exact="'kill1'"/>
-          <set_value name="$deadline" exact="player.age + Timing.$timer * 2"/>
         </do_else>
       </actions>
       <cues>
+        <!-- The harness ended the test (its report, or its limit): its clean-up -->
+        <cue name="CL_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <include_actions ref="NPC_Claims_Finish"/>
+          </actions>
+        </cue>
+
+
         <cue name="CL_Notice" instantiate="true">
           <conditions>
             <event_cue_signalled cue="NPC_Claim_Notice"/>
@@ -4621,8 +4729,11 @@
               </run_actions>
             </do_if>
             <do_if value="not $W2">
-              <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = '%s; the second wanted ship could not be made (killer there %s)'.[$saw1, @$K.exists]]"/>
-              <include_actions ref="NPC_Claims_Finish"/>
+              <run_actions ref="Harness_Report">
+                <param name="Result" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="'%s; the second wanted ship could not be made (killer there %s)'.[$saw1, @$K.exists]"/>
+              </run_actions>
             </do_if>
             <do_else>
               <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
@@ -4631,7 +4742,7 @@
                 <param name="VictimFaction" value="faction.galempire"/>
               </run_actions>
               <set_value name="$phase" exact="'kill2'"/>
-              <set_value name="$deadline" exact="player.age + Timing.$timer * 2"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'kill2: %s; the killer %s operational %s, hull %s; W2 %s with Disabled'.[$saw1, $K.idcode, $K.isoperational, $K.hullpercentage, $W2.idcode]"/>
             </do_else>
           </actions>
         </cue>
@@ -4656,19 +4767,11 @@
             <set_value name="$claimed2" exact="not global.$HeadHunterWantedTracker.{$W2}? and not global.$HHAllWanted.indexof.{$W2}"/>
             <set_value name="$notice2" exact="$notices.indexof.{$W2} gt 0"/>
             <set_value name="$ok" exact="$claimed1 and $notice1 and $claimed2 and not $notice2"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = '%s; Disabled: off the board %s, notice %s (claimer %s %s)'.[$saw1, $claimed2, $notice2, @$K.idcode, @$K.knownname]]"/>
-            <include_actions ref="NPC_Claims_Finish"/>
-          </actions>
-        </cue>
-
-        <cue name="CL_Timeout" checkinterval="1s">
-          <conditions>
-            <check_value value="($phase == 'kill1' or $phase == 'kill2') and player.age gt $deadline"/>
-          </conditions>
-          <actions>
-            <set_value name="$W" exact="if $phase == 'kill1' then $W1 else $W2"/>
-            <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'timed out waiting for the NPC kill (%s; limit %s; wanted ship operational %s, wreck %s, hull %s; killer operational %s, order %s%s); %s'.[$phase, Timing.$timer * 2, @$W.isoperational, @$W.iswreck, @$W.hullpercentage, @$K.isoperational, @$K.order.id, if $wa == '' then '' else '; ' + $wa, $saw1]]"/>
-            <include_actions ref="NPC_Claims_Finish"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; Disabled: off the board %s, notice %s (claimer %s %s)'.[$saw1, $claimed2, $notice2, @$K.idcode, @$K.knownname]"/>
+            </run_actions>
           </actions>
         </cue>
       </cues>
@@ -4685,11 +4788,12 @@
             <param name="Killer" value="$K"/>
             <param name="Victim" value="$W"/>
           </run_actions>
-          <signal_cue_instantly cue="md.HH_SWI_Checks.Log" param="'self-tests: %s: %s %s attacks wanted %s %s (NPC claim notifications %s)'.[$id, $K.idcode, $K.knownname, $W.idcode, $W.knownname, global.$HeadHunterNPCNotify]"/>
+          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'%s: %s %s (operational %s, order %s) attacks wanted %s %s (operational %s, hull %s, %s away; NPC claim notifications %s)%s'.[$phase, $K.idcode, $K.knownname, $K.isoperational, @$K.order.id, $W.idcode, $W.knownname, $W.isoperational, $W.hullpercentage, $K.distanceto.{$W}, global.$HeadHunterNPCNotify, if $wa == '' then '' else '; ' + $wa]"/>
         </do_if>
       </actions>
     </library>
 
+    <!-- NPC_Claims' clean-up on Test_Ended: the option back, the fixtures gone, the test cancelled -->
     <library name="NPC_Claims_Finish">
       <actions>
         <set_value name="global.$HeadHunterNPCNotify" exact="$savednotify"/>
@@ -4717,8 +4821,13 @@
         <set_value name="$id" exact="event.param.$id"/>
         <set_value name="$expected" exact="'the sort cycles 2, 3, 4 back to its start; RESET empties the wanted table and the board'"/>
         <set_value name="$B" exact="null"/>
+        <!-- One report, its fixture cleared first: no Test_Ended listener -->
         <do_if value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted? or not global.$HHAllShips?">
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = 'FAIL', $expected = $expected, $saw = 'Head Hunter has no wanted table yet']"/>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="'Head Hunter has no wanted table yet'"/>
+          </run_actions>
         </do_if>
         <do_else>
           <run_actions ref="Smoke_Factions" result="$factions"/>
@@ -4739,6 +4848,7 @@
             </do_if>
           </do_if>
 
+          <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'board: fixture %s %s (operational %s) wanted %s; sort %s; pressing sort three times, then RESET'.[@$B.idcode, @$B.knownname, @$B.isoperational, global.$HeadHunterWantedTracker.{$B}?, @global.$HHSortValue]"/>
           <!-- The sort button, three presses -->
           <set_value name="$sort0" exact="@global.$HHSortValue"/>
           <set_value name="$sorts" exact="[]"/>
@@ -4766,9 +4876,14 @@
           <set_value name="$restored" exact="global.$HeadHunterWantedTracker.keys.count == $before and global.$HHAllWanted.count == $beforeboard"/>
 
           <set_value name="$ok" exact="$sortok and $before gt 0 and $after == 0 and $afterboard == 0 and $restored"/>
-          <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'sort from %s went %s; RESET: wanted table %s to %s entries, board %s to %s ships; put back %s (fixture %s %s)'.[$sort0, $sorts, $before, $after, $beforeboard, $afterboard, $restored, @$B.idcode, @$B.knownname]]"/>
+          <set_value name="$saw" exact="'sort from %s went %s; RESET: wanted table %s to %s entries, board %s to %s ships; put back %s (fixture %s %s)'.[$sort0, $sorts, $before, $after, $beforeboard, $afterboard, $restored, @$B.idcode, @$B.knownname]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$B]"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="$saw"/>
           </run_actions>
         </do_else>
       </actions>
@@ -4798,7 +4913,12 @@
           </do_if>
         </do_all>
         <set_value name="$ok" exact="$missing == ''"/>
-        <signal_cue_instantly cue="Report" param="table[$id = $id, $verdict = if $ok then 'PASS' else 'FAIL', $expected = $expected, $saw = 'missing:%s; board title \'%s\', \'%s\', \'%s\', \'%s\''.[if $missing == '' then ' none' else $missing, {8008574,104}, {8008574,123}, {8008574,124}, {8008574,125}]]"/>
+        <!-- One report, no fixtures: nothing to clear on Test_Ended -->
+        <run_actions ref="Harness_Report">
+          <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+          <param name="Expected" value="$expected"/>
+          <param name="Saw" value="'missing:%s; board title \'%s\', \'%s\', \'%s\', \'%s\''.[if $missing == '' then ' none' else $missing, {8008574,104}, {8008574,123}, {8008574,124}, {8008574,125}]"/>
+        </run_actions>
       </actions>
     </cue>
 
