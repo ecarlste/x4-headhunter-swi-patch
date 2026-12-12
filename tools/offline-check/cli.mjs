@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// npm run check: the offline check of the patch, the check helper and the self-test extensions,
-// run in the repo root. The checks run on x4-modkit core (docs/adr/0002-checks-run-on-x4-modkit.md):
+// npm run check: the offline check of the patch and the check helper, run in the repo root.
+// The checks run on x4-modkit core (docs/adr/0002-checks-run-on-x4-modkit.md):
 // core's patch check in every load order the dependencies allow (strict if comes from
 // x4-allowlist.json), then core's layer-files check (which also fails three load errors X4 refuses
 // or mangles: an unescaped <t> parenthesis, a property lookup on a unit value and a cue with only
 // non-event conditions), then core's reference check (each id used is defined), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
 // (core's config: ~/.config/x4-modkit/x4.env, or the env).
-// The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
-// The check helper is stacked on the patch, and each self-test extension on the helper.
+// The stack is core's discovery (x4-modkit's ADR 0005): the repo's one test extension, the check
+// helper (it has tests.xml), on top, with the one mod candidate, the patch, under it, both judged
+// (core's default judge for that stack). For the references check the runner's harness joins it.
 // Then the repo-specific checks, each Head Hunter's own business or waiting on core: the copy
 // check (hh-copy, reading Head Hunter through core), the '@' with '?' check (at-optional.mjs,
 // until x4-modkit#232), the content.xml policy and the hunter roster comparison.
@@ -16,8 +17,9 @@
 // Run: node tools/offline-check/cli.mjs   (npm run check)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkLayerFiles, checkPatches, checkReferences, formatReport, resolveConfig } from 'x4-modkit';
-import { HELPER_DIR as HELPER, HELPER_ID, PATCH_DIR as PATCH, PATCH_ID, selftestDirs } from '../ids.mjs';
+import { HELPER_DIR as HELPER, PATCH_DIR as PATCH } from '../ids.mjs';
 import { checkAtOptional } from './at-optional.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
@@ -26,47 +28,30 @@ import { compareRosters } from './roster.mjs';
 const cwd = process.cwd();
 const at = (rel) => path.join(cwd, rel);
 
-// Every other extension under checks/ is a self-test extension, stacked on the helper
-const selftests = selftestDirs(cwd);
-
-const passes = [
-    { stack: { top: at(HELPER), extraLayers: [at(PATCH)] }, judge: [HELPER_ID, PATCH_ID] },
-    ...selftests.map((rel) => ({ stack: { top: at(rel), extraLayers: [at(HELPER), at(PATCH)] }, judge: [path.basename(rel)] })),
-];
+// The harness x4-mod-runner deploys for a self-test run (spec #60), which the helper's tests
+// talk to (md.X4Modkit_Harness): an optional dependency of the helper, never installed, so it
+// joins the stack, from the runner's package, for the references check to resolve it. Only there: it has no
+// dependencies, so in the patches check it would multiply the load orders
+const harness = path.join(path.dirname(fileURLToPath(import.meta.resolve('x4-mod-runner/package.json'))), 'harness', 'x4modkit_harness');
 
 const results = [];
-for (const { stack, judge } of passes) {
-    const patches = await checkPatches({ cwd, stack, judge, orders: 'all' });
-    if (patches.status === 'not-checked' && patches.reason?.code === 'nothing-to-check') {
-        // a self-test extension that ships no diff (the real-timings switch): its own files are
-        // still judged by the layer-files check
-        console.log(`patches check: nothing to check in ${judge.join(', ')} (no diff, definition or text)`);
-    } else {
-        console.log(formatReport(patches));
-        results.push(patches.status);
-    }
-    const files = await checkLayerFiles({ cwd, stack, judge });
+const patches = await checkPatches({ cwd, orders: 'all' });
+console.log(formatReport(patches));
+results.push(patches.status);
+if (patches.status !== 'not-checked') {
+    const files = await checkLayerFiles({ cwd });
     console.log(formatReport(files));
     results.push(files.status);
-    if (results.includes('not-checked')) break; // the install is missing: the other passes can't run either
 }
 
-// Core's reference check: the ids the patch, the check helper and the self-test extensions use
-// (macros, wares, factions, text, cues) against the merged install, over the passes' stacks judged
-// in one report. Each stack in its own load order only: resolving a reference doesn't depend on
-// the order, and every allowed order runs for over ten minutes on the real install. Each self-test
-// extension keeps its own stack (one index build, about 25 s on the real install), since they never
-// load together: an id one defines doesn't resolve another's.
+// Core's reference check: the ids the patch and the check helper use (macros, wares, factions,
+// text, cues) against the merged install, in the stack's own load order only: resolving a
+// reference doesn't depend on the order, and every allowed order runs for over ten minutes on the
+// real install.
 if (!results.includes('not-checked')) {
-    const stacks = passes.map((pass) => pass.stack);
-    const judge = passes.flatMap((pass) => pass.judge);
-    const references = await checkReferences({ cwd, stack: stacks, judge });
-    if (references.status === 'not-checked' && references.reason?.code === 'nothing-to-check') {
-        console.log(`references check: nothing to check in ${judge.join(', ')} (no reference)`);
-    } else {
-        console.log(formatReport(references));
-        results.push(references.status);
-    }
+    const references = await checkReferences({ cwd, stack: { extraLayers: [harness] } });
+    console.log(formatReport(references));
+    results.push(references.status);
 }
 
 // The repo-specific checks, on each extension folder there is
@@ -84,7 +69,7 @@ else {
 }
 if (!headHunter) results.push('not-checked');
 let bad = 0;
-for (const rel of [PATCH, HELPER, ...selftests]) {
+for (const rel of [PATCH, HELPER]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
     const checks = [checkAtOptional(ext)];

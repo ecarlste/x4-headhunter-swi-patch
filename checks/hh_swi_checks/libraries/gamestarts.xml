@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-test gamestarts (spec #42, folded into the helper in #60), which tests.xml's tiers
+     name and x4-mod-runner's harness starts from the main menu. Both are nosave and in group 9,
+     SWI's utility group, so either can also be started by hand from New Game. The helper loads
+     after SWI (it depends on it), so SWI's libraries/gamestarts.xml, which replaces //gamestarts,
+     can't wipe them.
+
+     hh_swi_test_showcase (the showcase tier): SWI's one-sector showcase galaxy
+     (sws_galaxy_macro, sector sws_clustercoruscant_sector001_macro, where SWI's own showcase and
+     battle starts run), god and jobs off, as in x4-swi-bounty-hunter's game tests. Quick to build:
+     no stations or traffic, so every run starts the same and each self-test makes what it needs
+     (a roster faction's HQ included). The player and ship are the ones x4-swi-bounty-hunter's test
+     start uses (SWI's Bankrupt Bounty Hunter start); the self-tests don't use them.
+
+     hh_swi_test_universe (the universe and real tiers): a standard SWI start in the full galaxy
+     (swi_galaxy_macro), god and jobs on as in every normal start, so the factions, their
+     stations and HQs and the traffic are SWI's own. It starts where run A's x4ep1_sw_hapes_noble
+     did (Roqoo), with that start's player and ship, but none of its relations or assets: the
+     self-tests make their own fixtures.
+
+     Each gives the player SETA (inv_timewarp): the harness toggles it for a test with
+     speed="seta". -->
+<diff>
+  <add sel="/gamestarts">
+    <gamestart id="hh_swi_test_showcase" name="Head Hunter on SWI: showcase tier" description="The Head Hunter on SWI self-tests' showcase tier, in the one-sector showcase galaxy. x4-mod-runner starts it. Test-only." image="gamestart_1" group="9" tags="nosave">
+      <location galaxy="sws_galaxy_macro" sector="sws_clustercoruscant_sector001_macro">
+        <position x="-1000" y="0" z="-8000"/>
+      </location>
+      <player macro="character_player_pirate_gamestart1_macro" money="100000" name="HH SWI self-test">
+        <ship macro="fortitude_macro">
+          <loadout>
+            <macros>
+              <engine macro="engine_incomh_macro" path="../con_engine_01"/>
+              <engine macro="engine_incomh_macro" path="../con_engine_02"/>
+              <shield macro="shield_s_p12_macro" path="../con_shield_01"/>
+            </macros>
+            <software>
+              <software ware="software_dockmk2"/>
+              <software ware="software_flightassistmk1"/>
+              <software ware="software_scannerlongrangemk1"/>
+              <software ware="software_scannerobjectmk1"/>
+              <software ware="software_targetmk1"/>
+            </software>
+            <virtualmacros>
+              <thruster macro="thruster_gen_s_combat_01_mk1_macro"/>
+            </virtualmacros>
+          </loadout>
+        </ship>
+        <inventory>
+          <ware ware="inv_timewarp" amount="1"/>
+        </inventory>
+      </player>
+      <universe ventures="false" visitors="false">
+        <jobs enabled="false"/>
+        <god enabled="false"/>
+      </universe>
+    </gamestart>
+    <gamestart id="hh_swi_test_universe" name="Head Hunter on SWI: universe tier" description="The Head Hunter on SWI self-tests' universe and real tiers, in a standard SWI galaxy. x4-mod-runner starts it. Test-only." image="gamestart_1" group="9" tags="nosave">
+      <location galaxy="swi_galaxy_macro" sector="swi_clusterroqoo_sector001_macro">
+        <position x="-10000" z="-65500"/>
+      </location>
+      <player macro="character_player_scientist_macro" female="true" money="100000" name="HH SWI self-test">
+        <ship macro="hapan_s_macro">
+          <loadout>
+            <macros>
+              <engine macro="engine_incom_macro" path="../con_engine_01"/>
+              <engine macro="engine_incom_macro" path="../con_engine_02"/>
+              <shield macro="shield_s_p12_macro" path="../con_shield_01" optional="1"/>
+            </macros>
+            <software>
+              <software ware="software_dockmk2"/>
+              <software ware="software_flightassistmk1"/>
+              <software ware="software_scannerlongrangemk1"/>
+              <software ware="software_scannerobjectmk1"/>
+              <software ware="software_targetmk1"/>
+            </software>
+            <virtualmacros>
+              <thruster macro="thruster_gen_s_allround_01_mk1_macro"/>
+            </virtualmacros>
+          </loadout>
+        </ship>
+        <inventory>
+          <ware ware="inv_timewarp" amount="1"/>
+        </inventory>
+      </player>
+    </gamestart>
+  </add>
+</diff>

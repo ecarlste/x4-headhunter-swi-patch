@@ -4,10 +4,10 @@
   "entries": [
     {
       "log": {
-        "match": "^\\[hh-swi-check\\] autostart: ",
-        "example": "[=ERROR=] 1.00 [hh-swi-check] autostart: starting gamestart hh_swi_selftest_showcase"
+        "match": "^\\[hh-swi-check\\] self-tests: map (closed|was not open)$",
+        "example": "[=ERROR=] 1234.18 [hh-swi-check] self-tests: map closed"
       },
-      "reason": "Not an error: the self-test gamestarts' autostart Lua (checks/hh_swi_selftest_*/ui/hh_swi_selftest_autostart.lua, log()) writes its progress lines through DebugError, the only Lua logger that reaches debuglog.txt, so they land on [=ERROR=]. The log reader prints them in order with the other [hh-swi-check] lines."
+      "reason": "Not an error: the check helper's own Lua (checks/hh_swi_checks/ui/hh_swi_checks.lua, log()) writes its progress lines for the map self-test (r11-12) through DebugError, the only Lua logger that reaches debuglog.txt, so they land on [=ERROR=]. No layer owns the line, so a self-test run's log check judges it; the log reader prints it in order with the other [hh-swi-check] lines. Seen in the showcase tier run 20261211-225032 (spec #60)."
     },
     {
       "log": {

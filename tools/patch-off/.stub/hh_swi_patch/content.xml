@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The stub patch for the patch-off run (spec #60, npm run selftest:patch-off): the patch's
+     content id and dependencies and nothing else, no diffs, so the check helper's required
+     dependency on the patch resolves while Head Hunter runs on SWI unpatched. Only the patch-off
+     run loads it (X4_MOD_PATH points the runner here); it sits in a dot-folder so core's mod
+     discovery skips it. Keep its id and dependencies the patch's (tools/runner/patch-off.test.mjs
+     checks). -->
+<content id="hh_swi_patch" name="Head Hunter on SWI patch (patch-off stub)" description="Test-only stub of the Head Hunter on SWI patch: no diffs. Never for play." author="Erik S. Carlsten" version="1" date="2026-12-11" save="0" enabled="0">
+  <dependency version="800"/>
+  <dependency id="ws_2992233767" name="Head Hunter"/>
+  <dependency id="SW Interworlds" name="SW Interworlds"/>
+  <dependency id="ws_2042901274" optional="true" name="SirNukes Mod Support APIs"/>
+</content>

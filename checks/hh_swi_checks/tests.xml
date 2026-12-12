@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-tests x4-mod-runner runs (spec #60): npm run selftest with tier showcase, universe or
+     real. The harness (x4modkit_harness, deployed by the runner) starts the tier's gamestart, waits
+     for the helper's Ready (md/hh_swi_tests.xml, Harness_Ready), then signals each test's cue in
+     this file's order with table[$id, plus its params], owns its limit and SETA, and quits.
+     docs/agents/selftest-implementer.md has the rules for a test and its entry here.
+
+     Tiers: showcase and universe at default timing (the helper's fast timings on); real is the
+     universe gamestart with fast timings off (the helper reads Run.$timing), the full pass.
+     A test runs in the showcase tier, in the universe and real tiers, or in all three
+     (tiers="showcase", "universe real" or "showcase universe real"). It has a limit for each
+     timing its tiers run at: default for showcase and universe, real for real.
+
+     Layout: one block per port ticket (spec #60). Add a new test at the end of the block of its
+     row's kind, before the block's end comment. -->
+<tests xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="../../node_modules/x4-mod-runner/schemas/tests.xsd"
+       marker="[hh-swi-test]">
+  <ready limit="3min"/>
+  <tier name="showcase" gamestart="hh_swi_test_showcase" timing="default"/>
+  <tier name="universe" gamestart="hh_swi_test_universe" timing="default"/>
+  <tier name="real" gamestart="hh_swi_test_universe" timing="real" hold="long"/>
+
+  <!-- ===== Foundation (#87): the load checks and the HQ spike ===== -->
+
+  <!-- C2: Head Hunter's state and the patch's script are loaded. Reads state once -->
+  <test id="rC2" cue="md.HH_SWI_Tests.Load_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H1: the helper's state cues have run. Reads state once -->
+  <test id="rH1" cue="md.HH_SWI_Tests.Helper_Loads" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- The HQ spike: a made Hapes HQ is eligible and a hunter spawns there. Its old timeout was one
+       HunterTimer interval (1 min on fast timings), plus HQ_Spike_Pass's 5 s after the spawn -->
+  <test id="hq-spike" cue="md.HH_SWI_Tests.HQ_Spike" tiers="showcase" speed="realtime">
+    <limit timing="default" value="65s"/>
+  </test>
+
+  <!-- ===== end of the foundation block (#87) ===== -->
+
+  <!-- ===== Reward and claim tests (#80) ===== -->
+
+  <!-- 1-5: general bounties (General_Bounty), showcase only. Old timeout: 5 HunterTimer
+       intervals from the start (5 min on fast timings); the report comes on the kill -->
+  <test id="r1-4" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'base'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r2" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'owner'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r3-2x" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'double'"/>
+    <param name="multiplier" value="2.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r3-0x" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'none'"/>
+    <param name="multiplier" value="0.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r5" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'norep'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="false"/>
+  </test>
+
+  <!-- 15a, 15b: the payout voice (Payout_Voice). Old timeout: one interval for each of its two
+       waits on Speaky, plus the fixed 2 s strike, 15 s gap, 2 s strike and 10 s settle and the
+       1 s checks between: 2 x 1 min + 30 s; 2 x 10 min + 30 s on real -->
+  <test id="r15a" cue="md.HH_SWI_Tests.Payout_Voice" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="150s"/>
+    <limit timing="real" value="1230s"/>
+    <param name="withrep" value="true"/>
+  </test>
+
+  <test id="r15b" cue="md.HH_SWI_Tests.Payout_Voice" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="150s"/>
+    <limit timing="real" value="1230s"/>
+    <param name="withrep" value="false"/>
+  </test>
+
+  <!-- 7: a wanted NPC ship's claim (Claim_Pays). Old timeout: 2 intervals to the kill, plus the
+       verdict's 3 s after it, with 2 s spare -->
+  <test id="r7-claim" cue="md.HH_SWI_Tests.Claim_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 8a, 8b: a wanted NPC ship bails (Bail_Pays). Old timeout: 2 intervals to the bail, plus the
+       verdict's 3 s after it and the 1 s checks -->
+  <test id="r8a" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+    <param name="hit" value="true"/>
+    <param name="size" value="class.ship_m"/>
+  </test>
+
+  <test id="r8b" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+    <param name="hit" value="false"/>
+    <param name="size" value="class.ship_s"/>
+  </test>
+
+  <!-- 8c: a wanted L ship captured (L_Capture). Old timeout: one interval; it reports 5 s in -->
+  <test id="r8c" cue="md.HH_SWI_Tests.L_Capture" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="1min"/>
+    <limit timing="real" value="10min"/>
+  </test>
+
+  <!-- 6/10, 9: board kills (Baddie_Kills). Old timeout: one interval per kill step, restarted at
+       each; a step is its 1 s start, the kill's wait (one interval), the 2 s read and the 1 s
+       checks: 65 s a step on default timing, 605 s on real. lawful: 3 steps, plus 5 s -->
+  <test id="r6-10-lawful" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="200s"/>
+    <limit timing="real" value="1820s"/>
+    <param name="plan" value="'lawful'"/>
+  </test>
+
+  <!-- baddie victims: up to 8 steps (P's galempire kill, then one per baddie faction), plus 10 s -->
+  <test id="r6-10-baddie-victims" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="universe real" speed="realtime">
+    <limit timing="default" value="530s"/>
+    <limit timing="real" value="4850s"/>
+    <param name="plan" value="'baddie victims'"/>
+  </test>
+
+  <!-- classic baddies: 9 steps (P, the lawful NPC, 7 baddies), then the hunter wait it asserts on,
+       3 intervals (12 on real: Head Hunter's 25 percent pick), plus 5 s: 585 + 180 + 5 s, and
+       5445 + 7200 + 5 s. SETA: it waits on HunterTimer; its kills
+       end through Sure_Kill (Weaken_And_Attack) -->
+  <test id="r9-classic-baddies" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="770s"/>
+    <limit timing="real" value="12650s"/>
+    <param name="plan" value="'classic baddies'"/>
+  </test>
+
+  <!-- 9: line 112's text (Option_Text_112). Reads state once -->
+  <test id="r9-option-text" cue="md.HH_SWI_Tests.Option_Text_112" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- ===== end of the reward and claim block (#80) ===== -->
+
+  <!-- ===== Check-helper and UI tests (#81) ===== -->
+
+  <!-- 27: the map tab's list from BuildHunterLuaTable. Reads it 1 s after setup -->
+  <test id="r27" cue="md.HH_SWI_Tests.UI_Tab" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- 28: a row last seen in an unknown sector. Reads the list 1 s after setup -->
+  <test id="r28" cue="md.HH_SWI_Tests.UI_Sectors" tiers="universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- fix: the hunt target stays fixed. Its old phases' limits, summed: send to B 1 timer, two
+       ticks and A's end 2 timers + 5 s, MoveDie 1 timer, the group empty the lifetime + 2 timers,
+       the next pick 3 timers (12 on real), its verdict up to 30 s after. Default 1 + 2 + 1 + 12 +
+       3 min + 35 s, so 20min; real 10 + 20 + 10 + 65 + 120 min + 35 s, so 226min. It waited on
+       HunterTimer's ticks under SETA; its one kill is destroy_object, no fight decides it -->
+  <test id="rfix" cue="md.HH_SWI_Tests.Fix_Row" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="20min"/>
+    <limit timing="real" value="226min"/>
+  </test>
+
+  <!-- H3: the helper's options menu registration. Reads state once -->
+  <test id="rH3" cue="md.HH_SWI_Tests.Menu_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H4: Make the targeted ship wanted. Six 1 s steps -->
+  <test id="rH4" cue="md.HH_SWI_Tests.Make_Wanted_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="15s"/>
+    <limit timing="real" value="15s"/>
+  </test>
+
+  <!-- H5: Print the wanted table. Two 1 s steps -->
+  <test id="rH5" cue="md.HH_SWI_Tests.Print_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H6: Spawn S and Spawn M. Steps of 1 s, 2 s and 2 s -->
+  <test id="rH6" cue="md.HH_SWI_Tests.Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H7: a spawn's kill and the victim group. Two kills, each waiting on Sure_Kill's fixed 10 min
+       (its old 4 timer intervals raced them), plus 7 s of steps: 21min -->
+  <test id="rH7" cue="md.HH_SWI_Tests.Spawn_Wanted_Check" tiers="showcase" speed="realtime">
+    <limit timing="default" value="21min"/>
+  </test>
+
+  <!-- 11, 12: map labels and the player map markers option. The old limit, 1 timer to the
+       markers-on step, plus its 3 s verdict wait: 65s default, 605s real -->
+  <test id="r11-12" cue="md.HH_SWI_Tests.Map_Labels" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="65s"/>
+    <limit timing="real" value="605s"/>
+  </test>
+
+  <!-- 13: the proximity threshold. 1 timer for the scan above, 3 s hold, 1 timer for the alert
+       below: 125s default, 1205s real -->
+  <test id="r13" cue="md.HH_SWI_Tests.Proximity" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 14: NPC claim notifications. Two kills, each the larger of its old 2 timers and Sure_Kill's
+       fixed 10 min, plus 6 s of steps: 2 x 10 min default (21min), 2 x 20 min real (41min) -->
+  <test id="r14" cue="md.HH_SWI_Tests.NPC_Claims" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="21min"/>
+    <limit timing="real" value="41min"/>
+  </test>
+
+  <!-- 16, 17: the board's sort and RESET. Reads state once -->
+  <test id="r16-17" cue="md.HH_SWI_Tests.Board" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- 18: Head Hunter's texts. Reads state once -->
+  <test id="r18" cue="md.HH_SWI_Tests.Board_Text" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- ===== end of the check-helper and UI block (#81) ===== -->
+
+  <!-- ===== Hunter-spawn tests (#82) ===== -->
+
+  <!-- HG_Spawn_Check: hunters sent at a target, checked once the group has spawned. Its old
+       timeout was one HunterTimer interval (1 min fast, 10 min real) from the test's start; add
+       the 1 s before the send, the 5 s settle after the spawn and the 1 s check intervals:
+       70s default, 610s real. HG_No_HQ (showcase only): the same interval plus the 4 s to
+       its send (the HQ destroyed at 1 s), the 5 s after the pick and a check interval: 70s -->
+  <test id="r19-roster" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'roster'"/>
+  </test>
+  <test id="r19-no-hq" cue="md.HH_SWI_Tests.HG_No_HQ" tiers="showcase" speed="realtime">
+    <limit timing="default" value="70s"/>
+  </test>
+  <test id="r19-lost-sector" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'lost sector'"/>
+  </test>
+  <test id="r22a" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r22b" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[class.ship_s, class.ship_s, class.ship_m]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 2, $M = 2, $L = 0]"/>
+  </test>
+  <test id="r22c" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[class.ship_s, class.ship_s, class.ship_m]"/>
+    <param name="far" value="true"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r22d" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.military"/>
+    <param name="fighter" value="true"/>
+    <param name="support" value="[]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r23-1" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="100000Cr"/>
+    <param name="difficulty" value="1"/>
+  </test>
+  <test id="r23-2" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="1500000Cr"/>
+    <param name="difficulty" value="2"/>
+  </test>
+  <test id="r23-3" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="6000000Cr"/>
+    <param name="difficulty" value="3"/>
+  </test>
+  <test id="rcarrier" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'carrier'"/>
+  </test>
+
+  <!-- ===== end of the hunter-spawn block (#82) ===== -->
+
+  <!-- ===== Hunt-lifecycle tests (#83) ===== -->
+
+  <!-- 19+: hunters stand down when the hunt ends. Seta: it waits on HunterTimer's orphan check and
+       its next pick. Its old phases' budgets, summed: the spawn one timer interval, the orders
+       one, the empty group the lifetime plus two (its own check, kept in the test), the next pick
+       3 intervals (12 on real timings), and the verdict 30 s after it. Default 1 + 1 + 12 + 3 min
+       + 30 s; real 10 + 10 + 65 + 120 min + 30 s -->
+  <test id="r19p-destroyed" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'destroyed'"/>
+  </test>
+  <test id="r19p-changed-owner" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'changed owner'"/>
+  </test>
+  <test id="r19p-bailed" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'bailed'"/>
+  </test>
+
+  <!-- 20 follow: universe only (the showcase has one sector). The spawn one timer interval, the
+       5 s settle, the follow one interval -->
+  <test id="r20-follow" cue="md.HH_SWI_Tests.HG_Follow" tiers="universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 21: a hunter's name and relation before and after contact. Its old limit, 3 timer
+       intervals from the start -->
+  <test id="r21" cue="md.HH_SWI_Tests.HG_Contact" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="3min"/>
+    <limit timing="real" value="30min"/>
+  </test>
+
+  <!-- 24: the payoff. Its old limit, one timer interval plus 30 s -->
+  <test id="r24" cue="md.HH_SWI_Tests.HG_Payoff" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+  </test>
+
+  <!-- 25: "Capturable Head Hunters" on and off. Its old limit, one timer interval plus 30 s -->
+  <test id="r25-enabled" cue="md.HH_SWI_Tests.HG_Capturable" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+    <param name="capturable" value="true"/>
+  </test>
+  <test id="r25-disabled" cue="md.HH_SWI_Tests.HG_Capturable" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+    <param name="capturable" value="false"/>
+  </test>
+
+  <!-- 26 en: an L hunter's kill by a player-owned ship loses no relation; a control kill does.
+       Realtime: two fights (each finished by Sure_Kill). Its old limit, 4 timer intervals from
+       the start, which covered both kills -->
+  <test id="r26-en" cue="md.HH_SWI_Tests.HG_Hunter_Kill" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="4min"/>
+    <limit timing="real" value="40min"/>
+  </test>
+
+  <!-- 20 give-up: the leader searches, then MoveDie, and the group empties. Seta: it waits on Head
+       Hunter's search and HunterTimer's orphan check. The spawn one timer interval from the
+       start; then the group empty within the lifetime plus two intervals of the spawn (its own
+       check, kept in the test; the search phase, search time plus two intervals, ends inside
+       it); then the verdict up to 30 s after a re-pick. Default 1 + 10 + 2 min + 30 s; real
+       10 + 45 + 20 min + 30 s -->
+  <test id="r20-give-up" cue="md.HH_SWI_Tests.HG_Give_Up" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="810s"/>
+    <limit timing="real" value="4530s"/>
+  </test>
+
+  <!-- ===== end of the hunt-lifecycle block (#83) ===== -->
+</tests>

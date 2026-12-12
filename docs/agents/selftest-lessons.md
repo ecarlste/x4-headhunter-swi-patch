@@ -1,14 +1,42 @@
 # Self-test lessons
 
-What X4 and MD did to spec #42's self-tests in game, and the rule each one left. Read before writing or fixing a self-test in `checks/hh_swi_checks/md/hh_swi_tests.xml`. Each lesson names the run that showed it; the fix commits on `spec/42-self-test-runner` name the same runs. Where a repo test or `npm run check` already enforces the rule, the lesson keeps only the reason, so a failing check makes sense.
+What X4 and MD did to spec #42's self-tests in game, and the rule each one left. Read before writing, fixing or porting a self-test in `checks/hh_swi_checks/md/hh_swi_tests.xml`. Each lesson names the run that showed it; the fix commits on `spec/42-self-test-runner` name the same runs. Where a repo test or `npm run check` already enforces the rule, the lesson keeps only the reason, so a failing check makes sense.
 
-How a test waits on X4's AI (kills, flight, contact) is a review rule: `CODING_STANDARDS.md`, "Self-tests that wait on X4's AI".
+How a test waits on X4's AI (kills, flight, contact) is a review rule: `CODING_STANDARDS.md`, "Self-tests that wait on X4's AI". How a test meets the harness (report, `Info`, limits, speed, `Test_Ended`) is `docs/agents/selftest-implementer.md`, "The harness rules for a test"; the lessons about it are in "On the harness" below.
+
+## On the harness (spec #60)
+
+The self-tests moved onto x4-mod-runner's harness in #87. These rules were set before the first harness run; the run that proves or breaks one gets named here.
+
+### A test reports once, through `Harness_Report`, as the last action
+
+The harness counts only the running test's first report (a second one, or one after the test ended, is logged `run info: late report` and not counted), so a test cancels or ends whatever else could report. The harness signals `Test_Ended` inside the report call, and the test's listener cancels the test's instance there, so nothing after `Harness_Report` in the same cue is sure to run.
+
+### Sub-cues start after the root cue's actions
+
+A test's `Test_Ended` listener is a sub-cue, so it isn't listening yet while the root cue's own actions run. A test that fails in its root cue (a fixture it couldn't make) clears its fixtures itself, reports, and cancels itself (`HQ_Spike`).
+
+### The harness isn't there in play
+
+The helper loads in play too, where nothing deploys the harness, so it depends on `x4modkit_harness` optionally and no cue that runs by itself names `md.X4Modkit_Harness`: `Harness_Run` starts only on the tiers' gamestarts, and a library outside a test reads the harness with `@` (`Run_Kind`). `tools/runner/tests-xml.test.mjs` enforces it for cues.
+
+### A script's name must sit in its first 4 KB
+
+x4-modkit reads an MD or AI script's name from its first 4096 bytes. A script it can't name owns no log line, so an error in it isn't judged and a run with a broken test can pass the log check (#87: `hh_swi_tests.xml`'s header grew past it, and the log reader's test that an MD error in a test fails the log broke). Keep a script's header comment short. `tools/runner/tests-xml.test.mjs` enforces it.
+
+### Its own marker
+
+The harness logs under `[hh-swi-test]`, not the helper's `[hh-swi-check]`, so a helper line such as `test <id>: PASS: ...` through `md.HH_SWI_Checks.Log` never reads as a harness verdict.
+
+### SETA is per test, at every timing
+
+`speed="seta"` puts SETA on for the whole test, in the default-timing tiers too, not only during a real-timings wait. A fight under SETA lands about a third of its damage, so a seta test's kills end through `Sure_Kill` or `Player_Strike`.
 
 ## Cue timing
 
 ### A cue that resets itself fires again in the same frame
 
-A cue that runs `reset_cue cue="this"` while its conditions still hold fires again at once, so game time never moves on and X4 freezes (the first showcase run). Every self-resetting cue has a `<delay>` after its `<conditions>`. `tools/selftest/repo.test.mjs` enforces it.
+A cue that runs `reset_cue cue="this"` while its conditions still hold fires again at once, so game time never moves on and X4 freezes (the first showcase run). Every self-resetting cue has a `<delay>` after its `<conditions>`. `tools/runner/tests-md.test.mjs` enforces it.
 
 ### `reset_cue` misses events raised in its own frame
 

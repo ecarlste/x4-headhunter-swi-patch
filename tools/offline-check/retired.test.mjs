@@ -1,7 +1,8 @@
 // The move onto x4-modkit (spec #58, then 1.3.0 in #71) left nothing of the old checker behind:
 // no file names the retired path settings or the deleted modules (lints.mjs went when core's
-// layer-files check took its three rules), and the dev dependencies are x4-modkit plus at most
-// one XML library, with the reason it stays written next to it in package.json.
+// layer-files check took its three rules), and the dev dependencies are x4-modkit, its game-test
+// runner x4-mod-runner (spec #60), plus at most one XML library, each with the reason it stays
+// written next to it in package.json.
 // The ADRs are a record of what was decided, so they may name what was retired. Only what git tracks
 // is read (git ls-files: committed or staged, what a commit can change), so an untracked note that
 // names a retired file doesn't refuse an unrelated commit (#72).
@@ -55,11 +56,29 @@ test('no file names a retired path setting or a deleted module of the old checke
     for (const rel of ['tools/offline-check/paths.mjs', 'tools/offline-check/temp-tree.mjs', 'tools/offline-check/lints.mjs']) assert.ok(!fs.existsSync(path.join(REPO, rel)), `${rel} is still there`);
 });
 
-test('the dev dependencies are x4-modkit plus at most one XML library, with its reason next to it', () => {
+// The old self-test runner (spec #42) went when the self-tests moved onto x4-mod-runner (spec #60,
+// #85): its command and log tools, the three self-test extensions, the menu row that ran tests
+// outside the harness, the runner's test list and its globals, and the folder list that found the
+// extensions. Past results in docs/verification.md name runs by their date and commit, not these
+test('no file names the old self-test runner, its extensions or its menu row', () => {
+    const retired = /hh_swi_selftest_|selftest:old|copy-log|watch-log|tools\/selftest\/|tools\/logs\/|selftestDirs|Tests\.\$list|HHSWISelftest|Add_Menu_Row|Run self-tests|SETA_Waits|Keep_Player_Safe/;
+    const hits = files()
+        .filter((rel) => rel !== SELF)
+        .flatMap((rel) => fs.readFileSync(path.join(REPO, rel), 'utf8').split('\n').map((line, i) => [rel, i + 1, line]))
+        .filter(([, , line]) => retired.test(line))
+        .map(([rel, n, line]) => `${rel}:${n}: ${line.trim().slice(0, 160)}`);
+    assert.deepEqual(hits, []);
+    for (const rel of ['tools/selftest', 'tools/logs', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe', 'checks/hh_swi_selftest_real_timings']) {
+        assert.ok(!fs.existsSync(path.join(REPO, rel)), `${rel} is still there`);
+    }
+});
+
+test('the dev dependencies are x4-modkit, x4-mod-runner plus at most one XML library, each with its reason next to it', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
     const deps = Object.keys(pkg.devDependencies ?? {});
     assert.ok(deps.includes('x4-modkit'));
-    const xml = deps.filter((name) => name !== 'x4-modkit');
+    assert.match(pkg['//devDependencies']?.['x4-mod-runner'] ?? '', /\w+ .*\w+ .*\w+/, "x4-mod-runner has no reason in package.json's \"//devDependencies\"");
+    const xml = deps.filter((name) => name !== 'x4-modkit' && name !== 'x4-mod-runner');
     assert.ok(xml.length <= 1, `more than x4-modkit and one XML library: ${xml.join(', ')}`);
     assert.ok(xml.every((name) => ['@xmldom/xmldom', 'saxes', 'xpath'].includes(name)), `not an XML library: ${xml.join(', ')}`);
     for (const name of xml) assert.match(pkg['//devDependencies']?.[name] ?? '', /\w+ .*\w+ .*\w+/, `${name} has no reason in package.json's "//devDependencies"`);
