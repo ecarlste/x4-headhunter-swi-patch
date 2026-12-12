@@ -24,6 +24,12 @@
   <!-- ===== Foundation (#87): the load checks and the HQ spike ===== -->
 
   <!-- C2: Head Hunter's state and the patch's script are loaded. Reads state once -->
+  <test id="r8b" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+    <param name="hit" value="false"/>
+    <param name="size" value="class.ship_s"/>
+  </test>
   <test id="rC2" cue="md.HH_SWI_Tests.Load_Check" tiers="showcase universe real" speed="realtime">
     <limit timing="default" value="10s"/>
     <limit timing="real" value="10s"/>
@@ -113,12 +119,6 @@
     <param name="size" value="class.ship_m"/>
   </test>
 
-  <test id="r8b" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
-    <limit timing="default" value="125s"/>
-    <limit timing="real" value="1205s"/>
-    <param name="hit" value="false"/>
-    <param name="size" value="class.ship_s"/>
-  </test>
 
   <!-- 8c: a wanted L ship captured (L_Capture). Old timeout: one interval; it reports 5 s in -->
   <test id="r8c" cue="md.HH_SWI_Tests.L_Capture" tiers="showcase universe real" speed="realtime">
