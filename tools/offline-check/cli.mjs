@@ -8,8 +8,9 @@
 // (core's config: ~/.config/x4-modkit/x4.env, or the env).
 // The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
 // The check helper is stacked on the patch, and each self-test extension on the helper.
-// Then the repo-specific checks, each Head Hunter's own business, all read through core: the copy
-// check (hh-copy), the content.xml policy and the hunter roster comparison.
+// Then the repo-specific checks, each Head Hunter's own business or waiting on core: the copy
+// check (hh-copy, reading Head Hunter through core), the '@' with '?' check (at-optional.mjs,
+// until x4-modkit#232), the content.xml policy and the hunter roster comparison.
 // Exit: 0 pass, 1 fail, 2 couldn't check (no install configured or found). A failure wins over
 // a couldn't-check, since it needs fixing either way.
 // Run: node tools/offline-check/cli.mjs   (npm run check)
@@ -17,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
 import { HELPER_DIR as HELPER, HELPER_ID, PATCH_DIR as PATCH, PATCH_ID, selftestDirs } from '../ids.mjs';
+import { checkAtOptional } from './at-optional.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
 import { compareRosters } from './roster.mjs';
@@ -67,7 +69,7 @@ let bad = 0;
 for (const rel of [PATCH, HELPER, ...selftests]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
-    const checks = [];
+    const checks = [checkAtOptional(ext)];
     if (headHunter) checks.push(checkCopies(ext, headHunter));
     const requires = REQUIRES[path.basename(rel)];
     if (requires) checks.push(checkContent(ext, requires));

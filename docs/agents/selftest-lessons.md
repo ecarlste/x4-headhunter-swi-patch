@@ -68,7 +68,7 @@ LIB_Create_Ships places hunters at position 0,0,0 of the HQ's sector, not at the
 
 ### '@' can't be combined with '?'
 
-X4 refuses `@$x?` at load ("'@' cannot be combined with '?'"), and the log reader fails the run on the error (showcase run 14: 15a/15b's timeout text). `?` alone already tolerates a missing value. `repo.test.mjs` enforces it.
+X4 refuses `@$x?` at load ("'@' cannot be combined with '?'"), and the log reader fails the run on the error (showcase run 14: 15a/15b's timeout text). `?` alone already tolerates a missing value. `npm run check` enforces it (#52).
 
 ### A property lookup on a unit value needs parentheses
 
