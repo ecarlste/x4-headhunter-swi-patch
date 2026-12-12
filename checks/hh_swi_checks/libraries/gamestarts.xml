@@ -7,7 +7,7 @@
 
      hh_swi_test_showcase (the showcase tier): SWI's one-sector showcase galaxy
      (sws_galaxy_macro, sector sws_clustercoruscant_sector001_macro, where SWI's own showcase and
-     battle starts run), god and jobs off, as in x4-swi-bounty-hunter's game tests. Quick to build:
+     battle starts run), god and jobs off, as in x4-swi-bounty-hunter's self-tests. Quick to build:
      no stations or traffic, so every run starts the same and each self-test makes what it needs
      (a roster faction's HQ included). The player and ship are the ones x4-swi-bounty-hunter's test
      start uses (SWI's Bankrupt Bounty Hunter start); the self-tests don't use them.

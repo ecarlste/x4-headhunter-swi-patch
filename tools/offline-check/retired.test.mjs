@@ -59,9 +59,10 @@ test('no file names a retired path setting or a deleted module of the old checke
 // The old self-test runner (spec #42) went when the self-tests moved onto x4-mod-runner (spec #60,
 // #85): its command and log tools, the three self-test extensions, the menu row that ran tests
 // outside the harness, the runner's test list and its globals, and the folder list that found the
-// extensions. Past results in docs/verification.md name runs by their date and commit, not these
+// extensions, and its tier flags. Past results in docs/verification.md name runs by their date and
+// commit, not these
 test('no file names the old self-test runner, its extensions or its menu row', () => {
-    const retired = /hh_swi_selftest_|selftest:old|copy-log|watch-log|tools\/selftest\/|tools\/logs\/|selftestDirs|Tests\.\$list|HHSWISelftest|Add_Menu_Row|Run self-tests|SETA_Waits|Keep_Player_Safe/;
+    const retired = /hh_swi_selftest_|selftest:old|--real-timings|selftest -- --universe|copy-log|watch-log|tools\/selftest\/|tools\/logs\/|selftestDirs|Tests\.\$list|HHSWISelftest|Add_Menu_Row|Run self-tests|SETA_Waits|Keep_Player_Safe/;
     const hits = files()
         .filter((rel) => rel !== SELF)
         .flatMap((rel) => fs.readFileSync(path.join(REPO, rel), 'utf8').split('\n').map((line, i) => [rel, i + 1, line]))
