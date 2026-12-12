@@ -2764,6 +2764,8 @@
           <set_value name="$victim" exact="null"/>
           <set_value name="$killedby" exact="null"/>
           <set_value name="$pickedP" exact="false"/>
+          <!-- Steps run again after a third-party kill (BK_Read), 3 in the whole test -->
+          <set_value name="$retries" exact="0"/>
           <set_value name="$phase" exact="'kill'"/>
         </do_else>
       </actions>
@@ -2905,44 +2907,59 @@
           </conditions>
           <delay exact="2s"/>
           <actions>
-            <set_value name="$v" exact="@global.$HeadHunterWantedTracker.{$k}.$value"/>
-            <set_value name="$w" exact="global.$HHAllWanted.indexof.{$k} gt 0"/>
-            <set_value name="$pw" exact="global.$HHAllPlayerWanted.indexof.{$k} gt 0"/>
-            <set_value name="$prev" exact="@$lastvalue.{$k}"/>
-            <do_if value="$s.$expect == 'wanted'">
-              <set_value name="$good" exact="$v and $w and ($pw == $k.isplayerowned)"/>
-            </do_if>
-            <do_elseif value="$s.$expect == 'grows'">
-              <set_value name="$good" exact="$v and $prev and $w and $v gt $prev"/>
-            </do_elseif>
-            <do_elseif value="$s.$expect == 'same'">
-              <set_value name="$good" exact="$v and $w and $v == $prev"/>
-            </do_elseif>
-            <do_else>
-              <set_value name="$good" exact="not $v and not $w and not $pw"/>
-            </do_else>
-            <!-- A kill by someone else proves nothing; a real victim must not have been tracked -->
+            <!-- A kill by someone else proves nothing (real run 20261212-095431: a passing NPC
+                 killed step 3's victim): the step runs again, BK_Step making or finding a fresh
+                 victim of the same faction for the dead one. Up to 3 attempts a step and 3 retries
+                 a test (the limits in tests.xml count them); then the step is not good -->
             <set_value name="$byother" exact="$killedby != $k"/>
-            <set_value name="$good" exact="$good and not $byother and not ($s.$victim? and $tracked)"/>
-            <do_if value="not $good">
-              <set_value name="$ok" exact="false"/>
+            <do_if value="$byother">
+              <set_value name="$s.$attempts" exact="if $s.$attempts? then $s.$attempts + 1 else 1"/>
             </do_if>
-            <set_value name="$saw" exact="$saw + ' %s: %s (figure %s Cr, was %s Cr, board %s, player-owned group %s%s%s);'.[$s.$label, if $good then 'ok' else 'NOT ' + $s.$expect, @$v.formatted.default, @$prev.formatted.default, $w, $pw, if $byother then ', killed by %s %s instead'.[@$killedby.idcode, @$killedby.knownname] else '', if $tracked and $s.$victim? then ', the victim was tracked' else '']"/>
-            <set_value name="$lastvalue.{$k}" exact="$v"/>
-            <do_if value="$s.$clear?">
-              <run_actions ref="Clear_Fixtures">
-                <param name="Ships" value="[$k]"/>
-              </run_actions>
-            </do_if>
-            <set_value name="$i" operation="add"/>
-            <do_if value="$i le $steps.count">
+            <do_if value="$byother and $s.$attempts lt 3 and $retries lt 3">
+              <set_value name="$retries" operation="add"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'retry: step %s (%s), attempt %s: its victim %s %s was killed by %s %s (%s), not by %s %s; again with a fresh victim (retry %s of 3 in the test)'.[$i, $s.$label, $s.$attempts, @$victim.idcode, @$victim.knownname, @$killedby.idcode, @$killedby.knownname, @$killedby.owner.id, @$k.idcode, @$k.knownname, $retries]"/>
               <set_value name="$phase" exact="'kill'"/>
             </do_if>
-            <do_elseif value="$plan == 'classic baddies'">
-              <set_value name="$phase" exact="'hunters'"/>
-            </do_elseif>
             <do_else>
-              <set_value name="$phase" exact="'judge'"/>
+              <set_value name="$v" exact="@global.$HeadHunterWantedTracker.{$k}.$value"/>
+              <set_value name="$w" exact="global.$HHAllWanted.indexof.{$k} gt 0"/>
+              <set_value name="$pw" exact="global.$HHAllPlayerWanted.indexof.{$k} gt 0"/>
+              <set_value name="$prev" exact="@$lastvalue.{$k}"/>
+              <do_if value="$s.$expect == 'wanted'">
+                <set_value name="$good" exact="$v and $w and ($pw == $k.isplayerowned)"/>
+              </do_if>
+              <do_elseif value="$s.$expect == 'grows'">
+                <set_value name="$good" exact="$v and $prev and $w and $v gt $prev"/>
+              </do_elseif>
+              <do_elseif value="$s.$expect == 'same'">
+                <set_value name="$good" exact="$v and $w and $v == $prev"/>
+              </do_elseif>
+              <do_else>
+                <set_value name="$good" exact="not $v and not $w and not $pw"/>
+              </do_else>
+              <!-- Out of attempts, a kill by someone else is not good; a real victim must not have
+                   been tracked -->
+              <set_value name="$good" exact="$good and not $byother and not ($s.$victim? and $tracked)"/>
+              <do_if value="not $good">
+                <set_value name="$ok" exact="false"/>
+              </do_if>
+              <set_value name="$saw" exact="$saw + ' %s: %s (figure %s Cr, was %s Cr, board %s, player-owned group %s%s%s);'.[$s.$label, if $good then 'ok' else 'NOT ' + $s.$expect, @$v.formatted.default, @$prev.formatted.default, $w, $pw, if $byother then ', killed by %s %s instead; its %s attempts all ended in third-party kills%s'.[@$killedby.idcode, @$killedby.knownname, $s.$attempts, if $s.$attempts lt 3 then ', no retries left in the test' else ''] else '', if $tracked and $s.$victim? then ', the victim was tracked' else '']"/>
+              <set_value name="$lastvalue.{$k}" exact="$v"/>
+              <do_if value="$s.$clear?">
+                <run_actions ref="Clear_Fixtures">
+                  <param name="Ships" value="[$k]"/>
+                </run_actions>
+              </do_if>
+              <set_value name="$i" operation="add"/>
+              <do_if value="$i le $steps.count">
+                <set_value name="$phase" exact="'kill'"/>
+              </do_if>
+              <do_elseif value="$plan == 'classic baddies'">
+                <set_value name="$phase" exact="'hunters'"/>
+              </do_elseif>
+              <do_else>
+                <set_value name="$phase" exact="'judge'"/>
+              </do_else>
             </do_else>
             <reset_cue cue="this"/>
           </actions>

@@ -294,3 +294,22 @@ test("fix keeps A's hunters alive through the two ticks, and Clear_Hunters lifts
     assert.match(ok, /<set_object_min_hull object="\$h" exact="0"\/>/);
     assert.match(libBody('Clear_Hunters'), /<set_object_min_hull object="\$h" exact="0"\/>\s*<destroy_object object="\$h"\/>/);
 });
+
+// Real run 20261212-095431: a passing NPC killed r6-10-baddie-victims' step 3 victim before P
+// did, and the step failed on a kill that can't judge the patch. A third-party kill runs the step
+// again with a fresh victim (BK_Step makes or finds one when the victim is dead), bounded per
+// step and per test so the limits in tests.xml cover it; only a step out of attempts is not good
+test('the board kills retry a step whose victim a third party killed, a bounded number of times', () => {
+    const read = cueBody('BK_Read');
+    const retry = read.match(/<do_if value="\$byother and \$s\.\$attempts lt (\d) and \$retries lt (\d)">([\s\S]*?)<\/do_if>\s*<do_else>([\s\S]*)<\/do_else>\s*<reset_cue cue="this"\/>/);
+    assert.ok(retry, "BK_Read doesn't retry a step on a third-party kill");
+    const [, perStep, perTest, again, verdict] = retry;
+    assert.equal(perStep, '3');
+    assert.equal(perTest, '3');
+    assert.match(again, /<set_value name="\$phase" exact="'kill'"\/>/);
+    assert.match(again, /<signal_cue_instantly cue="md\.X4Modkit_Harness\.Info" param="'retry: [^"]*\$killedby\.idcode/);
+    assert.doesNotMatch(again, /name="\$i"|name="\$ok"|name="\$lastvalue/, 'a retry moves on, judges or keeps a figure');
+    assert.match(verdict, /<set_value name="\$good" exact="\$good and not \$byother and not \(\$s\.\$victim\? and \$tracked\)"\/>/);
+    assert.match(verdict, /third-party kills/);
+    assert.match(cueBody('Baddie_Kills'), /<set_value name="\$retries" exact="0"\/>/);
+});

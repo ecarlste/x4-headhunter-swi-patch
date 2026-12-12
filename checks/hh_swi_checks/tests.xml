@@ -128,27 +128,30 @@
 
   <!-- 6/10, 9: board kills (Baddie_Kills). Old timeout: one interval per kill step, restarted at
        each; a step is its 1 s start, the kill's wait (one interval), the 2 s read and the 1 s
-       checks: 65 s a step on default timing, 605 s on real. lawful: 3 steps, plus 5 s -->
+       checks: 65 s a step on default timing, 605 s on real. A step whose victim a third party
+       kills runs again, at most 3 times in a test (BK_Read): 3 steps more. lawful: 3 + 3 steps,
+       plus 5 s: 395 s, and 3635 s -->
   <test id="r6-10-lawful" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="realtime">
-    <limit timing="default" value="200s"/>
-    <limit timing="real" value="1820s"/>
+    <limit timing="default" value="395s"/>
+    <limit timing="real" value="3635s"/>
     <param name="plan" value="'lawful'"/>
   </test>
 
-  <!-- baddie victims: up to 8 steps (P's galempire kill, then one per baddie faction), plus 10 s -->
+  <!-- baddie victims: up to 8 steps (P's galempire kill, then one per baddie faction) + 3 retries,
+       plus 10 s: 725 s, and 6665 s -->
   <test id="r6-10-baddie-victims" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="universe real" speed="realtime">
-    <limit timing="default" value="530s"/>
-    <limit timing="real" value="4850s"/>
+    <limit timing="default" value="725s"/>
+    <limit timing="real" value="6665s"/>
     <param name="plan" value="'baddie victims'"/>
   </test>
 
-  <!-- classic baddies: 9 steps (P, the lawful NPC, 7 baddies), then the hunter wait it asserts on,
-       3 intervals (12 on real: Head Hunter's 25 percent pick), plus 5 s: 585 + 180 + 5 s, and
-       5445 + 7200 + 5 s. SETA: it waits on HunterTimer; its kills
+  <!-- classic baddies: 9 steps (P, the lawful NPC, 7 baddies) + 3 retries, then the hunter wait it
+       asserts on, 3 intervals (12 on real: Head Hunter's 25 percent pick), plus 5 s: 780 + 180 +
+       5 s, and 7260 + 7200 + 5 s. SETA: it waits on HunterTimer; its kills
        end through Sure_Kill (Weaken_And_Attack) -->
   <test id="r9-classic-baddies" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="seta">
-    <limit timing="default" value="770s"/>
-    <limit timing="real" value="12650s"/>
+    <limit timing="default" value="965s"/>
+    <limit timing="real" value="14465s"/>
     <param name="plan" value="'classic baddies'"/>
   </test>
 
