@@ -4,7 +4,7 @@
 // core's patch check in every load order the dependencies allow (strict if comes from
 // x4-allowlist.json), then core's layer-files check (which also fails three load errors X4 refuses
 // or mangles: an unescaped <t> parenthesis, a property lookup on a unit value and a cue with only
-// non-event conditions), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
+// non-event conditions), then core's reference check (each id used is defined), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
 // (core's config: ~/.config/x4-modkit/x4.env, or the env).
 // The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
 // The check helper is stacked on the patch, and each self-test extension on the helper.
@@ -16,7 +16,7 @@
 // Run: node tools/offline-check/cli.mjs   (npm run check)
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkLayerFiles, checkPatches, formatReport, resolveConfig } from 'x4-modkit';
+import { checkLayerFiles, checkPatches, checkReferences, formatReport, resolveConfig } from 'x4-modkit';
 import { HELPER_DIR as HELPER, HELPER_ID, PATCH_DIR as PATCH, PATCH_ID, selftestDirs } from '../ids.mjs';
 import { checkAtOptional } from './at-optional.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
@@ -49,6 +49,24 @@ for (const { stack, judge } of passes) {
     console.log(formatReport(files));
     results.push(files.status);
     if (results.includes('not-checked')) break; // the install is missing: the other passes can't run either
+}
+
+// Core's reference check: the ids the patch, the check helper and the self-test extensions use
+// (macros, wares, factions, text, cues) against the merged install, over the passes' stacks judged
+// in one report. Each stack in its own load order only: resolving a reference doesn't depend on
+// the order, and every allowed order runs for over ten minutes on the real install. Each self-test
+// extension keeps its own stack (one index build, about 25 s on the real install), since they never
+// load together: an id one defines doesn't resolve another's.
+if (!results.includes('not-checked')) {
+    const stacks = passes.map((pass) => pass.stack);
+    const judge = passes.flatMap((pass) => pass.judge);
+    const references = await checkReferences({ cwd, stack: stacks, judge });
+    if (references.status === 'not-checked' && references.reason?.code === 'nothing-to-check') {
+        console.log(`references check: nothing to check in ${judge.join(', ')} (no reference)`);
+    } else {
+        console.log(formatReport(references));
+        results.push(references.status);
+    }
 }
 
 // The repo-specific checks, on each extension folder there is

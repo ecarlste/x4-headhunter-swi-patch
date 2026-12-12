@@ -15,6 +15,8 @@ Update, #52: the **`@`-with-`?` check** (an MD or AI script expression term comb
 
 Update, x4-modkit 1.3.0 (#71): core's layer-files check took the three load-error lints (x4-modkit#191), so the repo's went. The required-dependency rule stays on another ground: x4-modkit#185 showed an optional dependency orders the load too, but a required one also keeps X4 from loading an extension whose dependency is missing (#70).
 
+Update, #61: `npm run check` also runs core's reference check (`checkReferences`), which the old local checker never had: the ids the patch, the check helper and the self-test extensions use, against the merged install, over the same stacks as the patch check, judged in one report, each in its own load order only. Resolving a reference doesn't depend on the order the way a sel does, and every allowed order ran for over ten minutes on the real install. Each self-test extension keeps its own stack, at about 25 s an index build, because they never load together: one stack for all would resolve an id one defines for the others.
+
 ## Considered options
 
 - **Keep the local checker and fix it alongside core.** Every fix would be made twice, and the local base-diff check only knew the load orders its table listed.

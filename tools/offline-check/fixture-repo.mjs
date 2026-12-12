@@ -17,6 +17,7 @@ export const NUKES = 'ws_2042901274';
 export const HUNTED = 'extensions/chillheadhunter/md/headhunterhunted.xml';
 export const MODS = 'libraries/equipmentmods.xml';
 export const STARTS = 'libraries/gamestarts.xml';
+const FACTIONS = 'libraries/factions.xml';
 
 // A minimal hunter roster, so that npm run check's roster comparison has one to compare: Head
 // Hunter's SpawnHunters cue setting $HunterFactions, the patch's replace of it and the check
@@ -28,14 +29,18 @@ const HELPER_ROSTER = '<mdscript name="HH_SWI_Checks"><cues><cue name="Roster"><
 const withRosterCue = (hunted) => (hunted.includes('SpawnHunters') ? hunted : hunted.replace(/<\/cues>(?![\s\S]*<\/cues>)/, `${ROSTER_CUE}</cues>`));
 const withRosterReplace = (diff) => (diff.includes('$HunterFactions') ? diff : diff.replace(/<\/diff>(?![\s\S]*<\/diff>)/, `${ROSTER_REPLACE}</diff>`));
 
-// An install with vanilla, Head Hunter (by its folder, with hunted as its hunted script, given the
+// The factions vanilla defines in the fixtures, so that the reference check resolves the rosters'
+// faction ids
+const VANILLA_FACTIONS = `<factions>${['hh', 'a', 'b', 'c'].map((id) => `<faction id="${id}"/>`).join('')}</factions>`;
+
+// An install with vanilla (defining the fixture factions), Head Hunter (by its folder, with hunted as its hunted script, given the
 // minimal roster if it has none), SWI and SirNukes. Each layer's files are merged over the
 // defaults; Head Hunter's are loose, or in its ext_01.cat when catalog is set.
 export function install({ hunted, hh = {}, vanilla = {}, swi = {}, catalog = false }) {
     const hhFiles = { 'md/headhunterhunted.xml': hunted, ...hh };
     hhFiles['md/headhunterhunted.xml'] = withRosterCue(hhFiles['md/headhunterhunted.xml']);
     return fakeInstall({
-        vanilla: layer({ catalogs: [{ [MODS]: '<equipmentmods><ship/></equipmentmods>', [STARTS]: '<gamestarts><gamestart id="v"/></gamestarts>', ...vanilla }] }),
+        vanilla: layer({ catalogs: [{ [MODS]: '<equipmentmods><ship/></equipmentmods>', [STARTS]: '<gamestarts><gamestart id="v"/></gamestarts>', [FACTIONS]: VANILLA_FACTIONS, ...vanilla }] }),
         extensions: {
             chillheadhunter: layer({ content: contentXml({ id: HH }), ...(catalog ? { catalogs: [hhFiles] } : { loose: hhFiles }) }),
             starwarsmod_m1: layer({ content: contentXml({ id: SWI }), loose: swi }),

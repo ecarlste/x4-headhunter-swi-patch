@@ -65,11 +65,13 @@ test("#21: fails a patch sel that matches nothing in Head Hunter's loose file, r
 
 // The radar mod (#5): Head Hunter adds its entry to equipmentmods, SWI replaces the whole root,
 // and the two don't depend on each other, so which one loads first decides whether the entry
-// survives. The patch re-adds it under a guard (#25).
+// survives. The patch re-adds it under a guard (#25). Head Hunter defines the mod's ware too.
 const radar = '<radarrange ware="hh"/>';
+const WARES = 'libraries/wares.xml';
 const radarInstall = () =>
     install({
-        hh: { [MODS]: diff({ op: 'add', sel: '/equipmentmods/ship', content: radar }) },
+        vanilla: { [WARES]: '<wares/>' },
+        hh: { [MODS]: diff({ op: 'add', sel: '/equipmentmods/ship', content: radar }), [WARES]: diff({ op: 'add', sel: '/wares', content: '<ware id="hh"/>' }) },
         swi: { [MODS]: diff({ op: 'replace', sel: '/equipmentmods', content: '<equipmentmods><ship/></equipmentmods>' }) },
     });
 const reAdd = (guard) => ({
@@ -167,6 +169,53 @@ test("#57: fails text the patch ships under extensions/<folder>/t/, which the ga
     const r = await run(repo({ 'patch/hh_swi_patch/extensions/chillheadhunter/t/0001-l044.xml': diff({ op: 'replace', sel: "//page[@id='8008574']/t[@id='112']/text()", content: 'patched' }) }), x4);
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /unallowed .*unread.*hh_swi_patch extensions\/chillheadhunter\/t\/0001-l044\.xml/);
+});
+
+// The reference check (#61): ids the patch and the check helper use, against the merged install
+const ownerFaction = (faction) => ({
+    [`patch/hh_swi_patch/${HUNTED}`]: diff({ op: 'add', sel: "//cue[@name='Spawn']/actions", content: `<set_value name="$owner" exact="faction.${faction}"/>` }),
+});
+
+test('#61: fails a patch that names a faction no layer defines, through core\'s references check', async () => {
+    await using x4 = await install();
+    const ok = await run(repo(ownerFaction('a')), x4);
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /references check: PASS/);
+    const r = await run(repo(ownerFaction('gone')), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /references check: FAIL/);
+    assert.match(r.out, /unallowed .*faction.*gone.*hh_swi_patch/);
+});
+
+// A self-test extension names the check helper's cues (the real-timings switch sets
+// md.HH_SWI_Checks.Fast), so the reference check covers each one too, stacked on the helper
+test('#61: fails a self-test extension that names a check helper cue that is gone', async () => {
+    await using x4 = await install();
+    const timings = (cue) => ({
+        'checks/hh_swi_checks/md/hh_swi_checks.xml': '<mdscript name="HH_SWI_Checks"><cues><cue name="Fast"/><cue name="Roster"><actions><set_value name="$factions" exact="[faction.a]"/></actions></cue></cues></mdscript>',
+        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
+        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': `<mdscript name="HH_SWI_Selftest_Real_Timings"><cues><cue name="On"><actions><cancel_cue cue="md.HH_SWI_Checks.${cue}"/></actions></cue></cues></mdscript>`,
+    });
+    const ok = await run(repo(timings('Fast')), x4);
+    assert.equal(ok.code, 0, ok.out);
+    const r = await run(repo(timings('Gone')), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /references check: FAIL/);
+    assert.match(r.out, /unallowed .*Gone.*hh_swi_selftest_real_timings/);
+});
+
+// The self-test extensions never load together (showcase and universe are separate starts), so
+// each one's references resolve in its own stack, not in another's
+test("#61: fails a self-test extension that names a cue only another self-test extension defines", async () => {
+    await using x4 = await install();
+    const r = await run(repo({
+        'checks/hh_swi_selftest_real_timings/content.xml': content('hh_swi_selftest_real_timings', [['hh_swi_checks']]),
+        'checks/hh_swi_selftest_real_timings/md/hh_swi_selftest_real_timings.xml': '<mdscript name="HH_SWI_Selftest_Real_Timings"><cues><cue name="On"/></cues></mdscript>',
+        'checks/hh_swi_selftest_showcase/content.xml': content('hh_swi_selftest_showcase', [[SWI], ['hh_swi_checks']]),
+        'checks/hh_swi_selftest_showcase/md/hh_swi_selftest_showcase.xml': '<mdscript name="HH_SWI_Selftest_Showcase"><cues><cue name="Go"><actions><cancel_cue cue="md.HH_SWI_Selftest_Real_Timings.On"/></actions></cue></cues></mdscript>',
+    }), x4);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /unallowed .*On.*hh_swi_selftest_showcase/);
 });
 
 // The content.xml policy (repo-specific, on core's parseContentXml): each extension ships off, and
