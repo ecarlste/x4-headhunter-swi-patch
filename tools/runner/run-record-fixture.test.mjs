@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runRecord } from './run-record-fixture.mjs';
+import { RUNNER_DIR } from './x4-mod-runner.mjs';
 
-const REPO = path.resolve(import.meta.dirname, '../..');
-const SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'node_modules/x4-mod-runner/schemas/run-summary.schema.json'), 'utf8'));
+const SCHEMA = JSON.parse(fs.readFileSync(path.join(RUNNER_DIR, 'schemas/run-summary.schema.json'), 'utf8'));
 
 // The problems with value against schema, as "<path>: <problem>"
 function validate(schema, value, at = '$') {

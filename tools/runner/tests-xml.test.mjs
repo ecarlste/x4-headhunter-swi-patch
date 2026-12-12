@@ -7,19 +7,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { HELPER_DIR } from '../ids.mjs';
+import { readTestsXml } from './x4-mod-runner.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const TESTS_XML = path.join(REPO, HELPER_DIR, 'tests.xml');
 
-// The runner's own tests.xml reader. x4-mod-runner exports no module, so it is loaded from its
-// file: the same check `x4-mod-runner preflight` makes, without the game lock or an install
+// tests.xml as the runner's own reader reads it: the same check `x4-mod-runner preflight` makes,
+// without the game lock or an install
 async function plan() {
-    const file = path.join(REPO, 'node_modules/x4-mod-runner/dist/tests-xml.js');
-    const { readTestsXml } = await import(pathToFileURL(file).href);
-    const read = readTestsXml(TESTS_XML);
+    const read = await readTestsXml(TESTS_XML);
     assert.deepEqual(read.problems ?? [], [], 'the runner refuses tests.xml');
     return read.plan;
 }
