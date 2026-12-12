@@ -9,15 +9,18 @@
     "log": "node tools/log-reader/cli.mjs",
     "copy-log": "node tools/logs/copy-log-cli.mjs",
     "watch-log": "node tools/logs/watch-log-cli.mjs",
-    "selftest": "node tools/selftest/cli.mjs",
+    "selftest": "node tools/runner/selftest.mjs",
+    "selftest:old": "node tools/selftest/cli.mjs",
     "install-patch": "npm run check && bash tools/install/install.sh"
   },
   "devDependencies": {
     "@xmldom/xmldom": "^0.9.12",
+    "x4-mod-runner": "^1.3.1",
     "x4-modkit": "^1.3.0"
   },
   "//devDependencies": {
-    "@xmldom/xmldom": "The copy check (tools/offline-check/copies.mjs) parses the repo's diffs with it: x4-modkit core doesn't expose a diff's ops or the hh-copy comment above one."
+    "@xmldom/xmldom": "The copy check (tools/offline-check/copies.mjs) parses the repo's diffs with it: x4-modkit core doesn't expose a diff's ops or the hh-copy comment above one.",
+    "x4-mod-runner": "npm run selftest runs the self-tests in game through it (spec #60): the game lock, deploy and cleanup on its test profile, tiers, limits and run records."
   },
   "engines": {
     "node": ">=26"

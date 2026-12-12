@@ -223,7 +223,7 @@ test("#61: fails a self-test extension that names a cue only another self-test e
 // missing (#70)
 test('content.xml policy: fails an extension that ships on (enabled="1")', async () => {
     await using x4 = await install();
-    const on = content('hh_swi_checks', [['hh_swi_patch'], [HH], [NUKES]]).replace('enabled="0"', 'enabled="1"');
+    const on = content('hh_swi_checks', [['hh_swi_patch'], [HH], [SWI], [NUKES]]).replace('enabled="0"', 'enabled="1"');
     const r = await run(repo({ 'checks/hh_swi_checks/content.xml': on }), x4);
     assert.equal(r.code, 1, r.out);
     assert.match(r.out, /^BAD checks\/hh_swi_checks: content\.xml: it ships on: it must ship off \(enabled="0"\)$/m);
@@ -242,7 +242,7 @@ test('content.xml policy: passes the extensions as they ship, noting each one of
     const r = await run(repo(), x4);
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /^ok {2}patch\/hh_swi_patch: content\.xml: id hh_swi_patch, off by default, requires ws_2992233767, SW Interworlds$/m);
-    assert.match(r.out, /^ok {2}checks\/hh_swi_checks: content\.xml: id hh_swi_checks, off by default, requires hh_swi_patch, ws_2992233767, ws_2042901274$/m);
+    assert.match(r.out, /^ok {2}checks\/hh_swi_checks: content\.xml: id hh_swi_checks, off by default, requires hh_swi_patch, ws_2992233767, SW Interworlds, ws_2042901274$/m);
 });
 
 // The hunter roster (#65): Head Hunter's $HunterFactions as the patch replaces it, against the

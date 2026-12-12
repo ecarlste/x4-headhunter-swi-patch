@@ -1,7 +1,8 @@
 // The move onto x4-modkit (spec #58, then 1.3.0 in #71) left nothing of the old checker behind:
 // no file names the retired path settings or the deleted modules (lints.mjs went when core's
-// layer-files check took its three rules), and the dev dependencies are x4-modkit plus at most
-// one XML library, with the reason it stays written next to it in package.json.
+// layer-files check took its three rules), and the dev dependencies are x4-modkit, its game-test
+// runner x4-mod-runner (spec #60), plus at most one XML library, each with the reason it stays
+// written next to it in package.json.
 // The ADRs are a record of what was decided, so they may name what was retired. Only what git tracks
 // is read (git ls-files: committed or staged, what a commit can change), so an untracked note that
 // names a retired file doesn't refuse an unrelated commit (#72).
@@ -55,11 +56,12 @@ test('no file names a retired path setting or a deleted module of the old checke
     for (const rel of ['tools/offline-check/paths.mjs', 'tools/offline-check/temp-tree.mjs', 'tools/offline-check/lints.mjs']) assert.ok(!fs.existsSync(path.join(REPO, rel)), `${rel} is still there`);
 });
 
-test('the dev dependencies are x4-modkit plus at most one XML library, with its reason next to it', () => {
+test('the dev dependencies are x4-modkit, x4-mod-runner plus at most one XML library, each with its reason next to it', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
     const deps = Object.keys(pkg.devDependencies ?? {});
     assert.ok(deps.includes('x4-modkit'));
-    const xml = deps.filter((name) => name !== 'x4-modkit');
+    assert.match(pkg['//devDependencies']?.['x4-mod-runner'] ?? '', /\w+ .*\w+ .*\w+/, "x4-mod-runner has no reason in package.json's \"//devDependencies\"");
+    const xml = deps.filter((name) => name !== 'x4-modkit' && name !== 'x4-mod-runner');
     assert.ok(xml.length <= 1, `more than x4-modkit and one XML library: ${xml.join(', ')}`);
     assert.ok(xml.every((name) => ['@xmldom/xmldom', 'saxes', 'xpath'].includes(name)), `not an XML library: ${xml.join(', ')}`);
     for (const name of xml) assert.match(pkg['//devDependencies']?.[name] ?? '', /\w+ .*\w+ .*\w+/, `${name} has no reason in package.json's "//devDependencies"`);

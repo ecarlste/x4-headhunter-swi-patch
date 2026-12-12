@@ -71,7 +71,7 @@ export function repo(files = {}, allowlist = { strictIf: true, entries: [] }) {
     const hunted = `${PATCH_DIR}/${HUNTED}`;
     const all = {
         [`${PATCH_DIR}/content.xml`]: content(PATCH_ID, [[HH], [SWI], [NUKES, true]]),
-        [`${HELPER_DIR}/content.xml`]: content(HELPER_ID, [[PATCH_ID], [HH], [NUKES]]),
+        [`${HELPER_DIR}/content.xml`]: content(HELPER_ID, [[PATCH_ID], [HH], [SWI], [NUKES], ['x4modkit_harness', true]]),
         [HELPER_MD]: HELPER_ROSTER,
         'x4-allowlist.json': JSON.stringify(allowlist),
         ...files,

@@ -33,7 +33,7 @@ test("the showcase run is on SWI's one-sector showcase galaxy with god and jobs 
     assert.match(showcase, /<location galaxy="sws_galaxy_macro" sector="sws_clustercoruscant_sector001_macro">/);
     assert.match(showcase, /<jobs enabled="false"\/>/);
     assert.match(showcase, /<god enabled="false"\/>/);
-    assert.match(tests, /'sws_galaxy_macro' then 'showcase'/);
+    assert.match(tests, /'hh_swi_test_showcase' then 'showcase'/);
     const universe = read('checks/hh_swi_selftest_universe/libraries/gamestarts.xml');
     assert.match(universe, /<location galaxy="swi_galaxy_macro"/);
     assert.doesNotMatch(universe, /enabled="false"/);
@@ -239,7 +239,7 @@ test('the board kills weaken their victim and attack it through Weaken_And_Attac
 test("Weaken_And_Attack and Sure_Kill say why a board kill didn't start or ended unkilled", () => {
     const lib = libBody('Weaken_And_Attack');
     const skipped = /<do_else>([\s\S]*?)<\/do_else>/.exec(lib)?.[1] ?? '';
-    assert.match(skipped, /<signal_cue_instantly cue="md\.HH_SWI_Checks\.Log"/);
+    assert.match(skipped, /<signal_cue_instantly cue="md\.X4Modkit_Harness\.Info"/);
     assert.match(skipped, /not operational/);
     assert.match(lib, /<return value="\$why"\/>/);
     const calls = [...tests.matchAll(/<run_actions ref="Weaken_And_Attack"( result="(\$\w+)")?>/g)];
@@ -251,7 +251,7 @@ test("Weaken_And_Attack and Sure_Kill say why a board kill didn't start or ended
     const sk = cueBody('Sure_Kill');
     const conditions = /<conditions>([\s\S]*?)<\/conditions>/.exec(sk)[1];
     assert.ok(!/check_value/.test(conditions), 'Sure_Kill drops a signal silently in its conditions');
-    assert.match(cueBody('SK_End'), /<signal_cue_instantly cue="md\.HH_SWI_Checks\.Log"/);
+    assert.match(cueBody('SK_End'), /<signal_cue_instantly cue="md\.X4Modkit_Harness\.Info"/);
 });
 
 // 26 en's control kill is a player-owned kill every run (universe run 6: the killer was gone by
@@ -263,7 +263,7 @@ test("26 en keeps its killer for the control kill, or makes a fresh player-owned
     const control = cueBody('HG_HK_Control');
     const fresh = /<do_if value="not @\$killer\.isoperational">([\s\S]*?)<run_actions ref="Make_Ship" result="\$control">/.exec(control)?.[1] ?? '';
     assert.match(fresh, /<run_actions ref="Make_Ship" result="\$killer">[\s\S]*<param name="Owner" value="faction\.player"\/>[\s\S]*<set_object_min_hull object="\$killer" exact="100"\/>/);
-    assert.match(libBody('HG_End'), /<set_object_min_hull object="\$s" exact="0"\/>[\s\S]*<run_actions ref="Clear_Fixtures">/);
+    assert.match(libBody('HG_Clear'), /<set_object_min_hull object="\$s" exact="0"\/>[\s\S]*<run_actions ref="Clear_Fixtures">/);
 });
 
 // 19 no HQ can fail without the pick filter (#42 review): with no faction left eligible, "no
@@ -401,7 +401,7 @@ test('no Hunter_Pick listener ends its test in the frame SpawnHunters signals it
         const body = cueBody(name);
         const sub = body.indexOf('<cues>');
         const own = sub < 0 ? body : body.slice(0, sub);
-        assert.doesNotMatch(own, /cue="Report"|ref="HG_End"|ref="Clear_Fixtures"|ref="Finish"|<cancel_cue cue="\$Test"\/>/, `${name} ends its test inside SpawnHunters' signal`);
+        assert.doesNotMatch(own, /cue="Report"|ref="Harness_Report"|ref="HG_End"|ref="HG_Clear"|ref="Clear_Fixtures"|ref="Finish"|<cancel_cue cue="\$Test"\/>/, `${name} ends its test inside SpawnHunters' signal`);
         if (sub >= 0) assert.match(body.slice(sub), /<delay exact="1s"\/>/, `${name}'s end isn't delayed`);
     }
 });

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-tests x4-mod-runner runs (spec #60): npm run selftest with tier showcase, universe or
+     real. The harness (x4modkit_harness, deployed by the runner) starts the tier's gamestart, waits
+     for the helper's Ready (md/hh_swi_tests.xml, Harness_Ready), then signals each test's cue in
+     this file's order with table[$id, plus its params], owns its limit and SETA, and quits.
+     docs/agents/selftest-implementer.md has the rules for a test and its entry here.
+
+     Tiers: showcase and universe at default timing (the helper's fast timings on); real is the
+     universe gamestart with fast timings off (the helper reads Run.$timing), the full pass.
+     A test's tiers keep the split it had in the old runner (Tests.$list's $runs, in
+     md/hh_swi_tests.xml until #85): showcase only is tiers="showcase"; universe only is
+     "universe real"; both is "showcase universe real". It has a limit for each timing its tiers
+     run at: default for showcase and universe, real for real.
+
+     Layout: one block per ticket, so the port tickets append without touching each other's lines.
+     Add a test at the end of its ticket's block, before the block's end comment. -->
+<tests xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="../../node_modules/x4-mod-runner/schemas/tests.xsd"
+       marker="[hh-swi-test]">
+  <ready limit="3min"/>
+  <tier name="showcase" gamestart="hh_swi_test_showcase" timing="default"/>
+  <tier name="universe" gamestart="hh_swi_test_universe" timing="default"/>
+  <tier name="real" gamestart="hh_swi_test_universe" timing="real" hold="long"/>
+
+  <!-- ===== Foundation (#87): the load checks and the HQ spike ===== -->
+
+  <!-- C2: Head Hunter's state and the patch's script are loaded. Reads state once -->
+  <test id="rC2" cue="md.HH_SWI_Tests.Load_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H1: the helper's state cues have run. Reads state once -->
+  <test id="rH1" cue="md.HH_SWI_Tests.Helper_Loads" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- The HQ spike: a made Hapes HQ is eligible and a hunter spawns there. Its old timeout was one
+       HunterTimer interval (1 min on fast timings), plus HQ_Spike_Pass's 5 s after the spawn -->
+  <test id="hq-spike" cue="md.HH_SWI_Tests.HQ_Spike" tiers="showcase" speed="realtime">
+    <limit timing="default" value="65s"/>
+  </test>
+
+  <!-- ===== end of the foundation block (#87) ===== -->
+
+  <!-- ===== Reward and claim tests (#80) ===== -->
+
+  <!-- ===== end of the reward and claim block (#80) ===== -->
+
+  <!-- ===== Check-helper and UI tests (#81) ===== -->
+
+  <!-- ===== end of the check-helper and UI block (#81) ===== -->
+
+  <!-- ===== Hunter-spawn tests (#82) ===== -->
+
+  <!-- ===== end of the hunter-spawn block (#82) ===== -->
+
+  <!-- ===== Hunt-lifecycle tests (#83) ===== -->
+
+  <!-- ===== end of the hunt-lifecycle block (#83) ===== -->
+</tests>

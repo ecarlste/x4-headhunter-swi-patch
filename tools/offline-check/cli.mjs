@@ -7,7 +7,8 @@
 // non-event conditions), then core's reference check (each id used is defined), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
 // (core's config: ~/.config/x4-modkit/x4.env, or the env).
 // The stack is explicit: x4-modkit's discovery (its ADR 0005) doesn't fit this repo's layout.
-// The check helper is stacked on the patch, and each self-test extension on the helper.
+// The check helper is stacked on the patch (and, for the references check, the runner's harness), and each self-test
+// extension on the helper.
 // Then the repo-specific checks, each Head Hunter's own business or waiting on core: the copy
 // check (hh-copy, reading Head Hunter through core), the '@' with '?' check (at-optional.mjs,
 // until x4-modkit#232), the content.xml policy and the hunter roster comparison.
@@ -16,6 +17,7 @@
 // Run: node tools/offline-check/cli.mjs   (npm run check)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkLayerFiles, checkPatches, checkReferences, formatReport, resolveConfig } from 'x4-modkit';
 import { HELPER_DIR as HELPER, HELPER_ID, PATCH_DIR as PATCH, PATCH_ID, selftestDirs } from '../ids.mjs';
 import { checkAtOptional } from './at-optional.mjs';
@@ -28,6 +30,13 @@ const at = (rel) => path.join(cwd, rel);
 
 // Every other extension under checks/ is a self-test extension, stacked on the helper
 const selftests = selftestDirs(cwd);
+
+// The harness x4-mod-runner deploys for a self-test run (spec #60), which the helper's tests
+// talk to (md.X4Modkit_Harness): an optional dependency of the helper, never installed, so it
+// joins each stack the helper is in, from the runner's package, for the references check to
+// resolve it. Only there: it has no dependencies, so in the patches check it would multiply the
+// load orders
+const harness = path.join(path.dirname(fileURLToPath(import.meta.resolve('x4-mod-runner/package.json'))), 'harness', 'x4modkit_harness');
 
 const passes = [
     { stack: { top: at(HELPER), extraLayers: [at(PATCH)] }, judge: [HELPER_ID, PATCH_ID] },
@@ -58,7 +67,7 @@ for (const { stack, judge } of passes) {
 // extension keeps its own stack (one index build, about 25 s on the real install), since they never
 // load together: an id one defines doesn't resolve another's.
 if (!results.includes('not-checked')) {
-    const stacks = passes.map((pass) => pass.stack);
+    const stacks = passes.map(({ stack }) => ({ ...stack, extraLayers: [...stack.extraLayers, harness] }));
     const judge = passes.flatMap((pass) => pass.judge);
     const references = await checkReferences({ cwd, stack: stacks, judge });
     if (references.status === 'not-checked' && references.reason?.code === 'nothing-to-check') {
