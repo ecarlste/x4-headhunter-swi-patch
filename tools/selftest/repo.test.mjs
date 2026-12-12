@@ -128,8 +128,8 @@ test('the real-timings extension sets the flag the runner reads, and the runner 
 
 // SETA (toggle_timewarp, X4 8.00 common.xsd) speeds up the long waits on Head Hunter's own timer
 // in a real-timings run, and only those: each such wait marks itself with Runner.$wait, and a
-// verdict clears it. A test on the harness (19+ and 20 give-up since #83) has speed="seta" in
-// tests.xml instead
+// verdict clears it. A test ported to the harness (spec #60: its cue in tests.xml) owns no
+// SETA: nothing in it marks Runner.$wait, and a tests.xml entry for its cue runs at speed="seta"
 test("in a real-timings run, SETA goes on only while a test waits on Head Hunter's timer or search", () => {
     const cue = /<cue name="SETA_Waits"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(cue, /global\.\$HHSWISelftestRealTimings/);
@@ -137,9 +137,18 @@ test("in a real-timings run, SETA goes on only while a test waits on Head Hunter
     assert.equal((cue.match(/<toggle_timewarp\/>/g) ?? []).length, 2);
     const report = /<cue name="Report"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(report, /<set_value name="Runner\.\$wait" exact="false"\/>/);
-    for (const name of ['FX_Empty', 'BK_Hunters']) {
+    const harness = read('checks/hh_swi_checks/tests.xml');
+    const waits = { SD_Empty: 'Stand_Down', FX_Empty: 'Fix_Row', BK_Hunters: 'Baddie_Kills', HG_GU_Spawned: 'HG_Give_Up' };
+    for (const [name, test] of Object.entries(waits)) {
         const c = new RegExp(`<cue name="${name}"[\\s\\S]*?</actions>`).exec(tests)?.[0] ?? '';
-        assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
+        const entries = [...harness.matchAll(new RegExp(`<test [^>]*cue="md\\.HH_SWI_Tests\\.${test}"[^>]*>`, 'g'))].map(([e]) => e);
+        if (entries.length === 0) {
+            assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
+        } else {
+            assert.doesNotMatch(c, /Runner\.\$wait/, `${name} is on the harness but marks Runner.$wait`);
+            assert.doesNotMatch(block('cue', test), /Runner\.\$wait/, `${test} is on the harness but touches Runner.$wait`);
+            assert.ok(entries.some((e) => / speed="seta"/.test(e)), `${test}: no tests.xml entry runs its wait at speed="seta"`);
+        }
     }
 });
 

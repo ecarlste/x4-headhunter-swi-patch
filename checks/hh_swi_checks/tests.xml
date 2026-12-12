@@ -46,6 +46,119 @@
 
   <!-- ===== Reward and claim tests (#80) ===== -->
 
+  <!-- 1-5: general bounties (General_Bounty), showcase only. Old timeout: 5 HunterTimer
+       intervals from the start (5 min on fast timings); the report comes on the kill -->
+  <test id="r1-4" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'base'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r2" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'owner'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r3-2x" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'double'"/>
+    <param name="multiplier" value="2.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r3-0x" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'none'"/>
+    <param name="multiplier" value="0.0"/>
+    <param name="gainrep" value="true"/>
+  </test>
+
+  <test id="r5" cue="md.HH_SWI_Tests.General_Bounty" tiers="showcase" speed="realtime">
+    <limit timing="default" value="5min"/>
+    <param name="check" value="'norep'"/>
+    <param name="multiplier" value="1.0"/>
+    <param name="gainrep" value="false"/>
+  </test>
+
+  <!-- 15a, 15b: the payout voice (Payout_Voice). Old timeout: one interval for each of its two
+       waits on Speaky, plus the fixed 2 s strike, 15 s gap, 2 s strike and 10 s settle and the
+       1 s checks between: 2 x 1 min + 30 s; 2 x 10 min + 30 s on real -->
+  <test id="r15a" cue="md.HH_SWI_Tests.Payout_Voice" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="150s"/>
+    <limit timing="real" value="1230s"/>
+    <param name="withrep" value="true"/>
+  </test>
+
+  <test id="r15b" cue="md.HH_SWI_Tests.Payout_Voice" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="150s"/>
+    <limit timing="real" value="1230s"/>
+    <param name="withrep" value="false"/>
+  </test>
+
+  <!-- 7: a wanted NPC ship's claim (Claim_Pays). Old timeout: 2 intervals to the kill, plus the
+       verdict's 3 s after it, with 2 s spare -->
+  <test id="r7-claim" cue="md.HH_SWI_Tests.Claim_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 8a, 8b: a wanted NPC ship bails (Bail_Pays). Old timeout: 2 intervals to the bail, plus the
+       verdict's 3 s after it and the 1 s checks -->
+  <test id="r8a" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+    <param name="hit" value="true"/>
+    <param name="size" value="class.ship_m"/>
+  </test>
+
+  <test id="r8b" cue="md.HH_SWI_Tests.Bail_Pays" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+    <param name="hit" value="false"/>
+    <param name="size" value="class.ship_s"/>
+  </test>
+
+  <!-- 8c: a wanted L ship captured (L_Capture). Old timeout: one interval; it reports 5 s in -->
+  <test id="r8c" cue="md.HH_SWI_Tests.L_Capture" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="1min"/>
+    <limit timing="real" value="10min"/>
+  </test>
+
+  <!-- 6/10, 9: board kills (Baddie_Kills). Old timeout: one interval per kill step, restarted at
+       each; a step is its 1 s start, the kill's wait (one interval), the 2 s read and the 1 s
+       checks: 65 s a step on default timing, 605 s on real. lawful: 3 steps, plus 5 s -->
+  <test id="r6-10-lawful" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="200s"/>
+    <limit timing="real" value="1820s"/>
+    <param name="plan" value="'lawful'"/>
+  </test>
+
+  <!-- baddie victims: up to 8 steps (P's galempire kill, then one per baddie faction), plus 10 s -->
+  <test id="r6-10-baddie-victims" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="universe real" speed="realtime">
+    <limit timing="default" value="530s"/>
+    <limit timing="real" value="4850s"/>
+    <param name="plan" value="'baddie victims'"/>
+  </test>
+
+  <!-- classic baddies: 9 steps (P, the lawful NPC, 7 baddies), then the hunter wait it asserts on,
+       3 intervals (12 on real: Head Hunter's 25 percent pick), plus 5 s: 585 + 180 + 5 s, and
+       5445 + 7200 + 5 s. SETA: it waited on HunterTimer under the old runner's SETA; its kills
+       end through Sure_Kill (Weaken_And_Attack) -->
+  <test id="r9-classic-baddies" cue="md.HH_SWI_Tests.Baddie_Kills" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="770s"/>
+    <limit timing="real" value="12650s"/>
+    <param name="plan" value="'classic baddies'"/>
+  </test>
+
+  <!-- 9: line 112's text (Option_Text_112). Reads state once -->
+  <test id="r9-option-text" cue="md.HH_SWI_Tests.Option_Text_112" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
   <!-- ===== end of the reward and claim block (#80) ===== -->
 
   <!-- ===== Check-helper and UI tests (#81) ===== -->
