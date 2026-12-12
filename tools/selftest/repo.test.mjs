@@ -128,7 +128,8 @@ test('the real-timings extension sets the flag the runner reads, and the runner 
 
 // SETA (toggle_timewarp, X4 8.00 common.xsd) speeds up the long waits on Head Hunter's own timer
 // in a real-timings run, and only those: each such wait marks itself with Runner.$wait, and a
-// verdict clears it
+// verdict clears it. A test on the harness (19+ and 20 give-up since #83) has speed="seta" in
+// tests.xml instead
 test("in a real-timings run, SETA goes on only while a test waits on Head Hunter's timer or search", () => {
     const cue = /<cue name="SETA_Waits"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(cue, /global\.\$HHSWISelftestRealTimings/);
@@ -136,7 +137,7 @@ test("in a real-timings run, SETA goes on only while a test waits on Head Hunter
     assert.equal((cue.match(/<toggle_timewarp\/>/g) ?? []).length, 2);
     const report = /<cue name="Report"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(report, /<set_value name="Runner\.\$wait" exact="false"\/>/);
-    for (const name of ['SD_Empty', 'FX_Empty', 'BK_Hunters', 'HG_GU_Spawned']) {
+    for (const name of ['FX_Empty', 'BK_Hunters']) {
         const c = new RegExp(`<cue name="${name}"[\\s\\S]*?</actions>`).exec(tests)?.[0] ?? '';
         assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
     }
@@ -409,9 +410,10 @@ test('no Hunter_Pick listener ends its test in the frame SpawnHunters signals it
 // Universe run 7: 21 waited 180 s for contact that never came. Head Hunter spawns hunters at
 // the HQ sector's centre (LIB_Create_Ships, position 0,0,0), not at the HQ, and the target sat
 // 10 km from the HQ, which can be out of radar range of the centre in a universe where the HQ
-// is placed far out. The target now sits still 5 km from the centre, and a timeout names the
-// distance and the hunter's radar range and order
-test('21 puts its target in radar range of the hunter spawn at the sector centre, and a timeout says how far it was', () => {
+// is placed far out. The target now sits still 5 km from the centre, and while it waits for
+// contact the test logs the distance and the hunter's radar range and order (Info, on the harness
+// since #83: a run out of its limit says how far it was)
+test('21 puts its target in radar range of the hunter spawn at the sector centre, and its wait logs how far it was', () => {
     const ct = cueBody('HG_Contact');
     const own = ct.slice(0, ct.indexOf('<cues>'));
     const make = /<run_actions ref="Make_Ship" result="\$target">([\s\S]*?)<\/run_actions>/.exec(own)?.[1] ?? '';
@@ -419,7 +421,7 @@ test('21 puts its target in radar range of the hunter spawn at the sector centre
     assert.doesNotMatch(make, /name="Near"/);
     assert.match(make, /<param name="X" value="5km"\/>/);
     assert.match(make, /<param name="Hold" value="true"\/>/);
-    const timeout = cueBody('HG_CT_Timeout');
+    const timeout = cueBody('HG_CT_Watch');
     assert.match(timeout, /\$h\.distanceto\.\{\$target\}/);
     assert.match(timeout, /\$h\.maxradarrange/);
     assert.match(timeout, /\$h\.order\.id/);

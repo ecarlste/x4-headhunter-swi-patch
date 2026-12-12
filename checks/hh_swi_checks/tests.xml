@@ -58,5 +58,77 @@
 
   <!-- ===== Hunt-lifecycle tests (#83) ===== -->
 
+  <!-- 19+: hunters stand down when the hunt ends. Seta: it waits on HunterTimer's orphan check and
+       its next pick. Its old phases' budgets, summed: the spawn one timer interval, the orders
+       one, the empty group the lifetime plus two (its own check, kept in the test), the next pick
+       3 intervals (12 on real timings), and the verdict 30 s after it. Default 1 + 1 + 12 + 3 min
+       + 30 s; real 10 + 10 + 65 + 120 min + 30 s -->
+  <test id="r19p-destroyed" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'destroyed'"/>
+  </test>
+  <test id="r19p-changed-owner" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'changed owner'"/>
+  </test>
+  <test id="r19p-bailed" cue="md.HH_SWI_Tests.Stand_Down" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="1050s"/>
+    <limit timing="real" value="12330s"/>
+    <param name="ending" value="'bailed'"/>
+  </test>
+
+  <!-- 20 follow: universe only (the showcase has one sector). The spawn one timer interval, the
+       5 s settle, the follow one interval -->
+  <test id="r20-follow" cue="md.HH_SWI_Tests.HG_Follow" tiers="universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 21: a hunter's name and relation before and after contact. Its old limit, 3 timer
+       intervals from the start -->
+  <test id="r21" cue="md.HH_SWI_Tests.HG_Contact" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="3min"/>
+    <limit timing="real" value="30min"/>
+  </test>
+
+  <!-- 24: the payoff. Its old limit, one timer interval plus 30 s -->
+  <test id="r24" cue="md.HH_SWI_Tests.HG_Payoff" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+  </test>
+
+  <!-- 25: "Capturable Head Hunters" on and off. Its old limit, one timer interval plus 30 s -->
+  <test id="r25-enabled" cue="md.HH_SWI_Tests.HG_Capturable" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+    <param name="capturable" value="true"/>
+  </test>
+  <test id="r25-disabled" cue="md.HH_SWI_Tests.HG_Capturable" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="90s"/>
+    <limit timing="real" value="630s"/>
+    <param name="capturable" value="false"/>
+  </test>
+
+  <!-- 26 en: an L hunter's kill by a player-owned ship loses no relation; a control kill does.
+       Realtime: two fights (each finished by Sure_Kill). Its old limit, 4 timer intervals from
+       the start, which covered both kills -->
+  <test id="r26-en" cue="md.HH_SWI_Tests.HG_Hunter_Kill" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="4min"/>
+    <limit timing="real" value="40min"/>
+  </test>
+
+  <!-- 20 give-up: the leader searches, then MoveDie, and the group empties. Seta: it waits on Head
+       Hunter's search and HunterTimer's orphan check. The spawn one timer interval from the
+       start; then the group empty within the lifetime plus two intervals of the spawn (its own
+       check, kept in the test; the search phase, search time plus two intervals, ends inside
+       it); then the verdict up to 30 s after a re-pick. Default 1 + 10 + 2 min + 30 s; real
+       10 + 45 + 20 min + 30 s -->
+  <test id="r20-give-up" cue="md.HH_SWI_Tests.HG_Give_Up" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="810s"/>
+    <limit timing="real" value="4530s"/>
+  </test>
+
   <!-- ===== end of the hunt-lifecycle block (#83) ===== -->
 </tests>

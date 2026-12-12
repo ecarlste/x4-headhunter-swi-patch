@@ -117,3 +117,25 @@ test("the helper's harness run starts on every tier's gamestart, signals Ready a
     const plain = cues.filter(([body, , attrs]) => /md\.X4Modkit_Harness\./.test(body) && !/instantiate="true"/.test(attrs));
     assert.deepEqual(plain.map(([, name]) => name), []);
 });
+
+// A test on the harness reports, waits and times out through it only (docs/agents/
+// selftest-implementer.md, "The harness rules for a test"): none of the old runner's Report,
+// Finish, HG_End or Runner state, no timeout cue of its own and no SETA toggle, and a test with
+// sub-cues clears its fixtures from a Test_Ended listener. One left over reports to a runner
+// that isn't there, so the test runs out its limit (#83)
+test("a test on the harness uses none of the old runner's reporting, timeouts or SETA", async () => {
+    const script = read(`${HELPER_DIR}/md/hh_swi_tests.xml`);
+    const cues = new Set((await plan()).tests.map((t) => t.cue.replace(/^md\.HH_SWI_Tests\./, '')));
+    for (const cue of cues) {
+        const body = new RegExp(`<cue name="${cue}" instantiate="true"[\\s\\S]*?\\n {4}</cue>`).exec(script)?.[0] ?? '';
+        assert.ok(body, `${cue}: not found`);
+        for (const [what, re] of [
+            ['the old Report or Finish', /cue="(Report|Finish)"/],
+            ['HG_End', /ref="HG_End"/],
+            ["the old runner's state", /Runner\.\$/],
+            ['a timeout cue', /<cue name="\w+_Timeout"/],
+            ['a SETA toggle', /toggle_timewarp|set_timewarp/],
+        ]) assert.doesNotMatch(body, re, `${cue}: ${what}`);
+        if (/<cues>/.test(body)) assert.match(body, /<event_cue_signalled cue="md\.X4Modkit_Harness\.Test_Ended"\/>/, `${cue}: no Test_Ended listener`);
+    }
+});
