@@ -50,6 +50,91 @@
 
   <!-- ===== Check-helper and UI tests (#81) ===== -->
 
+  <!-- 27: the map tab's list from BuildHunterLuaTable. Reads it 1 s after setup -->
+  <test id="r27" cue="md.HH_SWI_Tests.UI_Tab" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- 28: a row last seen in an unknown sector. Reads the list 1 s after setup -->
+  <test id="r28" cue="md.HH_SWI_Tests.UI_Sectors" tiers="universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- fix: the hunt target stays fixed. Its old phases' limits, summed: send to B 1 timer, two
+       ticks and A's end 2 timers + 5 s, MoveDie 1 timer, the group empty the lifetime + 2 timers,
+       the next pick 3 timers (12 on real), its verdict up to 30 s after. Default 1 + 2 + 1 + 12 +
+       3 min + 35 s, so 20min; real 10 + 20 + 10 + 65 + 120 min + 35 s, so 226min. It waited on
+       HunterTimer's ticks under SETA; its one kill is destroy_object, no fight decides it -->
+  <test id="rfix" cue="md.HH_SWI_Tests.Fix_Row" tiers="showcase universe real" speed="seta">
+    <limit timing="default" value="20min"/>
+    <limit timing="real" value="226min"/>
+  </test>
+
+  <!-- H3: the helper's options menu registration. Reads state once -->
+  <test id="rH3" cue="md.HH_SWI_Tests.Menu_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H4: Make the targeted ship wanted. Six 1 s steps -->
+  <test id="rH4" cue="md.HH_SWI_Tests.Make_Wanted_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="15s"/>
+    <limit timing="real" value="15s"/>
+  </test>
+
+  <!-- H5: Print the wanted table. Two 1 s steps -->
+  <test id="rH5" cue="md.HH_SWI_Tests.Print_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H6: Spawn S and Spawn M. Steps of 1 s, 2 s and 2 s -->
+  <test id="rH6" cue="md.HH_SWI_Tests.Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- H7: a spawn's kill and the victim group. Two kills, each waiting on Sure_Kill's fixed 10 min
+       (its old 4 timer intervals raced them), plus 7 s of steps: 21min -->
+  <test id="rH7" cue="md.HH_SWI_Tests.Spawn_Wanted_Check" tiers="showcase" speed="realtime">
+    <limit timing="default" value="21min"/>
+  </test>
+
+  <!-- 11, 12: map labels and the player map markers option. The old limit, 1 timer to the
+       markers-on step, plus its 3 s verdict wait: 65s default, 605s real -->
+  <test id="r11-12" cue="md.HH_SWI_Tests.Map_Labels" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="65s"/>
+    <limit timing="real" value="605s"/>
+  </test>
+
+  <!-- 13: the proximity threshold. 1 timer for the scan above, 3 s hold, 1 timer for the alert
+       below: 125s default, 1205s real -->
+  <test id="r13" cue="md.HH_SWI_Tests.Proximity" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="125s"/>
+    <limit timing="real" value="1205s"/>
+  </test>
+
+  <!-- 14: NPC claim notifications. Two kills, each the larger of its old 2 timers and Sure_Kill's
+       fixed 10 min, plus 6 s of steps: 2 x 10 min default (21min), 2 x 20 min real (41min) -->
+  <test id="r14" cue="md.HH_SWI_Tests.NPC_Claims" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="21min"/>
+    <limit timing="real" value="41min"/>
+  </test>
+
+  <!-- 16, 17: the board's sort and RESET. Reads state once -->
+  <test id="r16-17" cue="md.HH_SWI_Tests.Board" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
+  <!-- 18: Head Hunter's texts. Reads state once -->
+  <test id="r18" cue="md.HH_SWI_Tests.Board_Text" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="10s"/>
+    <limit timing="real" value="10s"/>
+  </test>
+
   <!-- ===== end of the check-helper and UI block (#81) ===== -->
 
   <!-- ===== Hunter-spawn tests (#82) ===== -->

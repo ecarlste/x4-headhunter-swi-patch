@@ -128,7 +128,8 @@ test('the real-timings extension sets the flag the runner reads, and the runner 
 
 // SETA (toggle_timewarp, X4 8.00 common.xsd) speeds up the long waits on Head Hunter's own timer
 // in a real-timings run, and only those: each such wait marks itself with Runner.$wait, and a
-// verdict clears it
+// verdict clears it. A test on the harness (its cue in tests.xml, spec #60) has speed="seta"
+// instead and never touches Runner.$wait: the harness owns SETA
 test("in a real-timings run, SETA goes on only while a test waits on Head Hunter's timer or search", () => {
     const cue = /<cue name="SETA_Waits"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(cue, /global\.\$HHSWISelftestRealTimings/);
@@ -136,9 +137,13 @@ test("in a real-timings run, SETA goes on only while a test waits on Head Hunter
     assert.equal((cue.match(/<toggle_timewarp\/>/g) ?? []).length, 2);
     const report = /<cue name="Report"[\s\S]*?<\/cue>/.exec(tests)?.[0] ?? '';
     assert.match(report, /<set_value name="Runner\.\$wait" exact="false"\/>/);
-    for (const name of ['SD_Empty', 'FX_Empty', 'BK_Hunters', 'HG_GU_Spawned']) {
+    const testsXml = read('checks/hh_swi_checks/tests.xml');
+    const waits = { SD_Empty: 'Stand_Down', FX_Empty: 'Fix_Row', BK_Hunters: 'Baddie_Kills', HG_GU_Spawned: 'HG_Give_Up' };
+    for (const [name, test] of Object.entries(waits)) {
+        const ported = new RegExp(`cue="md\\.HH_SWI_Tests\\.${test}"[^>]*speed="seta"`).test(testsXml);
         const c = new RegExp(`<cue name="${name}"[\\s\\S]*?</actions>`).exec(tests)?.[0] ?? '';
-        assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
+        if (ported) assert.doesNotMatch(block('cue', test), /Runner\.\$wait/, `${test} is on the harness but sets Runner.$wait`);
+        else assert.match(c, /<set_value name="Runner\.\$wait" exact="true"\/>/, `${name} doesn't mark its wait`);
     }
 });
 
