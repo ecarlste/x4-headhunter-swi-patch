@@ -20,12 +20,9 @@
         <append_to_list name="$hhswi_eligible" exact="$hhswi_faction"/>
       </do_if>
     </do_for_each>
-    <do_if value="$hhswi_eligible.count gt 0">
-      <set_value name="$HunterFactions" exact="$hhswi_eligible"/>
-    </do_if>
-    <do_else>
-      <cancel_cue cue="this"/>
-    </do_else>
+    <!-- SEEN-TO-FAIL 60-r19-no-hq: the pick filter's effect is taken out ($HunterFactions not
+         narrowed, no cancel), as seen-to-fail build 3 (9fcd231) did, for r19-no-hq;
+         $hhswi_eligible is still computed for the helper's pick line -->
   </add>
 
   <!-- Fleet count (#25, bug fix 4, #11): the hunt target always counts in its own size class,
