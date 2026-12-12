@@ -54,6 +54,95 @@
 
   <!-- ===== Hunter-spawn tests (#82) ===== -->
 
+  <!-- HG_Spawn_Check: hunters sent at a target, checked once the group has spawned. Its old
+       timeout was one HunterTimer interval (1 min fast, 10 min real) from the test's start; add
+       the 1 s before the send, the 5 s settle after the spawn and the 1 s check intervals:
+       70s default, 610s real. HG_No_HQ (showcase only): the same interval plus the 4 s to
+       its send (the HQ destroyed at 1 s), the 5 s after the pick and a check interval: 70s -->
+  <test id="r19-roster" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'roster'"/>
+  </test>
+  <test id="r19-no-hq" cue="md.HH_SWI_Tests.HG_No_HQ" tiers="showcase" speed="realtime">
+    <limit timing="default" value="70s"/>
+  </test>
+  <test id="r19-lost-sector" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'lost sector'"/>
+  </test>
+  <test id="r22a" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r22b" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[class.ship_s, class.ship_s, class.ship_m]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 2, $M = 2, $L = 0]"/>
+  </test>
+  <test id="r22c" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.trader"/>
+    <param name="fighter" value="false"/>
+    <param name="support" value="[class.ship_s, class.ship_s, class.ship_m]"/>
+    <param name="far" value="true"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r22d" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'fleet'"/>
+    <param name="size" value="class.ship_m"/>
+    <param name="tags" value="tag.military"/>
+    <param name="fighter" value="true"/>
+    <param name="support" value="[]"/>
+    <param name="far" value="false"/>
+    <param name="expect" value="table[$S = 0, $M = 1, $L = 0]"/>
+  </test>
+  <test id="r23-1" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="100000Cr"/>
+    <param name="difficulty" value="1"/>
+  </test>
+  <test id="r23-2" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="1500000Cr"/>
+    <param name="difficulty" value="2"/>
+  </test>
+  <test id="r23-3" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="6000000Cr"/>
+    <param name="difficulty" value="3"/>
+  </test>
+  <test id="rcarrier" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'carrier'"/>
+  </test>
+
   <!-- ===== end of the hunter-spawn block (#82) ===== -->
 
   <!-- ===== Hunt-lifecycle tests (#83) ===== -->
