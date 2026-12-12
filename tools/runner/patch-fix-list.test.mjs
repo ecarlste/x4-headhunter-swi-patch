@@ -37,10 +37,8 @@ test("every patch-fix id's row in docs/verification.md says it was seen to fail"
     }
 });
 
-// Red until the port tickets (#80-#83) add their tests to tests.xml: todo until then, so the
-// failure names the missing ids without refusing every commit. The integrate-and-verify ticket
-// (#86) drops the todo.
-test('every patch-fix id is a test tests.xml declares in the universe tier', { todo: 'until the port tickets #80-#83 land; #86 drops this todo' }, async () => {
+// The port tickets (#80-#83) put every listed test on the harness (#86)
+test('every patch-fix id is a test tests.xml declares in the universe tier', async () => {
     const tests = await declared();
     const missing = PATCH_FIX_IDS.filter((id) => !tests.has(id));
     assert.deepEqual(missing, [], `not in tests.xml: ${missing.join(', ')}`);
