@@ -95,6 +95,10 @@ _Avoid_: quick tier, light tests
 A run of every self-test in a full SWI game on a standard start. The full pass is a universe run with the check helper's timing overrides off.
 _Avoid_: full tier, slow tests
 
+**Patch-off run**:
+A universe run of the current self-tests with the patch's fixes taken out. Every self-test that proves a patch fix must fail in it; the others aren't judged, since without the patch much of Head Hunter is dead on SWI. It re-proves many patch-fix tests at once, as after a rewrite; a new fix's test is still seen failing on a build without only that fix.
+_Avoid_: seen-to-fail run, baseline run
+
 **Log reader**:
 The tool that reads a session's game log and says which errors from Head Hunter, the patch or the check helper fail the checklist and which are known harmless.
 _Avoid_: log parser, log checker
