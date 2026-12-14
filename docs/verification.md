@@ -27,7 +27,7 @@ npm run test:fast  # the same, without that check (seconds, not minutes)
 Two hooks, split by cost (#72); there is no CI, so they are the guardrail:
 
 - `.githooks/pre-commit` runs `npm run test:fast` before every commit and refuses the commit when it fails, showing its output. That is `npm test` with the real-install check (`tools/offline-check/repo.test.mjs`) skipped, through `HH_SWI_SKIP_REAL_INSTALL`, so a commit takes seconds.
-- `.githooks/pre-push` runs the whole `npm test` before every push, the real-install check included (minutes), and refuses the push when it fails. That test runs `npm run check`, so the check runs once per push. A push can't skip it: the hook drops a stray `HH_SWI_SKIP_REAL_INSTALL` and sets `HH_SWI_REQUIRE_REAL_INSTALL`, which fails the check instead of skipping it where no install is configured or Head Hunter isn't in it.
+- `.githooks/pre-push` runs the whole `npm test` before every push, the real-install check included (minutes), and refuses the push when it fails. That test runs `npm run check`, so the check runs once per push. A push can't skip it: the hook drops a stray `HH_SWI_SKIP_REAL_INSTALL` and sets `HH_SWI_REQUIRE_REAL_INSTALL`, which fails the check instead of skipping it where no install is configured or Head Hunter isn't in it. A push that only deletes remote branches sends no commits, so the hook lets it through without running the tests.
 
 Without `node_modules` either hook refuses with "run npm install". Enable both once per clone:
 
