@@ -6,8 +6,21 @@
 # fail, not skip, where no install is configured or Head Hunter isn't in it.
 # Enable both hooks once per clone: git config core.hooksPath .githooks
 # It checks the working tree, not only what is pushed.
+# A push that only deletes remote branches sends no commits, so it skips the tests.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# git writes one "<local ref> <local sha> <remote ref> <remote sha>" line per ref; a delete's local sha is all zeros
+sends=0
+while read -r _ local_sha _ _; do
+    case "$local_sha" in
+        *[!0]*) sends=1 ;;
+    esac
+done
+if [ "$sends" = 0 ]; then
+    echo "pre-push: the push only deletes branches: no tests to run" >&2
+    exit 0
+fi
 
 if [ ! -d node_modules ]; then
     echo "pre-push: node_modules is missing: run npm install, then push again" >&2

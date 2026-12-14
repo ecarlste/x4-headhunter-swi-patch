@@ -124,6 +124,31 @@ test('a push is refused while the full npm test fails, and the failure is shown'
     assert.equal(pushed(remote), '0');
 });
 
+// A remote with a `gone` branch already on it, pushed with the hooks off, for the delete tests
+function withRemoteBranch(opts) {
+    const p = pushable(opts);
+    git(p.dir, ['-c', 'core.hooksPath=/dev/null', 'push', '-q', 'origin', 'HEAD:refs/heads/gone']);
+    return p;
+}
+const branches = (remote) => git(remote, ['branch', '--format=%(refname:short)']).out.trim().split('\n').filter(Boolean);
+
+test('a push that only deletes branches goes through without running npm test: nothing new reaches the remote', () => {
+    const { dir, remote } = withRemoteBranch();
+    const r = git(dir, ['push', '-q', 'origin', '--delete', 'gone'], { STUB_TEST_FAIL: '1' });
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(branches(remote), []);
+    assert.deepEqual(ran(dir), []);
+});
+
+test('a push that deletes one branch and sends another still runs npm test', () => {
+    const { dir, remote } = withRemoteBranch();
+    const r = git(dir, ['push', '-q', 'origin', ':refs/heads/gone', 'HEAD:refs/heads/main'], { STUB_TEST_FAIL: '1' });
+    assert.notEqual(r.code, 0);
+    assert.match(r.out, /npm test failed: push refused/);
+    assert.deepEqual(branches(remote), ['gone']);
+    assert.deepEqual(ran(dir), ['test']);
+});
+
 test('without node_modules, the push is refused with "run npm install"', () => {
     const { dir, remote } = pushable({ nodeModules: false });
     const r = push(dir);
