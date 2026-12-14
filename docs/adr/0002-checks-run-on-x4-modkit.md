@@ -17,10 +17,12 @@ Update, x4-modkit 1.3.0 (#71): core's layer-files check took the three load-erro
 
 Update, #61: `npm run check` also runs core's reference check (`checkReferences`), which the old local checker never had: the ids the patch, the check helper and the self-test extensions use, against the merged install, over the same stacks as the patch check, judged in one report, each in its own load order only. Resolving a reference doesn't depend on the order the way a sel does, and every allowed order ran for over ten minutes on the real install. Each self-test extension keeps its own stack, at about 25 s an index build, because they never load together: one stack for all would resolve an id one defines for the others.
 
+Update, spec #60 (#85): **discovery fits now, so the explicit stack went.** With the self-tests on x4-mod-runner, the three self-test extensions are deleted and the check helper is the one test extension (it has `tests.xml`, so it is never a mod candidate). Core's discovery (x4-modkit's ADR 0005) then finds the patch as the one mod and stacks the helper on it, both judged: the stack `npm run check` used to pass by hand. So `npm run check`, `npm run log` and the x4-modkit MCP tools use discovery, with no `X4_MOD_PATH` and no folder list in the repo; the reference check adds only the runner's harness extension, which the helper's tests name. The patch-off run's stub patch sits in a dot-folder, which discovery skips. A second extension folder would end discovery (two mod candidates) and the check would say it couldn't check, so one needs a decision first. A self-test run's own log check is the runner's, judging Head Hunter, the patch and the helper.
+
 ## Considered options
 
 - **Keep the local checker and fix it alongside core.** Every fix would be made twice, and the local base-diff check only knew the load orders its table listed.
-- **Let core discover the stack.** It can't pick between five candidates, and pinning `X4_MOD_PATH` to one would leave the helper or the self-test extensions unchecked.
+- **Let core discover the stack.** Before #85 it couldn't pick between five candidates, and pinning `X4_MOD_PATH` to one would have left the helper or the self-test extensions unchecked. Taken in #85, once the helper was the one test extension and the patch the one mod.
 
 ## Consequences
 

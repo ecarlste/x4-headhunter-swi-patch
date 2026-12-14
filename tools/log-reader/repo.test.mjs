@@ -50,3 +50,14 @@ test('npm run log runs the reader', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
     assert.equal(pkg.scripts.log, 'node tools/log-reader/cli.mjs');
 });
+
+// The helper's Lua writes its lines through DebugError, so they land on [=ERROR=] and no layer
+// owns them: a self-test run's log check would fail each one unless a log entry allows it
+test("every line the helper's Lua logs is allowed by a known-harmless entry", () => {
+    const lua = fs.readFileSync(path.join(REPO, 'checks/hh_swi_checks/ui/hh_swi_checks.lua'), 'utf8');
+    const prefix = /DebugError\("([^"]*)" \.\. text\)/.exec(lua)?.[1];
+    assert.ok(prefix, 'no DebugError prefix in the helper Lua');
+    const texts = [...lua.matchAll(/\blog\("([^"]*)"\)/g)].map(([, t]) => prefix + t);
+    assert.ok(texts.length >= 2, `only ${texts.length} log() calls read`);
+    for (const line of texts) assert.ok(list.some(({ log }) => new RegExp(log.match).test(line)), `no entry allows: ${line}`);
+});

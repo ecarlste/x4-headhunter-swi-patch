@@ -4,10 +4,17 @@
      and (later) shorter timings, so the checks in docs/verification.md are quick and their results
      visible. It holds only content written here, never Head Hunter's own files. It loads after the
      patch (and so after Head Hunter and SWI) and needs SirNukes for its menu. Off by default:
-     profile 90000401 turns it on only while checks run (tools/play/play.sh with checks on). -->
+     profile 90000401 turns it on only while checks run (tools/play/play.sh with checks on).
+     It is also the self-tests' test extension (spec #60): tests.xml lists them for x4-mod-runner,
+     libraries/gamestarts.xml holds the tiers' gamestarts (so it depends on SWI as well: it loads
+     after SWI's gamestarts), and md/hh_swi_tests.xml talks to the runner's harness
+     (x4modkit_harness). That dependency is optional: the runner deploys the harness for a
+     self-test run only, and in play the helper loads without it. -->
 <content id="hh_swi_checks" name="Head Hunter on SWI check helper" description="Test-only check helper for the Head Hunter on SWI patch: log lines and shortcut buttons. Never for play. Not a release." author="Erik S. Carlsten" version="1" date="2026-11-23" save="0" enabled="0">
   <dependency version="800"/>
   <dependency id="hh_swi_patch" name="Head Hunter on SWI patch"/>
   <dependency id="ws_2992233767" name="Head Hunter"/>
+  <dependency id="SW Interworlds" name="SW Interworlds"/>
   <dependency id="ws_2042901274" name="SirNukes Mod Support APIs"/>
+  <dependency id="x4modkit_harness" optional="true" name="x4-modkit harness"/>
 </content>

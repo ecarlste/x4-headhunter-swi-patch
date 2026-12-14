@@ -37,7 +37,7 @@ function check() {
     });
 }
 
-test('the patch, the check helper and the self-test extensions pass on the installed Head Hunter 2.0.8 and SWI, in every load order', { skip }, async () => {
+test('the patch and the check helper pass on the installed Head Hunter 2.0.8 and SWI, in every load order, on the stack core discovers', { skip }, async () => {
     assert.ok(!missing, `${missing}: HH_SWI_REQUIRE_REAL_INSTALL (the pre-push hook) needs the real-install check to run`);
     const version = /<content[^>]*\sversion="(\d+)"/.exec(fs.readFileSync(hhContent, 'utf8'))?.[1];
     assert.equal(version, '208', `the patch targets Head Hunter 2.0.8; ${path.dirname(hhContent)} is version ${version}`);
@@ -45,12 +45,12 @@ test('the patch, the check helper and the self-test extensions pass on the insta
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /^patches check: PASS/m);
     assert.match(r.out, /^layer-files check: PASS/m);
-    for (const id of ['hh_swi_patch > hh_swi_checks', 'hh_swi_checks > hh_swi_selftest_showcase', 'hh_swi_checks > hh_swi_selftest_universe']) {
-        assert.match(r.out, new RegExp(`stack: .* > ${id} \\(game version`), `${id} isn't checked`);
-    }
-    assert.match(r.out, /^patches check: nothing to check in hh_swi_selftest_real_timings/m);
-    // the content.xml policy: all five extensions ship off and require what they load after
-    for (const rel of ['patch/hh_swi_patch', 'checks/hh_swi_checks', 'checks/hh_swi_selftest_showcase', 'checks/hh_swi_selftest_universe', 'checks/hh_swi_selftest_real_timings']) {
+    assert.match(r.out, /^references check: PASS/m);
+    // core's discovery: the helper, the one test extension, on top of the patch, the one mod (with
+    // the harness between them while a self-test run has it deployed in the install)
+    assert.match(r.out, /stack: .* > hh_swi_patch > (x4modkit_harness > )?hh_swi_checks \(game version/);
+    // the content.xml policy: both extensions ship off and require what they load after
+    for (const rel of ['patch/hh_swi_patch', 'checks/hh_swi_checks']) {
         assert.match(r.out, new RegExp(`^ok {2}${rel}: content\\.xml: id ${path.basename(rel)}, off by default, requires `, 'm'), `${rel}'s content.xml policy didn't pass`);
     }
     // the radar mod's guarded re-add (#25): skipped in the orders where Head Hunter's entry

@@ -70,8 +70,6 @@
         <signal_cue_instantly cue="Add_Button_Row" param="table[$label = 'Force-bail the targeted ship', $tip = 'Makes the crew of the ship you have targeted bail out now (checks 8a, 8b)', $onClick = Button_Force_Bail_Target]"/>
         <!-- Spawn a hostile ship (H6) -->
         <signal_cue_instantly cue="Add_Spawn_Rows"/>
-        <!-- Run self-tests (spec #42): the row lives with the tests, in md/hh_swi_tests.xml -->
-        <signal_cue_instantly cue="md.HH_SWI_Tests.Add_Menu_Row"/>
       </actions>
     </cue>
 
@@ -474,7 +472,8 @@
 
     <!-- The one switch for the helper's timing overrides: the ops under extensions/chillheadhunter/
          read md.HH_SWI_Checks.Fast.$on. On by default; the "Fast timings on/off" button flips it,
-         and a real-timings self-test run (the full pass, #30) starts with it off. $slot and $slot_used are Slow_Clock's ticks, for the
+         and the self-tests' real tier (the full pass) turns it off when the run is ready
+         (md/hh_swi_tests.xml, Harness_Ready). $slot and $slot_used are Slow_Clock's ticks, for the
          HunterTimer gate that keeps Head Hunter's 10-minute cadence while it is off.
          $slot_used (name kept) is also HunterTimer's stamp: every HunterTimer tick, on either
          timing, sets it to $slot, so it holds the time of the Slow_Clock tick the last HunterTimer

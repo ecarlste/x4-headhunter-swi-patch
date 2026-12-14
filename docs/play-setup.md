@@ -26,7 +26,9 @@ From WSL, in this repo, each time the patch or the check helper changes:
 npm run install-patch
 ```
 
-It runs the offline check (`npm run check`, see [verification.md](verification.md#offline-check)) and stops if that fails. Then `tools/install/install.sh` replaces the install's `extensions\hh_swi_patch\`, `extensions\hh_swi_checks\`, `extensions\hh_swi_selftest_showcase\` and `extensions\hh_swi_selftest_universe\` with this repo's `patch/hh_swi_patch/` and `checks/hh_swi_checks/`, `checks/hh_swi_selftest_showcase/`, `checks/hh_swi_selftest_universe/`, whole. It holds the game lock while it copies, so it waits for a running game to end. `X4_PATH` overrides the install folder, as for `tools/play/play.sh`. All ship with `enabled="0"`, so only `90000401` loads them. The helper loads only with `--checks`, a self-test gamestart only with `--selftest` ([verification.md](verification.md#self-test-runs)).
+It runs the offline check (`npm run check`, see [verification.md](verification.md#offline-check)) and stops if that fails. Then `tools/install/install.sh` replaces the install's `extensions\hh_swi_patch\` and `extensions\hh_swi_checks\` with this repo's `patch/hh_swi_patch/` and `checks/hh_swi_checks/`, whole. It holds the game lock while it copies, so it waits for a running game to end. `X4_PATH` overrides the install folder, as for `tools/play/play.sh`. Both ship with `enabled="0"`, so only `90000401` loads them, and the helper only with `--checks`. A self-test run needs no install: `npm run selftest` deploys the patch and the helper itself, on x4-mod-runner's own test profile ([verification.md](verification.md#self-test-runs)).
+
+An installed extension that the repo no longer has (such as a test extension a change removed) stays in the install until you delete its folder there; until then `tools/play/play.sh` refuses to start, since its id is in neither list (step 4 below).
 
 ## Starting a play session
 
@@ -47,7 +49,6 @@ It does the following, in order, and stops with a message at the first problem:
    - on: `SW Interworlds`, `ws_2992233767` (Head Hunter), `ws_2042901274` (SirNukes), `hh_swi_patch` (the patch)
    - off: `apirateslife`, `Reaper's Ship Pack (SWI)` (RSP), `EquipmentTooltips` (Mycu)
    - `hh_swi_checks` (the check helper): off, unless the script was started with `--checks` (`tools/play/play.sh --checks`, for check runs only; it then refuses if the helper isn't installed). See [verification.md](verification.md#the-check-helper).
-   - `hh_swi_selftest_showcase`, `hh_swi_selftest_universe` (the self-test gamestarts): off, unless the script was started with `--selftest` (the showcase one) or `--selftest=universe`, which also switch the helper on. Then exactly one is on: its autostart starts its test game from the main menu, and the script kills X4 if the run outlasts its limit. `npm run selftest` starts it so; see [verification.md](verification.md#self-test-runs).
 
    The script owns this file, so switches you make in the in-game Extensions menu are overwritten at the next launch.
 7. **Sets `<uisafemode>false</uisafemode>`** in the profile's `config.xml`, keeping every other setting. Protected UI Mode blocks Head Hunter's Lua. Don't switch it in a running game: that hung the UI.
@@ -64,10 +65,8 @@ It edits only `90000401`'s `content.xml` and `config.xml`, and the lock files. I
 | `X4_EXE` | `X4_nonsteam.exe` |
 | `GAME_LOCK_SH` | `~/workspace/x4-pirates-life-mod/tools/game-lock.sh` |
 | `X4_GAME_LOCK_WAIT` | unset: wait in line with no limit. `0` refuses at once if the lock is held |
-| `HH_SELFTEST_LIMIT` | `5400` showcase, `7200` universe, `43200` with `--real-timings`: a self-test run's limit, in whole seconds |
-| `HH_SELFTEST_POLL` | `1`: a self-test run checks on the game (its exit, its log, its limit) once a second. Seconds, fractions allowed |
 
-`X4_LAUNCH` runs a different command in place of the game, and `X4_KILL` one in place of `taskkill.exe`. The tests use them, with `HH_SELFTEST_POLL=0.05` so a run against the stub game ends in a fraction of a second (#74).
+`X4_LAUNCH` runs a different command in place of the game; the tests use it.
 
 ### By hand, if the script can't be used
 

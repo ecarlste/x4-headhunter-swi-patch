@@ -1,0 +1,3 @@
+[General] 0.00 Logfile started, time Fri Dec 11 22:50:00 2026
+[=ERROR=] 1234.18 [hh-swi-check] self-tests: map closed
+[=ERROR=] 1240.00 [hh-swi-check] self-tests: map was not open
