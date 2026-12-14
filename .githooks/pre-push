@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # The pre-commit guardrail's push half (#72): refuses the push while npm test is red. npm test is the whole
 # suite, the real-install check (tools/offline-check/repo.test.mjs, minutes) included, so the
-# real check runs once per push; the pre-commit hook runs the rest in seconds. A push can't skip
+# real check runs at most once per push; the pre-commit hook runs the rest in seconds. The env can't skip
 # it: a stray HH_SWI_SKIP_REAL_INSTALL is dropped, and HH_SWI_REQUIRE_REAL_INSTALL makes the check
 # fail, not skip, where no install is configured or Head Hunter isn't in it.
 # Enable both hooks once per clone: git config core.hooksPath .githooks
 # It checks the working tree, not only what is pushed.
 # A push that only deletes remote branches sends no commits, so it skips the tests.
+# A push whose inputs to the real-install check are unchanged since its last green run (#90) runs
+# npm run test:fast instead: tools/hooks/real-install-key.mjs fingerprints what the check reads, and
+# a green npm test records that key in the clone's git dir. HH_SWI_FORCE_REAL_INSTALL=1 runs the
+# real check anyway, for an install change the fingerprint misses.
 set -u
+hooks=$(cd "$(dirname "$0")" && pwd)
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 # git writes one "<local ref> <local sha> <remote ref> <remote sha>" line per ref; a delete's local sha is all zeros
@@ -27,9 +32,28 @@ if [ ! -d node_modules ]; then
     exit 1
 fi
 
+# The key comes from the hook's own checkout, so its x4-modkit is the one npm test runs on; no key
+# (the script failed) means no skip and no record
+record="$(git rev-parse --git-common-dir)/hh-swi-real-install-key"
+key=$(node "$hooks/../tools/hooks/real-install-key.mjs") || key=""
+if [ -z "${HH_SWI_FORCE_REAL_INSTALL:-}" ] && [ -n "$key" ] && [ -f "$record" ] && [ "$(cat "$record")" = "$key" ]; then
+    echo "pre-push: real-install check: inputs unchanged since the last green run, skipped (HH_SWI_FORCE_REAL_INSTALL=1 runs it); running npm run test:fast" >&2
+    out=$(npm run test:fast 2>&1) || {
+        printf '%s\n' "$out" >&2
+        echo "pre-push: npm run test:fast failed: push refused" >&2
+        exit 1
+    }
+    exit 0
+fi
+
 echo "pre-push: running npm test, the real-install check included (minutes)" >&2
 out=$(env -u HH_SWI_SKIP_REAL_INSTALL HH_SWI_REQUIRE_REAL_INSTALL=1 npm test 2>&1) || {
     printf '%s\n' "$out" >&2
     echo "pre-push: npm test failed: push refused" >&2
     exit 1
 }
+# Only a pass records the key: the inputs as they were before npm test, so an edit while it ran
+# makes the next push's key differ and run it again
+if [ -n "$key" ]; then
+    printf '%s\n' "$key" >"$record.tmp" && mv "$record.tmp" "$record"
+fi

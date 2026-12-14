@@ -144,5 +144,9 @@ A layer of the stack whose problems a check fails: the patch and the check helpe
 _Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:
-The rule that a commit is refused while the repo's fast offline tests fail, and a push while any offline test fails, the real-install check included.
+The rule that a commit is refused while the repo's fast offline tests fail, and a push while any offline test fails, the real-install check included unless its **real-install key** matches its last green run.
 _Avoid_: commit hook, CI
+
+**Real-install key**:
+A fingerprint of everything the real-install check reads (the patch, the check helper, the allowlist, the pinned packages, the check's code, core's config and the install's files), which a green pre-push run records so a later push with the same key skips the real-install check.
+_Avoid_: cache, fingerprint (alone)
