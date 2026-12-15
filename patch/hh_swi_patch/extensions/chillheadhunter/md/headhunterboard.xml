@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <!-- By Distance sort (#55): the wanted board's sort by gate distance can't rank a wanted ship in
+       a sector no gate path from the player's sector reaches, which SWI has, and logged an error
+       each time the board was drawn. Before the sort, the board's copy of the wanted ships keeps
+       only the ships a gate path reaches (gatedistance -1 is unreachable), so the sort ranks them
+       all; the unreachable ones go back after it, at the end of the list, in the board's order.
+       The board walks the list as it walked the group. -->
+  <add sel="//library[@name='PopulateWantedRows']/actions/do_elseif[@value='global.$HHSortValue == 3']/sort_group[@sortbygatedistanceto='player.entity']" pos="before">
+    <create_group groupname="$hhswi_reachable"/>
+    <set_value name="$hhswi_unreachable" exact="[]"/>
+    <do_for_each name="$hhswi_wanted" in="$AllWantedCopy">
+      <do_if value="@$hhswi_wanted.sector and $hhswi_wanted.gatedistance.{player.entity} ge 0">
+        <add_to_group groupname="$hhswi_reachable" object="$hhswi_wanted"/>
+      </do_if>
+      <do_else>
+        <append_to_list name="$hhswi_unreachable" exact="$hhswi_wanted"/>
+      </do_else>
+    </do_for_each>
+    <set_value name="$AllWantedCopy" exact="$hhswi_reachable"/>
+  </add>
+  <add sel="//library[@name='PopulateWantedRows']/actions/do_elseif[@value='global.$HHSortValue == 3']/sort_group[@sortbygatedistanceto='player.entity']" pos="after">
+    <set_value name="$AllWantedCopy" exact="$hhswi_reachable.list"/>
+    <append_list_elements name="$AllWantedCopy" other="$hhswi_unreachable"/>
+  </add>
+  <!-- /By Distance sort (#55) -->
+</diff>

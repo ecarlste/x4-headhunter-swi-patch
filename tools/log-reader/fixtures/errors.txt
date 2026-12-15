@@ -13,3 +13,8 @@
 [General] 99.00 ======================================
 [=ERROR=] 130.00 Error in MD cue md.HeadHunterMD.SCapturedHandler: Property lookup failed: $Killer.owner
 * Expression: $Killer.owner
+[General] 1633.65 ======================================
+[=ERROR=] 1633.65 Error in MD cue md.HeadHunterBoard.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted (e.g. disconnected or unreachable): member {135} = SITH Star Fighter Supremacy (VIX-857) [0x61410ef]
+* Expression: $AllWantedCopy
+* Action: <sort_group>, line 174
+[General] 1633.65 ======================================
