@@ -37,14 +37,6 @@
         "example": "[=ERROR=] 900.00 Error in MD cue md.HeadHunterHunted.TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 (list element #1)"
       },
       "reason": "Where: the speak by the leader's pilot (global.$HHHunters.{1}.pilot, line=\"[1008,10038,12206]\") at the end of Head Hunter's TargetClaimed (md/headhunterhunted.xml:329), upstream, not touched by the patch; one line per text ID. Why: only the leader's spoken stand-down line is lost: the speak comes after every hunter has its MoveDie (the do_for_each before it), so the stand-down is done. X4 finds no voice text on page 0 for that pilot: seen once per TargetClaimed instance when the lone hunter, and so the leader, was an SWI IMP Probe droid (imp_probe_droid_macro); the same speak raised nothing in the run's other stand-downs. Seen in real-timings run 1, 2026-11-29 (#30)."
-    },
-    {
-      "log": {
-        "match": "Error in MD cue md\\.HeadHunterBoard\\.HHBoard(<inst:[0-9a-f]+>)?: There are [0-9]+ members in group of size [0-9]+ that could not be sorted \\(e\\.g\\. disconnected or unreachable\\): member \\{[0-9]+\\} = .*$",
-        "example": "[=ERROR=] 1633.65 Error in MD cue md.HeadHunterBoard.HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted (e.g. disconnected or unreachable): member {135} = SITH Star Fighter Supremacy (VIX-857) [0x61410ef]"
-      },
-      "reason": "Where: the By Distance sort in Head Hunter's PopulateWantedRows (md/headhunterboard.xml:174, sort_group sortbygatedistanceto=\"player.entity\"; its * Expression is $AllWantedCopy), upstream, not touched by the patch. Why: X4 can't rank wanted ships in sectors that no gate path from the player's sector reaches, which SWI has (here a Sith ship); the board still lists its rows and the rest still sort by distance. Seen in the eyes-and-ears pass of rows 16, 17, 2026-11-30 (#42). Take this entry out when #55 is fixed.",
-      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/55"
     }
   ]
 }
