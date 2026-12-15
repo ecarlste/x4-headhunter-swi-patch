@@ -349,6 +349,14 @@ test("29 reads debugchance off the leader's HeadHunter order and has a player-ow
     assert.match(arm, /<set_object_min_hull object="\$leader" exact="100"\/>/);
     assert.match(arm, /<set_object_min_hull object="\$fighter" exact="100"\/>/);
     assert.match(arm, /<create_order object="\$fighter" id="'Attack'"[\s\S]*<param name="primarytarget" value="\$leader"\/>/);
+    // Universe run 20261215-161103: SWI's Attack order drops a target its ship may not attack
+    // ("attacking friendly primarytarget"), and a player-owned TIE/IN on galempire never fired.
+    // The fighter may attack the leader before its order, through the faction's relation if the
+    // leader's boost isn't enough (restored by HG_Clear), or the test fails at once, by name
+    const allowed = arm.slice(0, arm.indexOf('<create_order object="$fighter"'));
+    assert.match(allowed, /not \$fighter\.mayattack\.\{\$leader\}[\s\S]*<set_faction_relation faction="\$fx\.\$faction" otherfaction="faction\.player" value="-1"\/>/);
+    assert.match(allowed, /may not attack the leader/);
+    assert.match(cueBody('HG_UF_Ended'), /<param name="Restore" value="\$restore"\/>/);
     // The hit is heard on the event the attacked handler itself runs on, from the fighter's own
     // fire. Universe run 20261215-154437: Strike_Until_Hit's scripted strike from 33.6 km set the
     // test's hit, and the handler never answered it. So no scripted strike: the fighter is warped

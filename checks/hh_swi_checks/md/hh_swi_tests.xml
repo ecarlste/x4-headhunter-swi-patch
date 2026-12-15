@@ -6347,10 +6347,12 @@
          order runs) reads as its debug lines' chance, so a hunter that took fire logged "Property
          lookup failed: $debugchance" (#25, run A). The target, a wanted M ship near the HQ, is
          taken off the all-wanted group (as in 26 en), so the leader never has it as a contact and
-         stays in its HeadHunter order (an Attack order on a contact declares the param itself).
+         stays in its HeadHunter order (an Attack order on a contact declares the param itself),
+         searching: the hit must land within its search time, before MoveDie.
          Once the group is out, the leader's HeadHunter order is read for debugchance (guarded by
          ?, so the read logs nothing without the fix); the leader gets the -1 relation boost Head
-         Hunter itself gives a hunter on contact, so it may answer fire, and a player-owned fighter
+         Hunter itself gives a hunter on contact, so it may answer fire (and, if the fighter still
+         may not attack it, the faction is set hostile to the player for the test), and a player-owned fighter
          (made as the faction's, then handed over, for its engines) attacks it, warped back within
          1.5 km of the leader while it lags more than 2.5 km behind; the hit is its own fire, heard
          on the handler's own event (a scripted strike from 33.6 km went unanswered in universe
@@ -6374,6 +6376,7 @@
         <set_value name="$declared" exact="false"/>
         <set_value name="$value" exact="null"/>
         <set_value name="$warps" exact="0"/>
+        <set_value name="$restore" exact="table[]"/>
         <set_value name="$hitseen" exact="false"/>
         <set_value name="$saw" exact="'no hunter group yet'"/>
         <run_actions ref="Run_Kind" result="$kind"/>
@@ -6434,6 +6437,7 @@
               <param name="Ships" value="[$A, $fighter, $leader]"/>
               <param name="Hunters" value="$hunters"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+              <param name="Restore" value="$restore"/>
             </run_actions>
             <cancel_cue cue="$Test"/>
           </actions>
@@ -6500,19 +6504,40 @@
               <!-- As Head Hunter's own radar handler does on contact, so the leader may answer
                    fire (AttackHandler's mayattack) -->
               <set_relation_boost object="$leader" faction="faction.player" value="-1" decay="1" delay="10min" silent="true"/>
-              <create_order object="$fighter" id="'Attack'" immediate="true">
-                <param name="primarytarget" value="$leader"/>
-                <param name="pursuetargets" value="true"/>
-                <param name="allowothertargets" value="false"/>
-                <param name="checkrelation" value="false"/>
-              </create_order>
-              <set_value name="$phase" exact="'fire'"/>
-              <set_value name="$last" exact="@$leader.order.id"/>
-              <set_value name="$order" exact="null"/>
-              <set_value name="$hitat" exact="null"/>
-              <set_value name="$logat" exact="player.age + 15s"/>
-              <set_value name="$warpat" exact="player.age + 10s"/>
-              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: %s; waiting for the fighter\'s first hit (leader order %s, fighter operational %s, %s m away)'.[$saw, @$leader.order.id, @$fighter.isoperational, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+              <!-- The fighter must be allowed to attack the leader: SWI's Attack order drops a
+                   target its ship may not attack ("attacking friendly primarytarget"), and in
+                   universe run 20261215-161103 a player-owned TIE/IN on a galempire leader never
+                   fired. If the leader's boost isn't enough, the faction is set hostile to the
+                   player for the test (HG_Clear puts the relation back) -->
+              <set_value name="$via" exact="'the leader\'s boost'"/>
+              <do_if value="not $fighter.mayattack.{$leader}">
+                <set_value name="$restore" exact="table[$relfaction = $fx.$faction, $relation = $fx.$faction.relationto.{faction.player}]"/>
+                <set_faction_relation faction="$fx.$faction" otherfaction="faction.player" value="-1"/>
+                <set_value name="$via" exact="'%s set hostile to the player, from %s'.[$fx.$faction.id, $restore.$relation]"/>
+              </do_if>
+              <set_value name="$saw" exact="'%s; fighter may attack the leader %s (via %s), leader may attack the fighter %s'.[$saw, $fighter.mayattack.{$leader}, $via, $leader.mayattack.{$fighter}]"/>
+              <do_if value="not $fighter.mayattack.{$leader}">
+                <run_actions ref="Harness_Report">
+                  <param name="Result" value="'FAIL'"/>
+                  <param name="Expected" value="$expected"/>
+                  <param name="Saw" value="'%s: the fighter may not attack the leader'.[$saw]"/>
+                </run_actions>
+              </do_if>
+              <do_else>
+                <create_order object="$fighter" id="'Attack'" immediate="true">
+                  <param name="primarytarget" value="$leader"/>
+                  <param name="pursuetargets" value="true"/>
+                  <param name="allowothertargets" value="false"/>
+                  <param name="checkrelation" value="false"/>
+                </create_order>
+                <set_value name="$phase" exact="'fire'"/>
+                <set_value name="$last" exact="@$leader.order.id"/>
+                <set_value name="$order" exact="null"/>
+                <set_value name="$hitat" exact="null"/>
+                <set_value name="$logat" exact="player.age + 15s"/>
+                <set_value name="$warpat" exact="player.age + 10s"/>
+                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: %s; waiting for the fighter\'s first hit (leader order %s, fighter operational %s, %s m away)'.[$saw, @$leader.order.id, @$fighter.isoperational, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+              </do_else>
             </do_else>
           </actions>
           <cues>
@@ -6551,7 +6576,7 @@
               <run_actions ref="Harness_Report">
                 <param name="Result" value="'FAIL'"/>
                 <param name="Expected" value="$expected"/>
-                <param name="Saw" value="'%s; lost before a hit: leader operational %s (exists %s), fighter operational %s (exists %s)'.[$saw, @$leader.isoperational, @$leader.exists, @$fighter.isoperational, @$fighter.exists]"/>
+                <param name="Saw" value="'%s; lost before a hit: leader operational %s (exists %s, last order seen %s: a MoveDie out of the player\'s sight removes it at once), fighter operational %s (exists %s)'.[$saw, @$leader.isoperational, @$leader.exists, $last, @$fighter.isoperational, @$fighter.exists]"/>
               </run_actions>
             </do_elseif>
             <do_else>
@@ -6568,7 +6593,7 @@
               </do_if>
               <do_if value="player.age ge $logat">
                 <set_value name="$logat" exact="player.age + 15s"/>
-                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: no hit yet, %s warps made; leader order %s, hull %s, shield %s; fighter order %s, hull %s, %s m away'.[$warps, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, @$fighter.order.id, @$fighter.hullpercentage, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: no hit yet, %s warps made; leader order %s, hull %s, shield %s; fighter order %s, hull %s, may attack the leader %s, %s m away'.[$warps, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, @$fighter.order.id, @$fighter.hullpercentage, @$fighter.mayattack.{$leader}, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
               </do_if>
             </do_else>
           </actions>
