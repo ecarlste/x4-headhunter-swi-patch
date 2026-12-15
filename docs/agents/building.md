@@ -51,7 +51,7 @@ Self-tests live in `checks/hh_swi_checks/md/hh_swi_tests.xml`, and `checks/hh_sw
 
 x4-mod-runner pins x4-modkit exactly, and `npm run check` runs on the repo's own x4-modkit, so the two packages move together: bump both in `package.json` to the core the new runner pins, in one change. `tools/runner/one-core.test.mjs` fails, in the fast tests, when the installed core isn't the one the runner wants or a second core sits under the runner (#96). Then:
 
-- Read the new releases in x4-modkit's `CHANGELOG.md` (https://github.com/ecarlste/x4-modkit/blob/main/CHANGELOG.md) for rules that overlap the repo's stopgaps, such as 1.4.0's `at-optional` beside `tools/offline-check/at-optional.mjs` (#52), and for changes to what a check judges (the docs-sync rule in "Configuration and the checks").
+- Read the new releases in x4-modkit's `CHANGELOG.md` (https://github.com/ecarlste/x4-modkit/blob/main/CHANGELOG.md) for rules that overlap the repo's stopgaps, such as 1.4.0's `at-optional` beside the repo's own `@`-with-`?` check (#52, retired in #95), and for changes to what a check judges (the docs-sync rule in "Configuration and the checks").
 - After the final run (`npm run selftest:final`), read each tier's `unused entry N` lines in the runner's output: an `x4-allowlist.json` entry unused in every tier is one the upgrade made dead, so remove it (#89's helper-Lua entry).
 
 ## Research notes
