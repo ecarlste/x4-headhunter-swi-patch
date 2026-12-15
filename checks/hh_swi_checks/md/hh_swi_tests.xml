@@ -4551,9 +4551,11 @@
          API: the Wanted Ship column's text is idcode + ' ' + knownname, matched to the board's
          ships. Passes when the rows run by gate distance from the player, those no gate path
          reaches last: R0 listed, no row at a smaller distance than one above it, and U listed
-         after every reachable row (or cut off by the board's top 100). Head Hunter's unpatched
-         sort can't rank U (an error in the log, which the run's log check fails). SKIP when every
-         sector is in gate reach.
+         after every reachable row (or cut off by the board's top 100); R1 listed too, unless the
+         board is full. Head Hunter's unpatched sort can't rank U and logs an error, which the
+         run's log check fails; where it puts U is not known (#55), so on a build without the fix
+         this verdict may PASS with only the log check failing. SKIP when every sector is in gate
+         reach.
          The board is drawn with no menu open, so the test hands the Simple Menu API a fresh row
          buffer and argument list for it and puts the menu's own back afterwards: the Lua side
          finds no arguments and does nothing (as for r16-17's Refresh_Menu). Wanted table entries
@@ -4569,20 +4571,20 @@
         <set_value name="$R0" exact="null"/>
         <set_value name="$R1" exact="null"/>
         <set_value name="$U" exact="null"/>
-        <set_value name="$far" exact="null"/>
-        <set_value name="$cut" exact="null"/>
+        <set_value name="$insector" exact="null"/>
+        <set_value name="$outsector" exact="null"/>
         <find_sector name="$sectors" space="player.galaxy" multiple="true"/>
         <do_for_each name="$s" in="$sectors">
           <set_value name="$d" exact="$s.gatedistance.{player.entity}"/>
-          <do_if value="not $cut and $d == -1">
-            <set_value name="$cut" exact="$s"/>
+          <do_if value="not $outsector and $d == -1">
+            <set_value name="$outsector" exact="$s"/>
           </do_if>
-          <do_elseif value="not $far and $d gt 0">
-            <set_value name="$far" exact="$s"/>
+          <do_elseif value="not $insector and $d gt 0">
+            <set_value name="$insector" exact="$s"/>
           </do_elseif>
         </do_for_each>
         <run_actions ref="Smoke_Factions" result="$factions"/>
-        <do_if value="$cut and $far and $factions.count gt 0">
+        <do_if value="$outsector and $insector and $factions.count gt 0">
           <run_actions ref="Make_Ship" result="$R0">
             <param name="Faction" value="$factions.{1}"/>
             <param name="Near" value="if @player.ship.exists then player.ship else player.entity"/>
@@ -4592,19 +4594,19 @@
           </run_actions>
           <run_actions ref="Make_Ship" result="$R1">
             <param name="Faction" value="$factions.{1}"/>
-            <param name="Sector" value="$far"/>
+            <param name="Sector" value="$insector"/>
             <param name="Pilot" value="false"/>
             <param name="Label" value="'R1 (in gate reach)'"/>
           </run_actions>
           <run_actions ref="Make_Ship" result="$U">
             <param name="Faction" value="$factions.{1}"/>
-            <param name="Sector" value="$cut"/>
+            <param name="Sector" value="$outsector"/>
             <param name="Pilot" value="false"/>
             <param name="Label" value="'U (out of gate reach)'"/>
           </run_actions>
         </do_if>
         <set_value name="$problem" exact="''"/>
-        <do_if value="not $cut">
+        <do_if value="not $outsector">
           <set_value name="$problem" exact="'every one of %s sectors is in gate reach of the player'.[$sectors.count]"/>
         </do_if>
         <do_elseif value="not global.$HeadHunterWantedTracker? or not global.$HHAllWanted?">
@@ -4614,7 +4616,7 @@
           <set_value name="$problem" exact="'the Simple Menu API has no globals yet'"/>
         </do_elseif>
         <do_elseif value="not $R0 or not $R1 or not $U">
-          <set_value name="$problem" exact="'a fixture is missing: R0 %s, R1 %s (sector %s), U %s (sector %s)'.[@$R0.idcode, @$R1.idcode, @$far.knownname, @$U.idcode, @$cut.knownname]"/>
+          <set_value name="$problem" exact="'a fixture is missing: R0 %s, R1 %s (sector %s), U %s (sector %s)'.[@$R0.idcode, @$R1.idcode, @$insector.knownname, @$U.idcode, @$outsector.knownname]"/>
         </do_elseif>
         <!-- One report, its fixtures cleared first: no Test_Ended listener -->
         <do_if value="$problem != ''">
@@ -4622,7 +4624,7 @@
             <param name="Ships" value="[$R0, $R1, $U]"/>
           </run_actions>
           <run_actions ref="Harness_Report">
-            <param name="Result" value="if not $cut then 'SKIP' else 'FAIL'"/>
+            <param name="Result" value="if not $outsector then 'SKIP' else 'FAIL'"/>
             <param name="Expected" value="$expected"/>
             <param name="Saw" value="$problem"/>
           </run_actions>
@@ -4661,11 +4663,18 @@
           <set_value name="md.Simple_Menu_API.Globals.$row_properties.{$n}" exact="[]"/>
           <set_value name="md.Simple_Menu_API.Globals.$widget_properties.{$n}" exact="table[]"/>
           <set_value name="player.entity.$simple_menu_args" exact="[]"/>
+          <!-- $columns: the width HHBoard's horizontal lines span (Add_Horizontal_Line reads
+               event.param.$columns, which the options menu passes when it opens the board) -->
           <signal_cue_instantly cue="md.HeadHunterBoard.HHBoard" param="table[$columns = 12]"/>
           <set_value name="$sent" exact="player.entity.$simple_menu_args"/>
 
           <!-- Everything put back -->
-          <set_value name="global.$HHSortValue" exact="$sort"/>
+          <do_if value="$sort == null">
+            <remove_value name="global.$HHSortValue"/>
+          </do_if>
+          <do_else>
+            <set_value name="global.$HHSortValue" exact="$sort"/>
+          </do_else>
           <set_value name="md.Simple_Menu_API.Globals.$row.{$n}" exact="$menu.$row"/>
           <set_value name="md.Simple_Menu_API.Globals.$row_properties.{$n}" exact="$menu.$rows"/>
           <set_value name="md.Simple_Menu_API.Globals.$widget_properties.{$n}" exact="$menu.$widgets"/>
@@ -4696,24 +4705,26 @@
 
           <!-- Their order: a gate distance (no gate path: after every distance) never below the
                one above it -->
+          <!-- $rank: the gate distance, or $nopath (after every distance) for no gate path -->
+          <set_value name="$nopath" exact="1000000"/>
           <set_value name="$top" exact="0"/>
           <set_value name="$disorder" exact="''"/>
           <do_for_each name="$w" in="$listed" counter="$i">
             <set_value name="$d" exact="if @$w.sector then $w.gatedistance.{player.entity} else -1"/>
-            <set_value name="$rank" exact="if $d lt 0 then 1000000 else $d"/>
+            <set_value name="$rank" exact="if $d lt 0 then $nopath else $d"/>
             <do_if value="$rank lt $top and $disorder == ''">
-              <set_value name="$disorder" exact="'row %s, %s %s, at gate distance %s below an earlier row\'s %s'.[$i, $w.idcode, $w.knownname, $d, if $top == 1000000 then 'no gate path' else $top]"/>
+              <set_value name="$disorder" exact="'row %s, %s %s, at gate distance %s below an earlier row\'s %s'.[$i, $w.idcode, $w.knownname, $d, if $top == $nopath then 'no gate path' else $top]"/>
             </do_if>
             <do_if value="$rank gt $top">
               <set_value name="$top" exact="$rank"/>
             </do_if>
           </do_for_each>
-          <set_value name="$at0" exact="$listed.indexof.{$R0}"/>
-          <set_value name="$at1" exact="$listed.indexof.{$R1}"/>
-          <set_value name="$atU" exact="$listed.indexof.{$U}"/>
-          <set_value name="$ucut" exact="$atU == 0 and $listed.count ge 100"/>
-          <set_value name="$ok" exact="$disorder == '' and $at0 gt 0 and (($atU gt $at0 and $atU gt $at1) or $ucut)"/>
-          <set_value name="$saw" exact="'%s rows of %s ships on the board; R0 row %s, R1 row %s, U row %s%s; %s; %s wanted table entries with no ship set aside and put back'.[$listed.count, global.$HHAllWanted.count, $at0, $at1, $atU, if $ucut then ' (past the top 100)' else '', if $disorder == '' then 'rows in gate distance order' else $disorder, $stale.keys.count]"/>
+          <set_value name="$rowR0" exact="$listed.indexof.{$R0}"/>
+          <set_value name="$rowR1" exact="$listed.indexof.{$R1}"/>
+          <set_value name="$rowU" exact="$listed.indexof.{$U}"/>
+          <set_value name="$upast100" exact="$rowU == 0 and $listed.count ge 100"/>
+          <set_value name="$ok" exact="$disorder == '' and $rowR0 gt 0 and ($rowR1 gt 0 or $listed.count ge 100) and (($rowU gt $rowR0 and $rowU gt $rowR1) or $upast100)"/>
+          <set_value name="$saw" exact="'%s rows of %s ships on the board; R0 row %s, R1 row %s, U row %s%s; %s; %s wanted table entries with no ship set aside and put back'.[$listed.count, global.$HHAllWanted.count, $rowR0, $rowR1, $rowU, if $upast100 then ' (past the top 100)' else '', if $disorder == '' then 'rows in gate distance order' else $disorder, $stale.keys.count]"/>
           <run_actions ref="Clear_Fixtures">
             <param name="Ships" value="[$R0, $R1, $U]"/>
           </run_actions>
