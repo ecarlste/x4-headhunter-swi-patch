@@ -16,5 +16,5 @@ export const PATCH_FIX_IDS = [
     'r6-10-baddie-victims', 'r9-classic-baddies', 'r9-option-text',
     'r19-roster', 'r19-lost-sector',
     'r22a', 'r22b', 'r22c', 'r22d',
-    'r23-1', 'r23-2', 'r23-3',
+    'r23-1', 'r23-2', 'r23-3', 'rshield',
 ];
