@@ -6351,8 +6351,10 @@
          Once the group is out, the leader's HeadHunter order is read for debugchance (guarded by
          ?, so the read logs nothing without the fix); the leader gets the -1 relation boost Head
          Hunter itself gives a hunter on contact, so it may answer fire, and a player-owned fighter
-         (made as the faction's, then handed over, for its engines) attacks it, with Strike_Until_Hit
-         as the fallback from 30 s on. The leader and the fighter have hull floors: nothing is
+         (made as the faction's, then handed over, for its engines) attacks it, warped back within
+         1.5 km of the leader while it lags more than 2.5 km behind; the hit is its own fire, heard
+         on the handler's own event (a scripted strike from 33.6 km went unanswered in universe
+         run 20261215-154437). The leader and the fighter have hull floors: nothing is
          killed, and either lost fails at once. Passes 5 s after the fighter's first hit
          when the order declares debugchance, 0, the hit came in the HeadHunter order and the
          handler answered it (Attack or Flee, each made right after a $debugchance read; the M
@@ -6371,7 +6373,7 @@
         <set_value name="$hunters" exact="[]"/>
         <set_value name="$declared" exact="false"/>
         <set_value name="$value" exact="null"/>
-        <set_value name="$strikes" exact="0"/>
+        <set_value name="$warps" exact="0"/>
         <set_value name="$hitseen" exact="false"/>
         <set_value name="$saw" exact="'no hunter group yet'"/>
         <run_actions ref="Run_Kind" result="$kind"/>
@@ -6509,13 +6511,26 @@
               <set_value name="$order" exact="null"/>
               <set_value name="$hitat" exact="null"/>
               <set_value name="$logat" exact="player.age + 15s"/>
-              <!-- The fallback (CODING_STANDARDS.md): from 30 s on, if the fighter hasn't hit yet,
-                   small strikes credited to it until the first player-owned hit, which sets
-                   $hitat and $phase 'hit' -->
-              <signal_cue_instantly cue="Strike_Until_Hit" param="table[$test = $Test, $attacker = $fighter, $victim = $leader, $from = player.age + 30s, $next = 'hit']"/>
+              <set_value name="$warpat" exact="player.age + 10s"/>
               <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: %s; waiting for the fighter\'s first hit (leader order %s, fighter operational %s, %s m away)'.[$saw, @$leader.order.id, @$fighter.isoperational, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
             </do_else>
           </actions>
+          <cues>
+            <!-- The fighter's own hit, heard on the event vanilla's attacked handler runs on (no
+                 scripted strike: in universe run 20261215-154437 Strike_Until_Hit's strike from
+                 33.6 km set the hit, and the handler never answered it) -->
+            <cue name="HG_UF_Hit">
+              <conditions>
+                <event_object_attacked object="$leader"/>
+                <check_value value="$phase == 'fire'"/>
+                <check_value value="event.param == $fighter or @event.param.container == $fighter"/>
+              </conditions>
+              <actions>
+                <set_value name="$hitat" exact="player.age"/>
+                <set_value name="$phase" exact="'hit'"/>
+              </actions>
+            </cue>
+          </cues>
         </cue>
 
         <!-- While the fighter fires: the leader's order sampled each second, so the order the
@@ -6529,7 +6544,7 @@
             <do_if value="$phase == 'hit'">
               <set_value name="$order" exact="$last"/>
               <set_value name="$hitseen" exact="true"/>
-              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'hit: a player-owned hit on the leader, %s strikes made (in order %s, now %s, hull %s, shield %s); the verdict in 5 s'.[$strikes, $order, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage]"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'hit: the fighter hit the leader, %s warps made (in order %s, now %s, hull %s, shield %s, %s m apart); the verdict in 5 s'.[$warps, $order, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
             </do_if>
             <do_elseif value="not @$leader.isoperational or not @$fighter.isoperational">
               <set_value name="$phase" exact="'lost'"/>
@@ -6541,9 +6556,19 @@
             </do_elseif>
             <do_else>
               <set_value name="$last" exact="@$leader.order.id"/>
+              <!-- The fallback (CODING_STANDARDS.md), kept to a real hit: a fighter left more than
+                   2.5 km behind (the leader outran it in universe run 20261215-154437) is put back
+                   1.5 km from it, at most every 10 s, and keeps its Attack order -->
+              <do_if value="player.age ge $warpat and $fighter.distanceto.{$leader} gt 2.5km">
+                <set_value name="$warpat" exact="player.age + 10s"/>
+                <set_value name="$warps" operation="add"/>
+                <warp object="$fighter" sector="$leader.sector">
+                  <safepos object="$leader" space="$leader.sector" z="-1.5km" allowyaxis="false"/>
+                </warp>
+              </do_if>
               <do_if value="player.age ge $logat">
                 <set_value name="$logat" exact="player.age + 15s"/>
-                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: no hit yet, %s strikes made; leader order %s, hull %s, shield %s; fighter order %s, hull %s, %s m away'.[$strikes, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, @$fighter.order.id, @$fighter.hullpercentage, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: no hit yet, %s warps made; leader order %s, hull %s, shield %s; fighter order %s, hull %s, %s m away'.[$warps, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, @$fighter.order.id, @$fighter.hullpercentage, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
               </do_if>
             </do_else>
           </actions>

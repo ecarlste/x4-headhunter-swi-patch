@@ -349,9 +349,16 @@ test("29 reads debugchance off the leader's HeadHunter order and has a player-ow
     assert.match(arm, /<set_object_min_hull object="\$leader" exact="100"\/>/);
     assert.match(arm, /<set_object_min_hull object="\$fighter" exact="100"\/>/);
     assert.match(arm, /<create_order object="\$fighter" id="'Attack'"[\s\S]*<param name="primarytarget" value="\$leader"\/>/);
-    // the fallback for the hit (CODING_STANDARDS.md), and a lost ship fails at once
-    assert.match(arm, /<signal_cue_instantly cue="Strike_Until_Hit" param="table\[\$test = \$Test, \$attacker = \$fighter, \$victim = \$leader,[^"]*\$next = 'hit'\]"\/>/);
+    // The hit is heard on the event the attacked handler itself runs on, from the fighter's own
+    // fire. Universe run 20261215-154437: Strike_Until_Hit's scripted strike from 33.6 km set the
+    // test's hit, and the handler never answered it. So no scripted strike: the fighter is warped
+    // back in range of the leader instead (CODING_STANDARDS.md's fallback, kept to a real hit)
+    assert.doesNotMatch(arm, /cue="Strike_Until_Hit"/);
+    const hit = cueBody('HG_UF_Hit');
+    assert.match(hit, /<event_object_attacked object="\$leader"\/>/);
+    assert.match(hit, /event\.param == \$fighter or @event\.param\.container == \$fighter/);
     const watch = cueBody('HG_UF_Watch');
+    assert.match(watch, /<warp object="\$fighter" sector="\$leader\.sector">\s*<safepos object="\$leader"/);
     assert.match(watch, /not @\$leader\.isoperational or not @\$fighter\.isoperational/);
     assert.match(watch, /<param name="Result" value="'FAIL'"\/>/);
     const verdict = cueBody('HG_UF_Verdict');
