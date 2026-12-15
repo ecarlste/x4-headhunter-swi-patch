@@ -593,6 +593,12 @@
               <param name="VictimFaction" value="faction.galempire"/>
             </run_actions>
           </do_for_each>
+          <!-- B stays a player-owned wanted ship until the pick (universe run 20261214-124729:
+               B, an S ship with no engines, bailed, and with no player-owned wanted ship left
+               HunterTimer never ticked). SD_Ended lifts the floor; SD_B_Lost names a B lost
+               all the same -->
+          <set_object_min_hull object="$B" exact="100"/>
+          <set_object_capturable object="$B" capturable="false"/>
           <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
           <!-- No HunterTimer hunt until the next pick is the point -->
           <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
@@ -612,6 +618,10 @@
             <check_value value="event.param.$id == $id"/>
           </conditions>
           <actions>
+            <!-- B's floor off, so destroy_object can clear it -->
+            <do_if value="@$B.exists">
+              <set_object_min_hull object="$B" exact="0"/>
+            </do_if>
             <run_actions ref="Clear_Fixtures">
               <param name="Ships" value="[$A, $B]"/>
               <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
@@ -781,6 +791,22 @@
               <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
               <param name="Expected" value="$expected"/>
               <param name="Saw" value="'%s; the group empty %s after the end; next hunt target %s %s (owner %s)%s'.[$ordersaw, $emptyafter, @$next.idcode, @$next.knownname, @$next.owner.id, if $next == $A then ', the ended ship again' else '']"/>
+            </run_actions>
+          </actions>
+        </cue>
+
+        <!-- B lost before the pick all the same (destroyed, bailed, sold or off the board): with
+             no player-owned wanted ship left HunterTimer never picks, so the test fails at once,
+             by name, instead of running out its limit -->
+        <cue name="SD_B_Lost" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase != 'cleanup' and (not @$B.isoperational or not @$B.isplayerowned or not @global.$HHAllPlayerWanted.indexof.{$B})"/>
+          </conditions>
+          <actions>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'B lost before the pick: %s %s operational %s, owner %s, player-wanted %s, hull %s, order %s, %s m from the %s HQ, in the %s phase; %s'.[@$B.idcode, @$B.knownname, @$B.isoperational, @$B.owner.id, @global.$HHAllPlayerWanted.indexof.{$B} gt 0, @$B.hullpercentage, @$B.order.id, if @$B.exists and @$fx.$hq.exists then $B.distanceto.{$fx.$hq} else null, $fx.$faction.id, $phase, $ordersaw]"/>
             </run_actions>
           </actions>
         </cue>

@@ -284,6 +284,27 @@ test('21 puts its target in radar range of the hunter spawn at the sector centre
     assert.match(timeout, /\$h\.order\.id/);
 });
 
+// Universe run 20261214-124729 (#94): r19p-destroyed's B, an S ship with no engines, bailed
+// before the pick, so no player-owned wanted ship was left, HunterTimer never ticked and the
+// test ran out its limit. B keeps a hull floor and can't be captured until the pick; SD_Ended
+// lifts the floor so destroy_object can clear it; and a B lost all the same fails the test at
+// once, by name
+test("19+ keeps B a player-owned wanted ship until the pick, and names a B lost all the same", () => {
+    const sd = cueBody('Stand_Down');
+    const own = sd.slice(0, sd.indexOf('<cues>'));
+    const ready = own.slice(own.indexOf('<do_else>'));
+    assert.match(ready, /<set_object_min_hull object="\$B" exact="100"\/>/);
+    assert.match(ready, /<set_object_capturable object="\$B" capturable="false"\/>/);
+    assert.match(cueBody('SD_Ended'), /<set_object_min_hull object="\$B" exact="0"\/>[\s\S]*<run_actions ref="Clear_Fixtures">/);
+    const lost = cueBody('SD_B_Lost');
+    assert.match(lost, /\$phase != 'cleanup'/);
+    assert.match(lost, /not @\$B\.isoperational/);
+    assert.match(lost, /not @\$B\.isplayerowned/);
+    assert.match(lost, /not @global\.\$HHAllPlayerWanted\.indexof\.\{\$B\}/);
+    assert.match(lost, /<param name="Result" value="'FAIL'"\/>/);
+    assert.match(lost, /B lost before the pick/);
+});
+
 // p4: A, a fighting M ship, killed its lone hunter during fix's two ticks, so the group was
 // empty and HunterTimer rightly picked B: the hunters are kept alive until A's end, and
 // Clear_Hunters lifts any floor before it destroys them
