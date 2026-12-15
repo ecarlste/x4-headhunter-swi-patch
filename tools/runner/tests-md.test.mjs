@@ -351,6 +351,12 @@ test("difficulty 1 gives each hunter a shield mod its class's SWI shields take, 
     // an M or L hunter with no shield proves nothing: the pass needs one with a shield
     assert.match(verdict, /<do_if value="\$shielded and not \$h\.isclass\.ship_s">\s*<set_value name="\$shieldedml" operation="add"\/>/);
     assert.match(verdict, /<set_value name="\$hasshieldedml" exact="not \$needshield or \$shieldedml gt 0"\/>/);
+    // universe run 20261215-161103: an M wanted ship drew a TIE/rp (tie_reaper_macro, ship_s in
+    // SWI) for its M slot, so no M or L hunter was there to judge; every L hull in the pool is
+    // ship_l with a zero-delay shield, so rshield hunts an L ship
+    const rshield = read('checks/hh_swi_checks/tests.xml').match(/<test id="rshield"[\s\S]*?<\/test>/)?.[0] ?? '';
+    assert.match(rshield, /<param name="size" value="class\.ship_l"\/>/);
+    assert.match(rshield, /<param name="shield" value="true"\/>/);
     const allow = JSON.parse(read('x4-allowlist.json'));
     assert.ok(!allow.entries.some((e) => /any shield group/.test(e.log?.match ?? '')), 'the shield-group error is still known-harmless');
 });
