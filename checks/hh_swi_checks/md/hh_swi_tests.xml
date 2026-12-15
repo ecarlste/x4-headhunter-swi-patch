@@ -4689,16 +4689,22 @@
           </do_for_each>
 
           <!-- The rows: each Wanted Ship cell (column 1, 4 wide) whose text names a ship on the
-               board -->
-          <set_value name="$byname" exact="table[]"/>
-          <do_for_each name="$w" in="global.$HHAllWanted.list">
-            <set_value name="$byname.{$w.idcode + ' ' + $w.knownname}" exact="$w"/>
+               board. The names go in a list beside the ships, not as table keys: a table key
+               from a ship's name breaks on an apostrophe (universe run 20261215-150355: every
+               set of 'ZLH-850 HAP Miy'til' failed) -->
+          <set_value name="$names" exact="[]"/>
+          <set_value name="$ships" exact="global.$HHAllWanted.list"/>
+          <do_for_each name="$w" in="$ships">
+            <append_to_list name="$names" exact="$w.idcode + ' ' + $w.knownname"/>
           </do_for_each>
           <set_value name="$listed" exact="[]"/>
           <do_for_each name="$a" in="$sent">
             <do_if value="$a.$command == 'Make_Widget' and $a.$type? and $a.$type == 'text' and $a.$col? and $a.$col == 1 and $a.$colSpan? and $a.$colSpan == 4 and $a.$text?">
-              <do_if value="typeof $a.$text == datatype.string and $byname.{$a.$text}?">
-                <append_to_list name="$listed" exact="$byname.{$a.$text}"/>
+              <do_if value="typeof $a.$text == datatype.string">
+                <set_value name="$at" exact="$names.indexof.{$a.$text}"/>
+                <do_if value="$at gt 0">
+                  <append_to_list name="$listed" exact="$ships.{$at}"/>
+                </do_if>
               </do_if>
             </do_if>
           </do_for_each>
