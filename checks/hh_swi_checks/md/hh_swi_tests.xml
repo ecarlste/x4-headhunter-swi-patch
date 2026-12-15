@@ -4665,12 +4665,15 @@
          'fleet' (22): a target of $size/$tags ($fighter: a fight ship or not) with $support (the
            player's fight ships, classes) beside it, or out of its radar range ($far); the fleet
            size is $expect, the target counted once.
-         'difficulty' (23): a lone S target at board value $value; the fleet's difficulty is
-           $difficulty and every hunter carries that difficulty's mods and the radar mod.
+         'difficulty' (23): a lone wanted ship ($size, else S) at board value $value; the fleet's
+           difficulty is $difficulty and every hunter carries that difficulty's mods and the radar
+           mod. With $shield (shield, #36), every hunter with a shield has its difficulty-1
+           shield mod itself (the delay mod on S, the rate mod on M and L: SWI's M/L shields have
+           no delay), and at least one M or L hunter has a shield.
          'carrier': a lone L target; an L hunter spawns and every hunter has its hunter line.
          The fleet tests' target is 80 km from the HQ, out of the player's own ship's radar range,
          so only the test's ships count. On the harness since #82: its limits are in tests.xml
-         (r19-roster, r19-lost-sector, r22a-r22d, r23-1 to r23-3, rcarrier); the pin and the
+         (r19-roster, r19-lost-sector, r22a-r22d, r23-1 to r23-3, rshield, rcarrier); the pin and the
          hunters option go back with After_Test. -->
     <cue name="HG_Spawn_Check" instantiate="true" namespace="this">
       <conditions>
@@ -4710,7 +4713,9 @@
           <set_value name="$expected" exact="'fleet S %s, M %s, L %s with the target counted once, and a hunter per counted ship'.[$t.$expect.$S, $t.$expect.$M, $t.$expect.$L]"/>
         </do_elseif>
         <do_elseif value="$check == 'difficulty'">
-          <set_value name="$expected" exact="'difficulty %s at %s Cr; every hunter has the radar mod (defined and installed), the engine mod, its difficulty weapon or shield mod and no other difficulty one'.[$t.$difficulty, $t.$value.formatted.default]"/>
+          <set_value name="$size" exact="if $t.$size? then $t.$size else class.ship_s"/>
+          <set_value name="$needshield" exact="$t.$shield? and $t.$shield"/>
+          <set_value name="$expected" exact="'difficulty %s at %s Cr; every hunter has the radar mod (defined and installed), the engine mod, its difficulty weapon or shield mod and no other difficulty one%s'.[$t.$difficulty, $t.$value.formatted.default, if $needshield then '; every shielded hunter its own shield mod (delay on S, rate on M and L), and a shielded M or L hunter' else '']"/>
         </do_elseif>
         <do_else>
           <set_value name="$size" exact="class.ship_l"/>
@@ -4935,10 +4940,18 @@
             </do_elseif>
             <do_elseif value="$check == 'difficulty'">
               <set_value name="$radar" exact="ware.mod_ship_radarrange_01_mk1_headhunter"/>
-              <set_value name="$sets" exact="[[ware.mod_shield_rechargedelay_01_mk1, ware.mod_weapon_damage_01_mk1], [ware.mod_shield_capacity_01_mk2, ware.mod_weapon_damage_04_mk2], [ware.mod_shield_capacity_02_mk3, ware.mod_weapon_damage_02_mk3]]"/>
               <set_value name="$bad" exact="''"/>
               <set_value name="$modsaw" exact="''"/>
+              <set_value name="$shieldedml" exact="0"/>
               <do_for_each name="$h" in="$hunters">
+                <!-- Difficulty 1's shield mod by class, as the patch gives it (#36) -->
+                <set_value name="$d1shield" exact="if $h.isclass.ship_s then ware.mod_shield_rechargedelay_01_mk1 else ware.mod_shield_rechargerate_01_mk1"/>
+                <set_value name="$sets" exact="[[$d1shield, ware.mod_weapon_damage_01_mk1], [ware.mod_shield_capacity_01_mk2, ware.mod_weapon_damage_04_mk2], [ware.mod_shield_capacity_02_mk3, ware.mod_weapon_damage_02_mk3]]"/>
+                <set_value name="$shielded" exact="$h.maxshield gt 0"/>
+                <do_if value="$shielded and not $h.isclass.ship_s">
+                  <set_value name="$shieldedml" operation="add"/>
+                </do_if>
+                <set_value name="$ownshield" exact="not $needshield or not $shielded or @$h.hasshieldmod.{$sets.{$t.$difficulty}.{1}} == true"/>
                 <set_value name="$own" exact="false"/>
                 <set_value name="$other" exact="''"/>
                 <do_all exact="3" counter="$d">
@@ -4955,13 +4968,14 @@
                 </do_all>
                 <set_value name="$hasradar" exact="@$h.hasshipmod.{$radar} == true"/>
                 <set_value name="$hasengine" exact="@$h.hasenginemod.{ware.mod_engine_travelthrust_01_mk3} == true"/>
-                <do_if value="not $hasradar or not $hasengine or not $own or $other != ''">
-                  <set_value name="$bad" exact="$bad + ' %s radar %s, engine %s, own %s, others:%s;'.[$h.idcode, $hasradar, $hasengine, $own, if $other == '' then ' none' else $other]"/>
+                <do_if value="not $hasradar or not $hasengine or not $own or not $ownshield or $other != ''">
+                  <set_value name="$bad" exact="$bad + ' %s radar %s, engine %s, own %s, own shield %s (%s), others:%s;'.[$h.idcode, $hasradar, $hasengine, $own, $ownshield, $sets.{$t.$difficulty}.{1}.id, if $other == '' then ' none' else $other]"/>
                 </do_if>
-                <set_value name="$modsaw" exact="$modsaw + ' %s %s;'.[$h.idcode, $h.class]"/>
+                <set_value name="$modsaw" exact="$modsaw + ' %s %s %s shield %s;'.[$h.idcode, @$h.macro.id, $h.class, if $shielded then 'yes' else 'none']"/>
               </do_for_each>
-              <set_value name="$ok" exact="@$fleet.$difficulty == $t.$difficulty and $radar.isequipmentmod and $hunters.count gt 0 and $bad == ''"/>
-              <set_value name="$saw" exact="'difficulty %s; radar mod defined %s; %s:%s%s'.[@$fleet.$difficulty, $radar.isequipmentmod, $hunterssaw, $modsaw, if $bad == '' then ' each with its mods' else '; wrong:' + $bad]"/>
+              <set_value name="$hasshieldedml" exact="not $needshield or $shieldedml gt 0"/>
+              <set_value name="$ok" exact="@$fleet.$difficulty == $t.$difficulty and $radar.isequipmentmod and $hunters.count gt 0 and $hasshieldedml and $bad == ''"/>
+              <set_value name="$saw" exact="'difficulty %s; radar mod defined %s; %s:%s%s%s'.[@$fleet.$difficulty, $radar.isequipmentmod, $hunterssaw, $modsaw, if $hasshieldedml then '' else '; no M or L hunter with a shield', if $bad == '' then ' each with its mods' else '; wrong:' + $bad]"/>
             </do_elseif>
             <do_else>
               <set_value name="$bad" exact="''"/>

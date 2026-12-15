@@ -378,3 +378,23 @@ test("29 reads debugchance off the leader's HeadHunter order and has a player-ow
     assert.match(verdict, /<run_actions ref="Harness_Report">/);
     assert.match(cueBody('HG_UF_Ended'), /<run_actions ref="HG_Clear">/);
 });
+
+// #36: Head Hunter's difficulty-1 shield mod cuts recharge delay, and SWI's M, L and XL shields
+// have none (delay 0), so X4 refused it on every M/L hunter ("cannot be applied to any shield
+// group"). The patch gives S hunters Head Hunter's delay mod, the rest the recharge-rate mod, and
+// a hunter with no shield (imp_probe_droid) none; the self-test expects the same mod per class,
+// and the error is no longer known-harmless
+test("difficulty 1 gives each hunter a shield mod its class's SWI shields take, and the self-tests expect it", () => {
+    const patch = read('patch/hh_swi_patch/extensions/chillheadhunter/md/headhunterhunted.xml');
+    const fix = patch.slice(patch.indexOf('Shield mod (#36)'), patch.indexOf('/Shield mod (#36)'));
+    assert.ok(fix.length > 0, 'the patch has no #36 section');
+    assert.match(fix, /<do_if value="\$hunter\.maxshield gt 0">\s*<append_to_list name="\$hhswi_mods" exact="if \$hunter\.isclass\.ship_s then ware\.mod_shield_rechargedelay_01_mk1 else ware\.mod_shield_rechargerate_01_mk1"\/>/);
+    assert.match(fix, /mods\/@list">\$hhswi_mods<\/replace>/);
+    const verdict = cueBody('HG_Spawn_Check');
+    assert.match(verdict, /if \$h\.isclass\.ship_s then ware\.mod_shield_rechargedelay_01_mk1 else ware\.mod_shield_rechargerate_01_mk1/);
+    // an M or L hunter with no shield proves nothing: the pass needs one with a shield
+    assert.match(verdict, /<do_if value="\$shielded and not \$h\.isclass\.ship_s">\s*<set_value name="\$shieldedml" operation="add"\/>/);
+    assert.match(verdict, /<set_value name="\$hasshieldedml" exact="not \$needshield or \$shieldedml gt 0"\/>/);
+    const allow = JSON.parse(read('x4-allowlist.json'));
+    assert.ok(!allow.entries.some((e) => /any shield group/.test(e.log?.match ?? '')), 'the shield-group error is still known-harmless');
+});
