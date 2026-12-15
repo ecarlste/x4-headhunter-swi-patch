@@ -140,7 +140,7 @@ The layers the game loads, in order: vanilla, the installed mods the checked ext
 _Avoid_: load list, mod list
 
 **Judged layer**:
-A layer of the stack whose problems a check fails: the patch and the check helper in the offline check, and Head Hunter, the patch and the check helper in the log reader and in a self-test run's log check. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail.
+A layer of the stack whose problems a check fails: the patch and the check helper in the offline check, and Head Hunter, the patch and the check helper in the log reader and in a self-test run's log check. Problems in the other layers, such as SWI's or the game's own, are reported but don't fail. A log line no layer owns is counted, not failed, in the log reader and, since x4-mod-runner 1.4.0, in a self-test run (#89), so a judged layer's error that names none of its folder, content id or script names doesn't fail either.
 _Avoid_: own layer, checked mod
 
 **Pre-commit guardrail**:
