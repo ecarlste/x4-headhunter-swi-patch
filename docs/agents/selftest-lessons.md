@@ -82,7 +82,7 @@ A hunter under MoveDie out of the player's sight is destroyed at once, with no k
 
 ### An S pilot can bail on the lethal strike
 
-At 1 % hull under a player hit, an S ship's pilot may eject before the kill. The bail takes Head Hunter's SCapturedHandler path instead of the claim (universe run 3 and seen-to-fail build 3: 7 claim paid with no relation step), and the bailed ship turns ownerless, so a later kill records an ownerless last victim (seen-to-fail build 2: H7). A victim whose kill is the point is `set_object_capturable` `false`; a test that can't do that names any bail in its verdict and gives the ship back to its faction.
+At 1 % hull under a player hit, an S ship's pilot may eject before the kill. The bail takes Head Hunter's SCapturedHandler path instead of the claim (universe run 3 and seen-to-fail build 3: 7 claim paid with no relation step), and the bailed ship turns ownerless, so a later kill records an ownerless last victim (seen-to-fail build 2: H7). A victim whose kill is the point is `set_object_capturable` `false`; a test that can't do that names any bail in its verdict and gives the ship back to its faction. A fixture that only has to sit there as a player-owned wanted ship can bail too, with no lethal strike of the test's own (universe run 20261214-124729, #94: 19+'s B, an S ship made with no engines, bailed before the pick, nothing was left to pick and the test ran out its limit), so it gets a hull floor and `set_object_capturable` `false`, and a cue that fails the test at once, by name, if it's lost all the same.
 
 ### Head Hunter spawns hunters at the HQ sector's centre
 
