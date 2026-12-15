@@ -29,8 +29,8 @@
         "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any weapon$",
         "example": "[=ERROR=] 800.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon"
       },
-      "reason": "Where: the same difficulty-1 add_equipment_mods in Head Hunter's HuntersCreated (md/headhunterhunted.xml:199), on a hunter whose SWI loadout has no weapon the damage mod fits; its * Expression is ware.mod_weapon_damage_01_mk1. Why: like the shield mod, X4 skips only the weapon-damage mod; the radar and engine mods still go on (the helper's hunter mods line lists them) and the hunter still gets its HeadHunter order. SWI's loadouts vary per spawn: of two NRL Nebulon-C (nebulonc_macro) hunters, RZL-974 took the mod and MQL-521 logged this. Seen 2026-11-27 (#26, run A). Take this entry out when #36 is fixed.",
-      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/36"
+      "reason": "Where: the same difficulty-1 add_equipment_mods in Head Hunter's HuntersCreated (md/headhunterhunted.xml:199), on a hunter whose SWI loadout has no weapon the damage mod fits; its * Expression is ware.mod_weapon_damage_01_mk1. Why: like the shield mod, X4 skips only the weapon-damage mod; the radar and engine mods still go on (the helper's hunter mods line lists them) and the hunter still gets its HeadHunter order. SWI's loadouts vary per spawn: of two NRL Nebulon-C (nebulonc_macro) hunters, RZL-974 took the mod and MQL-521 logged this. Seen 2026-11-27 (#26, run A). The loadout gap is #56; when it's fixed, check again and take this entry out if the error is gone.",
+      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/56"
     },
     {
       "log": {
