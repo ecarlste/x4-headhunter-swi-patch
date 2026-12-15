@@ -21,6 +21,8 @@ Update, spec #60 (#85): **discovery fits now, so the explicit stack went.** With
 
 Update, #89: on x4-mod-runner 1.4.0 **a self-test run's log check leaves a line no layer owns as `info`** (x4-modkit#233), as the log reader already did: SWI's and the engine's start-up noise no longer fails a run, and the helper's own Lua lines need no allowlist entry. An error from a judged layer that names none of its layer's names isn't failed either; that trade-off is the runner's, accepted there. The repo's own `x4-modkit` moved to 1.4.1 with it, whose `at-optional` rule (x4-modkit#232, an operator ending a term since x4-modkit#242) agrees with the repo's `@`-with-`?` check on every case the repo tests. Both run for now; retiring the repo check is its own change.
 
+Update, #95: **the repo's `@`-with-`?` check is retired.** Core's `at-optional` covers it, so `npm run check` fails an `@`-with-`?` term through core's layer-files check alone, tested on the repo check's own cases beside core's other load-error rules (`tools/offline-check/load-errors.test.mjs`). Core reads attribute values and the text of a diff op that sets one, not other element text, which holds no MD or AI script expression. That leaves the copy check, the content.xml policy and the hunter roster comparison as the repo-specific checks.
+
 ## Considered options
 
 - **Keep the local checker and fix it alongside core.** Every fix would be made twice, and the local base-diff check only knew the load orders its table listed.

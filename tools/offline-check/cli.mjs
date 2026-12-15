@@ -2,16 +2,17 @@
 // npm run check: the offline check of the patch and the check helper, run in the repo root.
 // The checks run on x4-modkit core (docs/adr/0002-checks-run-on-x4-modkit.md):
 // core's patch check in every load order the dependencies allow (strict if comes from
-// x4-allowlist.json), then core's layer-files check (which also fails three load errors X4 refuses
-// or mangles: an unescaped <t> parenthesis, a property lookup on a unit value and a cue with only
-// non-event conditions), then core's reference check (each id used is defined), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
+// x4-allowlist.json), then core's layer-files check (which also fails four load errors X4 refuses
+// or mangles: an unescaped <t> parenthesis, a property lookup on a unit value, an expression term
+// combining '@' with '?' and a cue with only non-event conditions), then core's reference check
+// (each id used is defined), on Head Hunter, SWI and vanilla as the install X4_PATH names has them
 // (core's config: ~/.config/x4-modkit/x4.env, or the env).
 // The stack is core's discovery (x4-modkit's ADR 0005): the repo's one test extension, the check
 // helper (it has tests.xml), on top, with the one mod candidate, the patch, under it, both judged
 // (core's default judge for that stack). For the references check the runner's harness joins it.
 // Then the repo-specific checks, each Head Hunter's own business or waiting on core: the copy
-// check (hh-copy, reading Head Hunter through core), the '@' with '?' check (at-optional.mjs,
-// until x4-modkit#232), the content.xml policy and the hunter roster comparison.
+// check (hh-copy, reading Head Hunter through core), the content.xml policy and the hunter roster
+// comparison.
 // Exit: 0 pass, 1 fail, 2 couldn't check (no install configured or found). A failure wins over
 // a couldn't-check, since it needs fixing either way.
 // Run: node tools/offline-check/cli.mjs   (npm run check)
@@ -20,7 +21,6 @@ import path from 'node:path';
 import { checkLayerFiles, checkPatches, checkReferences, formatReport, resolveConfig } from 'x4-modkit';
 import { HELPER_DIR as HELPER, PATCH_DIR as PATCH } from '../ids.mjs';
 import { HARNESS_DIR } from '../runner/x4-mod-runner.mjs';
-import { checkAtOptional } from './at-optional.mjs';
 import { REQUIRES, checkContent } from './check.mjs';
 import { checkCopies, readHeadHunter } from './copies.mjs';
 import { compareRosters } from './roster.mjs';
@@ -72,8 +72,7 @@ let bad = 0;
 for (const rel of [PATCH, HELPER]) {
     const ext = at(rel);
     if (!fs.existsSync(ext)) continue;
-    const checks = [checkAtOptional(ext)];
-    if (headHunter) checks.push(checkCopies(ext, headHunter));
+    const checks = headHunter ? [checkCopies(ext, headHunter)] : [];
     const requires = REQUIRES[path.basename(rel)];
     if (requires) checks.push(checkContent(ext, requires));
     for (const { notes, bad: lines } of checks) {

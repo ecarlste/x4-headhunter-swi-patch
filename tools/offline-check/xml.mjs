@@ -1,5 +1,5 @@
-// The XML helpers the repo-specific checks share (copies.mjs, at-optional.mjs): the repo's own
-// files parsed with @xmldom/xmldom, since core doesn't expose a diff's ops or their line numbers.
+// The XML helpers the copy check (copies.mjs) uses: the repo's own files parsed with
+// @xmldom/xmldom, since core doesn't expose a diff's ops or their line numbers.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
