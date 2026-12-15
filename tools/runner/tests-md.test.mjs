@@ -334,3 +334,32 @@ test('the board kills retry a step whose victim a third party killed, a bounded 
     assert.match(verdict, /third-party kills/);
     assert.match(cueBody('Baddie_Kills'), /<set_value name="\$retries" exact="0"\/>/);
 });
+
+// 29 (#37): Head Hunter's HeadHunter order declared no debugchance param, which vanilla's attacked
+// handler reads, so a hunter under fire logged "Property lookup failed: $debugchance". 29 reads the
+// param off the leader's HeadHunter order (a lookup guarded by ?, so the test itself logs no error
+// without the fix), then has a player-owned fighter hit the leader, so the handler runs and the
+// run's log check sees any error it logs; the leader and the fighter are kept alive for it. It
+// passes only when the handler answered the hit, so a hit the handler skipped can't pass hollow
+test("29 reads debugchance off the leader's HeadHunter order and has a player-owned fighter hit the leader", () => {
+    const arm = cueBody('HG_UF_Arm');
+    assert.match(arm, /\.defaultorder\.id == 'HeadHunter'/);
+    assert.match(arm, /\$leader\.defaultorder\.\$debugchance\?/);
+    assert.match(arm, /<run_actions ref="Make_Ship" result="\$fighter">[\s\S]*<param name="Owner" value="faction\.player"\/>[\s\S]*<param name="Handover" value="true"\/>/);
+    assert.match(arm, /<set_object_min_hull object="\$leader" exact="100"\/>/);
+    assert.match(arm, /<set_object_min_hull object="\$fighter" exact="100"\/>/);
+    assert.match(arm, /<create_order object="\$fighter" id="'Attack'"[\s\S]*<param name="primarytarget" value="\$leader"\/>/);
+    // the fallback for the hit (CODING_STANDARDS.md), and a lost ship fails at once
+    assert.match(arm, /<signal_cue_instantly cue="Strike_Until_Hit" param="table\[\$test = \$Test, \$attacker = \$fighter, \$victim = \$leader,[^"]*\$next = 'hit'\]"\/>/);
+    const watch = cueBody('HG_UF_Watch');
+    assert.match(watch, /not @\$leader\.isoperational or not @\$fighter\.isoperational/);
+    assert.match(watch, /<param name="Result" value="'FAIL'"\/>/);
+    const verdict = cueBody('HG_UF_Verdict');
+    assert.match(verdict, /\$declared/);
+    // the hit came in the HeadHunter order and its handler answered it (Attack or Flee, each made
+    // right after a debug line that reads $debugchance), so the run's log check saw the read
+    assert.match(verdict, /\$order == 'HeadHunter'/);
+    assert.match(verdict, /\['Attack', 'Flee'\]\.indexof\.\{\$after\}/);
+    assert.match(verdict, /<run_actions ref="Harness_Report">/);
+    assert.match(cueBody('HG_UF_Ended'), /<run_actions ref="HG_Clear">/);
+});

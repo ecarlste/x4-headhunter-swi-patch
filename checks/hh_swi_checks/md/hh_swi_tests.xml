@@ -31,7 +31,7 @@
        HG_NH_  19 no HQ (HG_No_HQ)               HG_GU_  20 give-up (HG_Give_Up)
        HG_FO_  20 follow (HG_Follow)             HG_CT_  21 (HG_Contact)
        HG_PO_  24 (HG_Payoff)                    HG_CP_  25 (HG_Capturable)
-       HG_HK_  26 en (HG_Hunter_Kill)
+       HG_HK_  26 en (HG_Hunter_Kill)        HG_UF_  29 (HG_Under_Fire)
        SK_     Sure_Kill                         SU_     Strike_Until_Hit -->
 <mdscript name="HH_SWI_Tests" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
   <cues>
@@ -6339,6 +6339,239 @@
         </cue>
       </cues>
     </cue>
+
+    <!-- ===== Hunters under fire (#37): 29 ===== -->
+
+    <!-- 29 (r29): a hunter leader under fire, in its HeadHunter order. Head Hunter's order
+         declared no debugchance param, which vanilla's attacked handler (AttackHandler, which the
+         order runs) reads as its debug lines' chance, so a hunter that took fire logged "Property
+         lookup failed: $debugchance" (#25, run A). The target, a wanted M ship near the HQ, is
+         taken off the all-wanted group (as in 26 en), so the leader never has it as a contact and
+         stays in its HeadHunter order (an Attack order on a contact declares the param itself).
+         Once the group is out, the leader's HeadHunter order is read for debugchance (guarded by
+         ?, so the read logs nothing without the fix); the leader gets the -1 relation boost Head
+         Hunter itself gives a hunter on contact, so it may answer fire, and a player-owned fighter
+         (made as the faction's, then handed over, for its engines) attacks it, with Strike_Until_Hit
+         as the fallback from 30 s on. The leader and the fighter have hull floors: nothing is
+         killed, and either lost fails at once. Passes 5 s after the fighter's first hit
+         when the order declares debugchance, 0, the hit came in the HeadHunter order and the
+         handler answered it (Attack or Flee, each made right after a $debugchance read; the M
+         target draws M hunters, which an attack response needs). The row's other half, no $debugchance error from
+         the hit, is the run record's log check (Head Hunter is judged). -->
+    <cue name="HG_Under_Fire" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$Test" exact="this"/>
+        <set_value name="$id" exact="event.param.$id"/>
+        <set_value name="$A" exact="null"/>
+        <set_value name="$leader" exact="null"/>
+        <set_value name="$fighter" exact="null"/>
+        <set_value name="$hunters" exact="[]"/>
+        <set_value name="$declared" exact="false"/>
+        <set_value name="$value" exact="null"/>
+        <set_value name="$strikes" exact="0"/>
+        <set_value name="$hitseen" exact="false"/>
+        <set_value name="$saw" exact="'no hunter group yet'"/>
+        <run_actions ref="Run_Kind" result="$kind"/>
+        <run_actions ref="Hunt_Fixture" result="$fx">
+          <param name="Kind" value="$kind"/>
+        </run_actions>
+        <set_value name="$expected" exact="'a %s hunter leader hit by a player-owned fighter in its HeadHunter order, which declares debugchance, 0, and its attacked handler answers the hit with an Attack or Flee order'.[@$fx.$faction.id]"/>
+        <do_if value="$fx.$problem == ''">
+          <run_actions ref="Make_Ship" result="$A">
+            <param name="Faction" value="$fx.$faction"/>
+            <param name="Size" value="class.ship_m"/>
+            <param name="Near" value="$fx.$hq"/>
+            <param name="X" value="10km"/>
+            <param name="Owner" value="faction.player"/>
+            <param name="Fallback" value="true"/>
+            <param name="Label" value="'ship'"/>
+          </run_actions>
+        </do_if>
+        <!-- Its sub-cues, the Test_Ended listener among them, start only after these actions: a
+             setup failure clears its own fixtures, reports and cancels the test here -->
+        <do_if value="$fx.$problem != '' or not $A">
+          <run_actions ref="HG_Clear">
+            <param name="Ships" value="[$A]"/>
+            <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+          </run_actions>
+          <run_actions ref="Harness_Report">
+            <param name="Result" value="if $kind == 'universe' and $fx.$problem != '' then 'SKIP' else 'FAIL'"/>
+            <param name="Expected" value="$expected"/>
+            <param name="Saw" value="if $fx.$problem != '' then $fx.$problem else 'creating the target ship failed'"/>
+          </run_actions>
+          <cancel_cue cue="this"/>
+        </do_if>
+        <do_else>
+          <!-- The target only sits there as a player-owned wanted ship (#94's lesson) -->
+          <set_object_min_hull object="$A" exact="100"/>
+          <set_object_capturable object="$A" capturable="false"/>
+          <run_actions ref="md.HH_SWI_Checks.Add_Wanted">
+            <param name="Ship" value="$A"/>
+            <param name="Value" value="100000Cr"/>
+            <param name="VictimFaction" value="faction.galempire"/>
+          </run_actions>
+          <remove_from_group group="global.$HHAllWanted" object="$A"/>
+          <set_value name="md.HH_SWI_Checks.Roster.$pin" exact="$fx.$faction"/>
+          <set_value name="global.$HeadHunterHuntersEnabled" exact="false"/>
+          <set_value name="$phase" exact="'spawn'"/>
+        </do_else>
+      </actions>
+      <cues>
+        <!-- The harness ended the test (its report, or its limit): clear its fixtures, the hull
+             floors off first (HG_Clear lifts them on Ships) -->
+        <cue name="HG_UF_Ended">
+          <conditions>
+            <event_cue_signalled cue="md.X4Modkit_Harness.Test_Ended"/>
+            <check_value value="event.param.$id == $id"/>
+          </conditions>
+          <actions>
+            <run_actions ref="HG_Clear">
+              <param name="Ships" value="[$A, $fighter, $leader]"/>
+              <param name="Hunters" value="$hunters"/>
+              <param name="Station" value="if $fx.$made then $fx.$hq else null"/>
+            </run_actions>
+            <cancel_cue cue="$Test"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_UF_Send">
+          <delay exact="1s"/>
+          <actions>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'spawn: hunters sent at the M target %s %s (operational %s, off the all-wanted group); waiting for the hunter group'.[@$A.idcode, @$A.knownname, @$A.isoperational]"/>
+            <signal_cue_instantly cue="md.HeadHunterHunted.HHSWI_Send_Hunters_Now" param="$A"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_UF_Spawned" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'spawn' and @global.$HHHunters.count gt 0"/>
+          </conditions>
+          <actions>
+            <set_value name="$phase" exact="'settle'"/>
+            <set_value name="$at" exact="player.age + 5s"/>
+            <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'settle: %s hunters spawned (first %s %s, class %s, default order %s)'.[global.$HHHunters.count, @global.$HHHunters.{1}.idcode, @global.$HHHunters.{1}.knownname, @global.$HHHunters.{1}.class, @global.$HHHunters.{1}.defaultorder.id]"/>
+          </actions>
+        </cue>
+
+        <cue name="HG_UF_Arm" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'settle' and player.age ge $at"/>
+          </conditions>
+          <actions>
+            <set_value name="$hunters" exact="global.$HHHunters.list"/>
+            <do_for_each name="$h" in="$hunters">
+              <do_if value="not $leader and @$h.isoperational and @$h.defaultorder.id == 'HeadHunter'">
+                <set_value name="$leader" exact="$h"/>
+              </do_if>
+            </do_for_each>
+            <do_if value="$leader">
+              <set_value name="$declared" exact="$leader.defaultorder.$debugchance?"/>
+              <do_if value="$declared">
+                <set_value name="$value" exact="$leader.defaultorder.$debugchance"/>
+              </do_if>
+              <set_object_min_hull object="$leader" exact="100"/>
+              <run_actions ref="Make_Ship" result="$fighter">
+                <param name="Faction" value="$fx.$faction"/>
+                <param name="Size" value="class.ship_s"/>
+                <param name="Near" value="$leader"/>
+                <param name="X" value="3km"/>
+                <param name="Owner" value="faction.player"/>
+                <param name="Handover" value="true"/>
+                <param name="Armed" value="true"/>
+                <param name="Fallback" value="true"/>
+                <param name="Label" value="'fighter'"/>
+              </run_actions>
+            </do_if>
+            <set_value name="$saw" exact="'leader %s %s (class %s, macro %s), its HeadHunter order declares debugchance %s, value %s; fighter %s %s (owner %s, %s engines, %s weapons)'.[@$leader.idcode, @$leader.knownname, @$leader.class, @$leader.macro.id, $declared, $value, @$fighter.idcode, @$fighter.knownname, @$fighter.owner.id, @$fighter.engines.all.count, @$fighter.weapons.all.count]"/>
+            <do_if value="not $leader or not $fighter">
+              <run_actions ref="Harness_Report">
+                <param name="Result" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="'%s hunters, none operational in a HeadHunter order, or no fighter: %s'.[$hunters.count, $saw]"/>
+              </run_actions>
+            </do_if>
+            <do_else>
+              <set_object_min_hull object="$fighter" exact="100"/>
+              <!-- As Head Hunter's own radar handler does on contact, so the leader may answer
+                   fire (AttackHandler's mayattack) -->
+              <set_relation_boost object="$leader" faction="faction.player" value="-1" decay="1" delay="10min" silent="true"/>
+              <create_order object="$fighter" id="'Attack'" immediate="true">
+                <param name="primarytarget" value="$leader"/>
+                <param name="pursuetargets" value="true"/>
+                <param name="allowothertargets" value="false"/>
+                <param name="checkrelation" value="false"/>
+              </create_order>
+              <set_value name="$phase" exact="'fire'"/>
+              <set_value name="$last" exact="@$leader.order.id"/>
+              <set_value name="$order" exact="null"/>
+              <set_value name="$hitat" exact="null"/>
+              <set_value name="$logat" exact="player.age + 15s"/>
+              <!-- The fallback (CODING_STANDARDS.md): from 30 s on, if the fighter hasn't hit yet,
+                   small strikes credited to it until the first player-owned hit, which sets
+                   $hitat and $phase 'hit' -->
+              <signal_cue_instantly cue="Strike_Until_Hit" param="table[$test = $Test, $attacker = $fighter, $victim = $leader, $from = player.age + 30s, $next = 'hit']"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: %s; waiting for the fighter\'s first hit (leader order %s, fighter operational %s, %s m away)'.[$saw, @$leader.order.id, @$fighter.isoperational, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+            </do_else>
+          </actions>
+        </cue>
+
+        <!-- While the fighter fires: the leader's order sampled each second, so the order the
+             hit came in is the one before the handler answered it; each ship's live state every
+             15 s; and a FAIL at once, by name, if either is lost (both have hull floors) -->
+        <cue name="HG_UF_Watch" instantiate="true" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'fire' or ($phase == 'hit' and not $hitseen)"/>
+          </conditions>
+          <actions>
+            <do_if value="$phase == 'hit'">
+              <set_value name="$order" exact="$last"/>
+              <set_value name="$hitseen" exact="true"/>
+              <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'hit: a player-owned hit on the leader, %s strikes made (in order %s, now %s, hull %s, shield %s); the verdict in 5 s'.[$strikes, $order, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage]"/>
+            </do_if>
+            <do_elseif value="not @$leader.isoperational or not @$fighter.isoperational">
+              <set_value name="$phase" exact="'lost'"/>
+              <run_actions ref="Harness_Report">
+                <param name="Result" value="'FAIL'"/>
+                <param name="Expected" value="$expected"/>
+                <param name="Saw" value="'%s; lost before a hit: leader operational %s (exists %s), fighter operational %s (exists %s)'.[$saw, @$leader.isoperational, @$leader.exists, @$fighter.isoperational, @$fighter.exists]"/>
+              </run_actions>
+            </do_elseif>
+            <do_else>
+              <set_value name="$last" exact="@$leader.order.id"/>
+              <do_if value="player.age ge $logat">
+                <set_value name="$logat" exact="player.age + 15s"/>
+                <signal_cue_instantly cue="md.X4Modkit_Harness.Info" param="'fire: no hit yet, %s strikes made; leader order %s, hull %s, shield %s; fighter order %s, hull %s, %s m away'.[$strikes, @$leader.order.id, @$leader.hullpercentage, @$leader.shieldpercentage, @$fighter.order.id, @$fighter.hullpercentage, if @$fighter.exists and @$leader.exists then $fighter.distanceto.{$leader} else null]"/>
+              </do_if>
+            </do_else>
+          </actions>
+        </cue>
+
+        <cue name="HG_UF_Verdict" checkinterval="1s">
+          <conditions>
+            <check_value value="$phase == 'hit' and $hitseen and player.age ge $hitat + 5s"/>
+          </conditions>
+          <actions>
+            <!-- The handler answered the hit only if it came in the HeadHunter order and the
+                 leader then has an Attack or Flee order: vanilla's handler makes each right after
+                 a debug line that reads $debugchance, so the read happened and the run's log
+                 check saw whether it failed. A hit the handler skipped proves nothing: FAIL -->
+            <set_value name="$after" exact="@$leader.order.id"/>
+            <set_value name="$answered" exact="$order == 'HeadHunter' and ['Attack', 'Flee'].indexof.{$after}"/>
+            <set_value name="$ok" exact="$declared and $value == 0 and $answered"/>
+            <run_actions ref="Harness_Report">
+              <param name="Result" value="if $ok then 'PASS' else 'FAIL'"/>
+              <param name="Expected" value="$expected"/>
+              <param name="Saw" value="'%s; hit in order %s, order %s 5 s later (the attacked handler answered it: %s), default order %s'.[$saw, $order, $after, $answered, @$leader.defaultorder.id]"/>
+            </run_actions>
+          </actions>
+        </cue>
+      </cues>
+    </cue>
+
+    <!-- ===== /Hunters under fire (#37) ===== -->
 
     <!-- ===== Sure kills: a test's kill lands in the showcase too (showcase run 9) ===== -->
 

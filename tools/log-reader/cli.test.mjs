@@ -43,7 +43,7 @@ test('with no path it reads the log X4_LOG names, and writes nothing there', () 
     const r = run([], { X4_LOG: log });
     assert.equal(r.code, 1, r.out + r.err);
     assert.match(r.out, new RegExp(`^reading ${log.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
-    assert.match(r.out, /^4 failing$/m);
+    assert.match(r.out, /^5 failing$/m);
     assert.deepEqual(fs.readdirSync(dir), ['debuglog.txt']);
     assert.equal(fs.readFileSync(log, 'utf8'), fs.readFileSync(fixture('errors.txt'), 'utf8'));
     fs.rmSync(dir, { recursive: true });
@@ -74,7 +74,9 @@ test('unlisted Head Hunter, patch and helper errors fail the run, each printed w
     assert.match(r.out, /^9: .*\[hh-swi-check\] send hunters: /m);
     // the same cue as a known-harmless line, but another error: not harmless
     assert.match(r.out, /^FAIL 14: .*md\.HeadHunterMD\.SCapturedHandler: Property lookup failed/m);
-    assert.match(r.out, /^4 failing$/m);
+    // #37 fixed: the hunters' $debugchance error is off the known-harmless list, so one fails
+    assert.match(r.out, /^FAIL 17: .*Error in AI script headhunter on entity 0x1d945e: Property lookup failed: \$debugchance$/m);
+    assert.match(r.out, /^5 failing$/m);
 });
 
 test("errors from other mods and the game don't fail the run: SWI's own, an unknown mod's, the game's", () => {
@@ -103,21 +105,19 @@ test('the known-harmless lines pass, each listed with the reason from x4-allowli
     assert.match(r.out, /^harmless 11: .*md\.HeadHunterMD\.LCapturedHandler: Evaluated value 'null' is not a string$/m);
     assert.match(r.out, /^harmless 15: .*md\.HeadHunterMD\.SCapturedHandler<inst:61a6432>: Can not use add_holomap_text while the map is not open\.$/m);
     assert.match(r.out, /^harmless 20: .*HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group$/m);
-    assert.match(r.out, /^harmless 25: .*Error in AI script headhunter on entity 0x1d945e: Property lookup failed: \$debugchance$/m);
-    assert.match(r.out, /^harmless 30: .*WatcherExpire<inst:41e5bcb>: Property lookup failed: \$enemy\.pilot\.\$attackedtime$/m);
-    assert.match(r.out, /^harmless 34: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$beenattacked$/m);
-    assert.match(r.out, /^harmless 37: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$attackedtime$/m);
-    assert.match(r.out, /^harmless 41: .*HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
-    assert.match(r.out, /^harmless 46: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
-    assert.match(r.out, /^harmless 51: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 \(list element #3\)$/m);
-    assert.match(r.out, /^harmless 56: .*HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted/m);
+    assert.match(r.out, /^harmless 25: .*WatcherExpire<inst:41e5bcb>: Property lookup failed: \$enemy\.pilot\.\$attackedtime$/m);
+    assert.match(r.out, /^harmless 29: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$beenattacked$/m);
+    assert.match(r.out, /^harmless 32: .*WatcherExpire<inst:41e5bcb>: Failed to remove null\.\$attackedtime$/m);
+    assert.match(r.out, /^harmless 36: .*HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon$/m);
+    assert.match(r.out, /^harmless 41: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 1008 \(list element #1\)$/m);
+    assert.match(r.out, /^harmless 46: .*TargetClaimed<inst:241eeb58>: Non-existing voice text on page 0, text ID 12206 \(list element #3\)$/m);
+    assert.match(r.out, /^harmless 51: .*HHBoard<inst:40e2c98>: There are 3 members in group of size 137 that could not be sorted/m);
     // each entry's reason once, with its issue when it has one
     const notes = r.out.split('\n').filter((l) => l.startsWith('     (known harmless: '));
-    assert.equal(notes.length, 8, r.out);
-    assert.equal(new Set(notes).size, 8);
+    assert.equal(notes.length, 7, r.out);
+    assert.equal(new Set(notes).size, 7);
     assert.match(r.out, /clears the ship's map label with a null text/);
     assert.match(r.out, /SWI's M\/L shields have none \(delay 0\).*issues\/36\)$/m);
-    assert.match(r.out, /off-by-default debug line is lost.*issues\/37\)$/m);
     assert.match(r.out, /no gate path from the player's sector reaches.*issues\/55\)$/m);
     const checks = r.out.split('\n').filter((l) => l.includes('[hh-swi-check]'));
     assert.deepEqual(checks.map((l) => l.split(':')[0]), ['3', '9', '18']);

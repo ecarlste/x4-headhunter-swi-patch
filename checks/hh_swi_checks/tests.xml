@@ -420,4 +420,18 @@
   </test>
 
   <!-- ===== end of the hunt-lifecycle block (#83) ===== -->
+
+  <!-- ===== Hunters under fire (#37) ===== -->
+
+  <!-- 29: a hunter leader under fire, in its HeadHunter order, which declares debugchance; the
+       run's log check sees no $debugchance error. Realtime: nothing is killed, and the fighter's
+       hit has Strike_Until_Hit's fallback from 30 s on. The spawn within one timer interval (as
+       22's), the 1 s send and 5 s settle, up to 2 min for the hit, and the verdict 5 s after (1 s
+       checks): default 1 min + 135 s, rounded up to 200s; real 10 min + 135 s, to 740s -->
+  <test id="r29" cue="md.HH_SWI_Tests.HG_Under_Fire" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="200s"/>
+    <limit timing="real" value="740s"/>
+  </test>
+
+  <!-- ===== end of the hunters-under-fire block (#37) ===== -->
 </tests>

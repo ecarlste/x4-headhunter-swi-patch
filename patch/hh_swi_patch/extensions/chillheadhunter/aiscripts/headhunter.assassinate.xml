@@ -26,4 +26,13 @@
   <add sel="//do_if[@value='$searching == true and $findcamping == false and this.ship.speed le 0']/move_to" type="@forceposition">false</add>
   <add sel="//do_if[@value='$searching == true and $findcamping == false and this.ship.speed le 0']/move_to"><interrupt_after_time time="if $searchingstart then [$searchingstart + $timetocamp - player.age + 1s, 1s].max else $timetocamp"/></add>
   <!-- /Hunter search give-up (#24) -->
+  <!-- Hunters under fire (#37, row 29). The order runs vanilla's attacked handler
+       (interrupt.attacked.xml's AttackHandler), whose debug lines read $debugchance as their
+       chance; the order declared no such param, so each hunter that took fire logged "Property
+       lookup failed: $debugchance". Declared here off (0, vanilla's default) and internal, so the
+       player never sees it in the order's settings. -->
+  <add sel="//order[@id='HeadHunter']/params">
+    <param name="debugchance" type="internal" default="0"/>
+  </add>
+  <!-- /Hunters under fire (#37) -->
 </diff>
