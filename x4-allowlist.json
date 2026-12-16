@@ -18,14 +18,6 @@
     },
     {
       "log": {
-        "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any shield group$",
-        "example": "[=ERROR=] 1770.65 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any shield group"
-      },
-      "reason": "Where: the difficulty-1 add_equipment_mods in Head Hunter's HuntersCreated (md/headhunterhunted.xml:199), on an M or L hunter; its * Expression is ware.mod_shield_rechargedelay_01_mk1. Why: Head Hunter's difficulty-1 shield mod cuts recharge delay, and SWI's M/L shields have none (delay 0), so X4 skips that one mod; the radar, engine and weapon mods still go on and the hunter still gets its HeadHunter order. Seen on a CR-90A and a Defender Corvette, 2026-11-25 (#25, run A). Take this entry out when #36 is fixed.",
-      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/36"
-    },
-    {
-      "log": {
         "match": "Error in MD cue md\\.HeadHunterHunted\\.HuntersCreated(<inst:[0-9a-f]+>)?: Evaluated EquipmentModsDefinition cannot be applied to any weapon$",
         "example": "[=ERROR=] 800.00 Error in MD cue md.HeadHunterHunted.HuntersCreated: Evaluated EquipmentModsDefinition cannot be applied to any weapon"
       },

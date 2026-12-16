@@ -337,6 +337,21 @@
     <param name="value" value="6000000Cr"/>
     <param name="difficulty" value="3"/>
   </test>
+  <!-- shield (#36): a lone wanted military L ship at difficulty 1, so an L hunter carries an
+       SWI zero-delay shield, as rcarrier's L ship always drew an L hunter. Not an M ship: universe
+       run 20261215-161103 drew a TIE/rp (tie_reaper_macro, ship_s in SWI) for the M slot, and
+       there was no M or L hunter to judge. Its limits are r23-1's (the same check and phases: the 1 s send, the
+       group's spawn within one HunterTimer interval, 1 min or 10 min, the 5 s settle: 70s and
+       610s). -->
+  <test id="rshield" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
+    <limit timing="default" value="70s"/>
+    <limit timing="real" value="610s"/>
+    <param name="check" value="'difficulty'"/>
+    <param name="value" value="100000Cr"/>
+    <param name="difficulty" value="1"/>
+    <param name="size" value="class.ship_l"/>
+    <param name="shield" value="true"/>
+  </test>
   <test id="rcarrier" cue="md.HH_SWI_Tests.HG_Spawn_Check" tiers="showcase universe real" speed="realtime">
     <limit timing="default" value="70s"/>
     <limit timing="real" value="610s"/>

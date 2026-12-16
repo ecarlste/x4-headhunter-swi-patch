@@ -71,4 +71,23 @@
     <check_value value="@$playertarget.isplayerowned"/>
   </add>
   <!-- /Hunt lifecycle (#26) -->
+
+  <!-- Shield mod (#36): Head Hunter's difficulty-1 shield mod, mod_shield_rechargedelay_01_mk1,
+       cuts recharge delay, and every SWI M, L and XL shield has delay 0, so X4 refused it on each
+       M and L hunter ("cannot be applied to any shield group") and that hunter went without one.
+       S shields have a delay (7-18 s), so S hunters keep it; the rest get the recharge-rate mod
+       (rate x1.15, capacity x0.9), which applies to zero-delay shields. A hunter with no shield
+       at all (imp_probe_droid) gets no shield mod: X4 refuses any. Nor does a hunter whose spawn
+       loadout already put a mod on its shield group, which takes one: universe run
+       20261215-170202's TIE/IN RG IUR-828 came with mod_shield_capacity_01_mk1, on none of Head
+       Hunter's lists, and refused the delay mod the same way. It keeps that one. The other three
+       mods are Head Hunter's, as before. -->
+  <add sel="//cue[@name='HuntersCreated']/actions/do_for_each/do_if[@value='$Difficulty == 1']/add_equipment_mods" pos="before">
+    <set_value name="$hhswi_mods" exact="[ware.mod_ship_radarrange_01_mk1_headhunter, ware.mod_engine_travelthrust_01_mk3, ware.mod_weapon_damage_01_mk1]"/>
+    <do_if value="$hunter.maxshield gt 0 and not $hunter.hasshieldmod">
+      <append_to_list name="$hhswi_mods" exact="if $hunter.isclass.ship_s then ware.mod_shield_rechargedelay_01_mk1 else ware.mod_shield_rechargerate_01_mk1"/>
+    </do_if>
+  </add>
+  <replace sel="//cue[@name='HuntersCreated']/actions/do_for_each/do_if[@value='$Difficulty == 1']/add_equipment_mods/mods/@list">$hhswi_mods</replace>
+  <!-- /Shield mod (#36) -->
 </diff>
