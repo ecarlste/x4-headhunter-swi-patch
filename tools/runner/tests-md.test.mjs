@@ -388,12 +388,17 @@ test("difficulty 1 gives each hunter a shield mod its class's SWI shields take, 
     const patch = read('patch/hh_swi_patch/extensions/chillheadhunter/md/headhunterhunted.xml');
     const fix = patch.slice(patch.indexOf('Shield mod (#36)'), patch.indexOf('/Shield mod (#36)'));
     assert.ok(fix.length > 0, 'the patch has no #36 section');
-    assert.match(fix, /<do_if value="\$hunter\.maxshield gt 0">\s*<append_to_list name="\$hhswi_mods" exact="if \$hunter\.isclass\.ship_s then ware\.mod_shield_rechargedelay_01_mk1 else ware\.mod_shield_rechargerate_01_mk1"\/>/);
+    // universe run 20261215-170202: IUR-828, a TIE/IN RG, spawned with mod_shield_capacity_01_mk1
+    // (on none of Head Hunter's lists), and a shield group takes one mod, so the delay mod was
+    // refused all the same: a hunter that already has a shield mod keeps it and gets none
+    assert.match(fix, /<do_if value="\$hunter\.maxshield gt 0 and not \$hunter\.hasshieldmod">\s*<append_to_list name="\$hhswi_mods" exact="if \$hunter\.isclass\.ship_s then ware\.mod_shield_rechargedelay_01_mk1 else ware\.mod_shield_rechargerate_01_mk1"\/>/);
     assert.match(fix, /mods\/@list">\$hhswi_mods<\/replace>/);
     const verdict = cueBody('HG_Spawn_Check');
     assert.match(verdict, /if \$h\.isclass\.ship_s then ware\.mod_shield_rechargedelay_01_mk1 else ware\.mod_shield_rechargerate_01_mk1/);
-    // an M or L hunter with no shield proves nothing: the pass needs one with a shield
-    assert.match(verdict, /<do_if value="\$shielded and not \$h\.isclass\.ship_s">\s*<set_value name="\$shieldedml" operation="add"\/>/);
+    // an M or L hunter with no shield, or with its spawn loadout's shield mod, proves nothing: the
+    // pass needs one with the rate mod; a shielded hunter passes with any one shield mod
+    assert.match(verdict, /<do_if value="\$shielded and not \$h\.isclass\.ship_s and @\$h\.hasshieldmod\.\{\$d1shield\} == true">\s*<set_value name="\$shieldedml" operation="add"\/>/);
+    assert.match(verdict, /<set_value name="\$ownshield" exact="not \$needshield or not \$shielded or @\$h\.hasshieldmod == true"\/>/);
     assert.match(verdict, /<set_value name="\$hasshieldedml" exact="not \$needshield or \$shieldedml gt 0"\/>/);
     // universe run 20261215-161103: an M wanted ship drew a TIE/rp (tie_reaper_macro, ship_s in
     // SWI) for its M slot, so no M or L hunter was there to judge; every L hull in the pool is
