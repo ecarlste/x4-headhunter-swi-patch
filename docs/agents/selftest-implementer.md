@@ -66,7 +66,7 @@ Each test in `hh_swi_tests.xml`:
    ```
 
    (values only to show the shape). `cue` is `md.HH_SWI_Tests.<its cue>`. Each `<param>` value is an MD expression (a string keeps its quotes: `value="'destroyed'"`; `class.ship_m`, `[...]`, `table[...]` and `100000Cr` as written), and the cue reads it as `event.param.$<name>`.
-3. **Its tiers**: `tiers="showcase"` for a test that needs the showcase galaxy (a made HQ, an empty sector), `tiers="universe real"` for one that needs the full galaxy, `tiers="showcase universe real"` for the rest. The split is also in the "Tiers" column of `docs/verification.md`'s "Self-test runs" table.
+3. **Its tiers**: `tiers="showcase"` for a test that needs the showcase galaxy (a made HQ, an empty sector), `tiers="universe real"` for one that needs the full galaxy (`tiers="universe"` when it also reads state that Head Hunter's timings don't touch, so the real tier would only repeat it, as `rdistance`), `tiers="showcase universe real"` for the rest. The split is also in the "Tiers" column of `docs/verification.md`'s "Self-test runs" table.
 4. **Its limits**: one `<limit>` per timing its tiers run at: `default` for showcase and universe, `real` for real (a showcase-only test has no real limit). Work each out from the test's own phases:
    - Evaluate each wait at both timings: **default** (fast timings on) `Timing.$timer` 1 min, `Timing.$lifetime` 10 min, `(if Fast.$on then 3 else 12)` intervals 3, the search 3 min; **real** (fast timings off) 10 min, 45 min, 12 intervals, 20 min.
    - Sum the phases' budgets, worst case, since the limit runs from the test's start, plus its fixed delays (`HQ_Spike`: 1 min plus `HQ_Spike_Pass`'s 5 s is `65s`) and a fixed limit it waits on (`Sure_Kill`'s 10 min to the end of a kill).

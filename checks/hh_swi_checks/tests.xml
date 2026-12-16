@@ -244,6 +244,14 @@
     <limit timing="real" value="10s"/>
   </test>
 
+  <!-- distance (#55): the board's By Distance sort puts the wanted ships no gate path reaches
+       last. Reads state once: 10s. Universe only: the showcase galaxy's one sector is in gate
+       reach of itself, and the board's sort doesn't depend on Head Hunter's timings, so the real
+       tier would only repeat the universe run -->
+  <test id="rdistance" cue="md.HH_SWI_Tests.Board_Distance" tiers="universe" speed="realtime">
+    <limit timing="default" value="10s"/>
+  </test>
+
   <!-- 18: Head Hunter's texts. Reads state once -->
   <test id="r18" cue="md.HH_SWI_Tests.Board_Text" tiers="showcase universe real" speed="realtime">
     <limit timing="default" value="10s"/>
