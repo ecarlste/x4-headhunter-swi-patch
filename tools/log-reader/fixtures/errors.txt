@@ -13,3 +13,8 @@
 [General] 99.00 ======================================
 [=ERROR=] 130.00 Error in MD cue md.HeadHunterMD.SCapturedHandler: Property lookup failed: $Killer.owner
 * Expression: $Killer.owner
+[General] 600.00 ======================================
+[=ERROR=] 600.00 Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance
+* Expression: $debugchance
+* Action: <debug_text>, line 140
+[General] 600.00 ======================================

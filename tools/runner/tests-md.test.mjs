@@ -334,3 +334,47 @@ test('the board kills retry a step whose victim a third party killed, a bounded 
     assert.match(verdict, /third-party kills/);
     assert.match(cueBody('Baddie_Kills'), /<set_value name="\$retries" exact="0"\/>/);
 });
+
+// 29 (#37): Head Hunter's HeadHunter order declared no debugchance param, which vanilla's attacked
+// handler reads, so a hunter under fire logged "Property lookup failed: $debugchance". 29 reads the
+// param off the leader's HeadHunter order (a lookup guarded by ?, so the test itself logs no error
+// without the fix), then has a player-owned fighter hit the leader, so the handler runs and the
+// run's log check sees any error it logs; the leader and the fighter are kept alive for it. It
+// passes only when the handler answered the hit, so a hit the handler skipped can't pass hollow
+test("29 reads debugchance off the leader's HeadHunter order and has a player-owned fighter hit the leader", () => {
+    const arm = cueBody('HG_UF_Arm');
+    assert.match(arm, /\.defaultorder\.id == 'HeadHunter'/);
+    assert.match(arm, /\$leader\.defaultorder\.\$debugchance\?/);
+    assert.match(arm, /<run_actions ref="Make_Ship" result="\$fighter">[\s\S]*<param name="Owner" value="faction\.player"\/>[\s\S]*<param name="Handover" value="true"\/>/);
+    assert.match(arm, /<set_object_min_hull object="\$leader" exact="100"\/>/);
+    assert.match(arm, /<set_object_min_hull object="\$fighter" exact="100"\/>/);
+    assert.match(arm, /<create_order object="\$fighter" id="'Attack'"[\s\S]*<param name="primarytarget" value="\$leader"\/>/);
+    // Universe run 20261215-161103: SWI's Attack order drops a target its ship may not attack
+    // ("attacking friendly primarytarget"), and a player-owned TIE/IN on galempire never fired.
+    // The fighter may attack the leader before its order, through the faction's relation if the
+    // leader's boost isn't enough (restored by HG_Clear), or the test fails at once, by name
+    const allowed = arm.slice(0, arm.indexOf('<create_order object="$fighter"'));
+    assert.match(allowed, /not \$fighter\.mayattack\.\{\$leader\}[\s\S]*<set_faction_relation faction="\$fx\.\$faction" otherfaction="faction\.player" value="-1"\/>/);
+    assert.match(allowed, /may not attack the leader/);
+    assert.match(cueBody('HG_UF_Ended'), /<param name="Restore" value="\$restore"\/>/);
+    // The hit is heard on the event the attacked handler itself runs on, from the fighter's own
+    // fire. Universe run 20261215-154437: Strike_Until_Hit's scripted strike from 33.6 km set the
+    // test's hit, and the handler never answered it. So no scripted strike: the fighter is warped
+    // back in range of the leader instead (CODING_STANDARDS.md's fallback, kept to a real hit)
+    assert.doesNotMatch(arm, /cue="Strike_Until_Hit"/);
+    const hit = cueBody('HG_UF_Hit');
+    assert.match(hit, /<event_object_attacked object="\$leader"\/>/);
+    assert.match(hit, /event\.param == \$fighter or @event\.param\.container == \$fighter/);
+    const watch = cueBody('HG_UF_Watch');
+    assert.match(watch, /<warp object="\$fighter" sector="\$leader\.sector">\s*<safepos object="\$leader"/);
+    assert.match(watch, /not @\$leader\.isoperational or not @\$fighter\.isoperational/);
+    assert.match(watch, /<param name="Result" value="'FAIL'"\/>/);
+    const verdict = cueBody('HG_UF_Verdict');
+    assert.match(verdict, /\$declared/);
+    // the hit came in the HeadHunter order and its handler answered it (Attack or Flee, each made
+    // right after a debug line that reads $debugchance), so the run's log check saw the read
+    assert.match(verdict, /\$order == 'HeadHunter'/);
+    assert.match(verdict, /\['Attack', 'Flee'\]\.indexof\.\{\$after\}/);
+    assert.match(verdict, /<run_actions ref="Harness_Report">/);
+    assert.match(cueBody('HG_UF_Ended'), /<run_actions ref="HG_Clear">/);
+});

@@ -17,4 +17,5 @@ export const PATCH_FIX_IDS = [
     'r19-roster', 'r19-lost-sector',
     'r22a', 'r22b', 'r22c', 'r22d',
     'r23-1', 'r23-2', 'r23-3',
+    'r29',
 ];

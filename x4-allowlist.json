@@ -34,14 +34,6 @@
     },
     {
       "log": {
-        "match": "Error in AI script headhunter on entity 0x[0-9a-f]+: Property lookup failed: \\$debugchance$",
-        "example": "[=ERROR=] 600.00 Error in AI script headhunter on entity 0x1d945e: Property lookup failed: $debugchance"
-      },
-      "reason": "Where: a debug_text with chance=\"$debugchance\" in the vanilla attacked handler (aiscripts/interrupt.attacked.xml, its * Action: <debug_text>, line 140), run by Head Hunter's HeadHunter order (aiscripts/headhunter.assassinate.xml), which declares no debugchance param. Why: only an off-by-default debug line is lost; the handler carries on with its attack and flee logic and the hunter keeps its order. Seen once on a difficulty-2 hunt, 2026-11-25 (#25, run A). Take this entry out when #37 is fixed.",
-      "issue": "https://github.com/ecarlste/x4-headhunter-swi-patch/issues/37"
-    },
-    {
-      "log": {
         "match": "Error in MD cue md\\.HeadHunterMD\\.WatcherExpire(<inst:[0-9a-f]+>)?: (Property lookup failed: \\$enemy\\.pilot\\.\\$attackedtime|Failed to remove null\\.\\$(beenattacked|attackedtime))$",
         "example": "[=ERROR=] 700.00 Error in MD cue md.HeadHunterMD.WatcherExpire<inst:41e5bcb>: Property lookup failed: $enemy.pilot.$attackedtime"
       },

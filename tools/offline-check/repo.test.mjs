@@ -9,7 +9,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveConfig } from 'x4-modkit';
+import { mergedFile, resolveConfig, resolveStack } from 'x4-modkit';
+import { PATCH_ID } from '../ids.mjs';
+import { attribute } from './merged.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 
@@ -60,4 +62,17 @@ test('the patch and the check helper pass on the installed Head Hunter 2.0.8 and
     // the two intentional copies of Head Hunter's code (#33), each with its hh-copy reason
     assert.match(r.out, /^ok {2}patch\/hh_swi_patch: libraries\/equipmentmods\.xml: .*: copies <radarrange> from Head Hunter \(hh-copy: .+\)$/m);
     assert.match(r.out, /^ok {2}patch\/hh_swi_patch: extensions\/chillheadhunter\/md\/headhuntermd\.xml: <add sel="\/\/cue\[@name='Speaky'\]\/actions">: copies <start_script> from Head Hunter \(hh-copy: .+\)$/m);
+});
+
+// #37: the vanilla attacked handler Head Hunter's HeadHunter order runs (interrupt.attacked.xml's
+// AttackHandler) reads $debugchance, which the order didn't declare, so a hunter under fire logged
+// "Property lookup failed: $debugchance". The patch declares it on the order, off (0), as vanilla
+// orders do
+test("Head Hunter's HeadHunter order, as patched, declares debugchance, off", { skip }, async () => {
+    const stack = await resolveStack(install, path.join(REPO, 'patch', 'hh_swi_patch'));
+    const { nodes } = await mergedFile(stack, 'extensions/chillheadhunter/aiscripts/headhunter.assassinate.xml', { sel: "//order[@id='HeadHunter']/params/param[@name='debugchance']" });
+    assert.equal(nodes.length, 1, `${nodes.length} debugchance params on the HeadHunter order`);
+    assert.equal(nodes[0].at.layer, PATCH_ID);
+    assert.equal(attribute(nodes[0], 'default'), '0');
+    assert.equal(attribute(nodes[0], 'type'), 'internal');
 });
